@@ -4,8 +4,10 @@ import { Phase } from "#app/phase";
 import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers";
 import { Gender } from "#data/gender";
 import { ChallengeType } from "#enums/challenge-type";
+import { GameModes } from "#enums/game-modes";
 import { UiMode } from "#enums/ui-mode";
 import { overrideHeldItems, overrideModifiers } from "#modifiers/modifier";
+import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import type { Starter } from "#types/save-data";
 import { SaveSlotUiMode } from "#ui/handlers/save-slot-select-ui-handler";
 import { applyChallenges } from "#utils/challenge-utils";
@@ -113,6 +115,8 @@ export class SelectStarterPhase extends Phase {
       globalScene.time.delayedCall(500, () => globalScene.playBgm());
       if (globalScene.gameMode.isClassic) {
         globalScene.gameData.gameStats.classicSessionsPlayed++;
+      } else if (globalScene.gameMode.modeId === GameModes.NUZLOCKE_ROGUELITE) {
+        globalScene.pokelocke = createInitialPokelockeSessionData(globalScene.seed);
       } else {
         globalScene.gameData.gameStats.endlessSessionsPlayed++;
       }

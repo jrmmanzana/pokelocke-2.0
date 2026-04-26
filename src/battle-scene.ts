@@ -105,6 +105,7 @@ import {
 import { MysteryEncounter } from "#mystery-encounters/mystery-encounter";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
 import { allMysteryEncounters, mysteryEncountersByBiome } from "#mystery-encounters/mystery-encounters";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { expSpriteKeys } from "#sprites/sprite-keys";
 import { hasExpSprite } from "#sprites/sprite-utils";
 import type { Variant } from "#sprites/variant";
@@ -305,6 +306,8 @@ export class BattleScene extends SceneBase {
   private party: PlayerPokemon[];
   /** Session save data that pertains to Mystery Encounters */
   public mysteryEncounterSaveData: MysteryEncounterSaveData = new MysteryEncounterSaveData();
+  /** Session save data for the Pokelocke mode. */
+  public pokelocke: PokelockeSessionData | null = null;
   /** If the previous wave was a MysteryEncounter, tracks the object with this variable. Mostly used for visual object cleanup */
   public lastMysteryEncounter?: MysteryEncounter | undefined;
   /** Combined Biome and Wave count text */
@@ -1141,6 +1144,7 @@ export class BattleScene extends SceneBase {
 
     this.turnCommandManager.resetTurnOrder();
     this.gameMode = getGameMode(GameModes.CLASSIC);
+    this.pokelocke = null;
 
     this.disableMenu = false;
 

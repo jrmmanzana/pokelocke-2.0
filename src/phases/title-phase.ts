@@ -5,7 +5,7 @@ import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
 import { Phase } from "#app/phase";
-import { bypassLogin } from "#constants/app-constants";
+import { bypassLogin, isDev } from "#constants/app-constants";
 import { getDailyRunStarters, startDailyEventChallenges } from "#data/daily-seed/daily-run";
 import { modifierTypes } from "#data/data-lists";
 import { Gender } from "#data/gender";
@@ -108,6 +108,15 @@ export class TitlePhase extends Phase {
               return true;
             },
           });
+          if (isDev) {
+            options.push({
+              label: GameMode.getModeName(GameModes.NUZLOCKE_ROGUELITE),
+              handler: () => {
+                setModeAndEnd(GameModes.NUZLOCKE_ROGUELITE);
+                return true;
+              },
+            });
+          }
           options.push({
             label: i18next.t("menu:dailyRun"),
             handler: () => {

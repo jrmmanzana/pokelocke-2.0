@@ -72,6 +72,7 @@
       ],
       "#package.json": ["./package.json"],
       "#phases/*": ["./src/phases/*.ts"],
+      "#pokelocke/*": ["./src/pokelocke/*.ts"],
       "#plugins/*": ["./src/plugins/vite/*.ts", "./src/plugins/*.ts"],
       "#sprites/*": ["./src/sprites/*.ts"],
       "#system/*": [

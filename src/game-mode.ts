@@ -36,6 +36,7 @@ interface GameModeConfig {
   hasRandomBosses?: boolean;
   isSplicedOnly?: boolean;
   isChallenge?: boolean;
+  isNuzlockeRoguelite?: boolean;
   hasMysteryEncounters?: boolean;
 }
 
@@ -52,6 +53,7 @@ export class GameMode implements GameModeConfig {
   public hasRandomBosses: boolean;
   public isSplicedOnly: boolean;
   public isChallenge: boolean;
+  public isNuzlockeRoguelite: boolean;
   public challenges: Challenge[];
   public battleConfig: FixedBattleConfigs;
   public hasMysteryEncounters: boolean;
@@ -142,6 +144,8 @@ export class GameMode implements GameModeConfig {
     switch (this.modeId) {
       case GameModes.DAILY:
         return 20;
+      case GameModes.NUZLOCKE_ROGUELITE:
+        return 5;
       default:
         return 5;
     }
@@ -185,6 +189,8 @@ export class GameMode implements GameModeConfig {
     switch (this.modeId) {
       case GameModes.DAILY:
         return getDailyStartingBiome();
+      case GameModes.NUZLOCKE_ROGUELITE:
+        return BiomeId.TOWN;
       default:
         return BiomeId.TOWN;
     }
@@ -303,6 +309,8 @@ export class GameMode implements GameModeConfig {
         return waveIndex % 250 === 0;
       case GameModes.DAILY:
         return waveIndex === 50;
+      case GameModes.NUZLOCKE_ROGUELITE:
+        return false;
     }
   }
 
@@ -403,6 +411,8 @@ export class GameMode implements GameModeConfig {
       case GameModes.CHALLENGE:
       case GameModes.DAILY:
         return isBoss ? 6 : 18;
+      case GameModes.NUZLOCKE_ROGUELITE:
+        return isBoss ? 6 : 18;
       case GameModes.ENDLESS:
       case GameModes.SPLICED_ENDLESS:
         return isBoss ? 4 : 12;
@@ -421,6 +431,8 @@ export class GameMode implements GameModeConfig {
         return i18next.t("gameMode:dailyRun");
       case GameModes.CHALLENGE:
         return i18next.t("gameMode:challenge");
+      case GameModes.NUZLOCKE_ROGUELITE:
+        return "Pokelocke";
     }
   }
 
@@ -462,6 +474,8 @@ export class GameMode implements GameModeConfig {
         return i18next.t("gameMode:dailyRun");
       case GameModes.CHALLENGE:
         return i18next.t("gameMode:challenge");
+      case GameModes.NUZLOCKE_ROGUELITE:
+        return "Pokelocke";
     }
   }
 }
@@ -504,5 +518,10 @@ export function getGameMode(gameMode: GameModes): GameMode {
         },
         classicFixedBattles,
       );
+    case GameModes.NUZLOCKE_ROGUELITE:
+      return new GameMode(GameModes.NUZLOCKE_ROGUELITE, {
+        hasTrainers: true,
+        isNuzlockeRoguelite: true,
+      });
   }
 }

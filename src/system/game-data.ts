@@ -39,6 +39,7 @@ import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
 // biome-ignore lint/performance/noNamespaceImport: Something weird is going on here and I don't want to touch it
 import * as Modifier from "#modifiers/modifier";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
+import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import type { Variant } from "#sprites/variant";
 import { achvs } from "#system/achv";
 import { ArenaData, type SerializedArenaData } from "#system/arena-data";
@@ -146,6 +147,7 @@ export class GameData {
   public eggs: Egg[];
   public eggPity: number[];
   public unlockPity: number[];
+  public pokelocke: PokelockeSystemData;
 
   /**
    * @param fromRaw - If true, will skip initialization of fields that are normally randomized on new game start. Used for the admin panel; default `false`
@@ -181,8 +183,19 @@ export class GameData {
     this.eggs = [];
     this.eggPity = [0, 0, 0, 0];
     this.unlockPity = [0, 0, 0, 0];
+    this.pokelocke = this.getDefaultPokelockeSystemData();
     this.initDexData();
     this.initStarterData();
+  }
+
+  private getDefaultPokelockeSystemData(): PokelockeSystemData {
+    return {
+      previousRunCaughtFamilies: [],
+      previousRunLegacyStarterOptions: [],
+      permanentStarterUnlocks: [],
+      townUpgradeUnlocks: [],
+      achievementProgress: {},
+    };
   }
 
   public getSystemSaveData(): SystemSaveData {
@@ -202,6 +215,7 @@ export class GameData {
       timestamp: Date.now(),
       eggPity: this.eggPity.slice(0),
       unlockPity: this.unlockPity.slice(0),
+      pokelocke: this.pokelocke,
     };
   }
 
@@ -381,6 +395,7 @@ export class GameData {
 
     this.eggPity = systemData.eggPity ? systemData.eggPity.slice(0) : [0, 0, 0, 0];
     this.unlockPity = systemData.unlockPity ? systemData.unlockPity.slice(0) : [0, 0, 0, 0];
+    this.pokelocke = systemData.pokelocke ?? this.getDefaultPokelockeSystemData();
 
     this.dexData = Object.assign(this.dexData, systemData.dexData);
     this.consolidateDexData(this.dexData);
@@ -811,6 +826,7 @@ export class GameData {
       mysteryEncounterType: globalScene.currentBattle.mysteryEncounter?.encounterType ?? -1,
       mysteryEncounterSaveData: globalScene.mysteryEncounterSaveData,
       playerFaints: globalScene.arena.playerFaints,
+      pokelocke: globalScene.pokelocke ?? undefined,
     } as SessionSaveData;
   }
 
@@ -958,6 +974,7 @@ export class GameData {
     globalScene.updateScoreText();
 
     globalScene.mysteryEncounterSaveData = new MysteryEncounterSaveData(fromSession.mysteryEncounterSaveData);
+    globalScene.pokelocke = fromSession.pokelocke ?? null;
 
     globalScene.newArena(fromSession.arena.biome, fromSession.playerFaints);
 

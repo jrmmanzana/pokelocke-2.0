@@ -9,6 +9,7 @@ import type { PlayerGender } from "#enums/player-gender";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import type { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
+import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
 import type { Variant } from "#sprites/variant";
 import type { ArenaData } from "#system/arena-data";
 import type { ChallengeData } from "#system/challenge-data";
@@ -36,6 +37,7 @@ export interface SystemSaveData {
   timestamp: number;
   eggPity: number[];
   unlockPity: number[];
+  pokelocke?: PokelockeSystemData;
 }
 
 export interface SessionSaveData {
@@ -70,6 +72,7 @@ export interface SessionSaveData {
    * Counts the amount of pokemon fainted in your party during the current arena encounter.
    */
   playerFaints: number;
+  pokelocke?: PokelockeSessionData;
 }
 
 export interface Unlocks {
