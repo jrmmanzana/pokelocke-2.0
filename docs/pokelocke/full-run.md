@@ -126,8 +126,12 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - The three places of a route never share a main type, and no type is common in all of them. The region map shows the
   real chance of each type, worked out from the biome's pool, the time of day, the level and what the player already has
   (`content/wild-odds.ts`).
+- The move reminder only sells a move once the Pokemon has reached the level where its family, or else the average
+  learner, gets it (`rules/move-levels.ts`). The same goes for strong moves that evolved species list at level 1, and
+  for opponents. Later moves cost more.
 - Opponents never have one-hit knockout moves. Before badge 3 they do not have Explosion, Destiny Bond and the like
   either (`rules/fair-moves.ts`).
+- The ball menu shows the real chance of each ball, from the same formula as the throw (`getCatchChance`).
 - An evolution can be stopped. The PC offers it again at any level.
 - Levelling up never asks about moves. Moves fill empty slots, and the rest wait in the PC's move screen.
 - Two routes run back to back without a town visit.

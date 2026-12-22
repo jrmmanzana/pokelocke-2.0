@@ -1,11 +1,13 @@
 import { globalScene } from "#app/global-scene";
-import { getPokeballName } from "#data/pokeball";
+import { getCatchChance, getPokeballName } from "#data/pokeball";
+import { BattleType } from "#enums/battle-type";
 import { Button } from "#enums/buttons";
 import { Command } from "#enums/command";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { CommandPhase } from "#phases/command-phase";
 import { getPokelockePokeballQuantity } from "#pokelocke/items/pokeball-bag";
+import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import { addTextObject, getTextStyleOptions } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
@@ -16,6 +18,9 @@ export class BallUiHandler extends UiHandler {
   private pokeballSelectContainer: Phaser.GameObjects.Container;
   private pokeballSelectBg: Phaser.GameObjects.NineSlice;
   private countsText: Phaser.GameObjects.Text;
+
+  /** Pokelocke only: how likely the selected ball is to work, below the list. */
+  private chanceText: Phaser.GameObjects.Text;
 
   private cursorObj: Phaser.GameObjects.Image | null;
 
@@ -59,6 +64,10 @@ export class BallUiHandler extends UiHandler {
     this.countsText.setPositionRelative(this.pokeballSelectBg, 18, 9);
     this.countsText.setLineSpacing(this.scale * 72);
     this.pokeballSelectContainer.add(this.countsText);
+
+    // In the message window, which is empty while choosing a ball
+    this.chanceText = addTextObject(this.pokeballSelectBg.width / 2, 24, "", TextStyle.WINDOW).setOrigin(0.5);
+    this.pokeballSelectContainer.add(this.chanceText);
 
     this.setCursor(0);
   }
@@ -145,8 +154,25 @@ export class BallUiHandler extends UiHandler {
     return globalScene.pokeballCounts[pokeballType] ?? 0;
   }
 
+  private updateChance(): void {
+    const isBall = this.cursor < Object.keys(globalScene.pokeballCounts).length;
+    const target = globalScene.getEnemyField?.(true)[0];
+    const isShown =
+      isBall
+      && !!target
+      && globalScene.gameMode?.isNuzlockeRoguelite
+      && globalScene.currentBattle?.battleType === BattleType.WILD
+      && canThrowBallOnCurrentPokelockeRoute(globalScene.pokelocke);
+    this.chanceText.setVisible(isShown);
+    if (isShown) {
+      const percent = Math.floor(getCatchChance(target, this.cursor) * 100);
+      this.chanceText.setText(`Catch: ${percent < 1 ? "<1" : percent}%`);
+    }
+  }
+
   setCursor(cursor: number): boolean {
     const ret = super.setCursor(cursor);
+    this.updateChance();
 
     if (!this.cursorObj) {
       this.cursorObj = globalScene.add.image(0, 0, "cursor");
