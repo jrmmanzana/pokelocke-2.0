@@ -5,6 +5,7 @@
  */
 
 import { globalScene } from "#app/global-scene";
+import { allAbilities } from "#data/data-lists";
 import { POKELOCKE_ACHIEVEMENTS, type PokelockeAchievement } from "#pokelocke/rules/achievements";
 import { CATCHES_PER_EGG, getProgress, isLegendaryStarter, type PokelockeUnlockEvent } from "#pokelocke/rules/unlocks";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
@@ -19,6 +20,11 @@ export async function announceUnlocks(events: readonly PokelockeUnlockEvent[]): 
       const { name } = getPokemonSpecies(event.speciesId);
       await say(
         `That makes ${CATCHES_PER_EGG} catches: you received an egg!$It hatched into ${name}! You can start your next run with it.`,
+      );
+    } else if (event.kind === "hiddenAbility") {
+      const { name, abilityHidden } = getPokemonSpecies(event.speciesId);
+      await say(
+        `${name} won a run as your starter!$From now on it can start with its hidden ability, ${allAbilities[abilityHidden].name}.`,
       );
     } else {
       const { description, speciesId } = event.achievement;

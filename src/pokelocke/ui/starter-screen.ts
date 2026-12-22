@@ -17,7 +17,7 @@ import {
   type PokelockeStarterOption,
   type StarterSource,
 } from "#pokelocke/rules/legacy-starters";
-import { isLegendaryStarter } from "#pokelocke/rules/unlocks";
+import { hasHiddenAbility, isLegendaryStarter } from "#pokelocke/rules/unlocks";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { choose, getTypeName, type MenuOption } from "#pokelocke/ui/menu";
@@ -27,6 +27,12 @@ import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
+export interface PickedStarter {
+  speciesId: SpeciesId;
+  abilityIndex: number;
+}
+
+const HIDDEN_ABILITY_INDEX = 2;
 const COLUMNS = 11;
 const ROWS = 7;
 const CELL = 19;
@@ -116,7 +122,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
   private sprite: Phaser.GameObjects.Sprite | null = null;
   private previewed: SpeciesId | null = null;
 
-  constructor(system: PokelockeSystemData) {
+  constructor(private readonly system: PokelockeSystemData) {
     super("starters");
     this.root.add(globalScene.add.image(0, 0, "starter_select_bg").setOrigin(0));
     this.root.add(globalScene.add.rectangle(107, 0, 213, 180, 0x1c3848).setOrigin(0));
@@ -127,7 +133,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
   }
 
   /** Let the player browse until they settle on a starter. */
-  public async pick(): Promise<SpeciesId | null> {
+  public async pick(): Promise<PickedStarter | null> {
     while (true) {
       const choice = await this.ask();
       if (choice.kind === "back") {
@@ -137,8 +143,25 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
         await this.changeFilter(choice.id);
         continue;
       }
-      return choice.option.speciesId;
+      const { speciesId } = choice.option;
+      const abilityIndex = await this.chooseAbility(speciesId);
+      if (abilityIndex !== null) {
+        return { speciesId, abilityIndex };
+      }
     }
+  }
+
+  /** @returns The chosen ability's index, or `null` to go back */
+  private async chooseAbility(speciesId: SpeciesId): Promise<number | null> {
+    if (!this.system.hiddenAbilityUnlocks?.includes(speciesId)) {
+      return 0;
+    }
+    const species = getPokemonSpecies(speciesId);
+    return choose<number | null>(`Which ability should ${species.name} have?`, [
+      { label: allAbilities[species.getAbility(0)].name, value: 0 },
+      { label: `${allAbilities[species.abilityHidden].name} (hidden)`, value: HIDDEN_ABILITY_INDEX },
+      { label: "Back", value: null },
+    ]);
   }
 
   public override close(): void {
@@ -284,6 +307,13 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
       .filter(([level]) => level > 0 && level <= STARTING_LEVEL)
       .map(([, moveId]) => allMoves[moveId].name);
     this.text(6, 136, [...new Set(moves)].slice(-4).join(", "), 48, TextStyle.MESSAGE).setWordWrapWidth(590);
+    if (hasHiddenAbility(speciesId)) {
+      const isUnlocked = this.system.hiddenAbilityUnlocks?.includes(speciesId);
+      const hidden = isUnlocked ? allAbilities[species.abilityHidden].name : "win a run with it";
+      this.text(6, 154, `Hidden: ${hidden}`, 48, isUnlocked ? TextStyle.SUMMARY_GOLD : TextStyle.MESSAGE).setAlpha(
+        isUnlocked ? 1 : 0.6,
+      );
+    }
     void this.showSprite(speciesId, source === "locked");
   }
 

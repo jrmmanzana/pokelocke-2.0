@@ -40,8 +40,8 @@ function createSession(seed: string, ...catches: SpeciesId[]): PokelockeSessionD
 
 function clearNode(system: PokelockeSystemData, session: PokelockeSessionData, nodeId: string, team: SpeciesId[] = []) {
   const battle = getPokelockeBattleSequence(session.generatedPlan).findLast(({ node }) => node.id === nodeId)!;
-  return recordClearedNode(system, session, battle, team).map(event =>
-    event.kind === "achievement" ? event.achievement.speciesId : null,
+  return recordClearedNode(system, session, battle, team).flatMap(event =>
+    event.kind === "achievement" ? [event.achievement.speciesId] : [],
   );
 }
 
@@ -153,6 +153,20 @@ describe("Pokelocke achievements", () => {
       expect(progress).toHaveProperty("legend-losing-0", 1);
       expect(progress).not.toHaveProperty(`legend-of-type-${PokemonType.ELECTRIC}`);
     });
+  });
+});
+
+describe("Pokelocke hidden abilities", () => {
+  it("open up for a starter that wins a run, once", () => {
+    const system = createSystem();
+    const session = createSession("hidden");
+    const { node, ...battle } = getPokelockeBattleSequence(session.generatedPlan).at(-1)!;
+    const win = () => recordClearedNode(system, session, { node, ...battle }, []);
+    recordClearedNode(system, session, getPokelockeBattleSequence(session.generatedPlan)[0], []);
+    expect(system.hiddenAbilityUnlocks ?? []).toEqual([]);
+    expect(win()).toContainEqual({ kind: "hiddenAbility", speciesId: SpeciesId.CHARMANDER });
+    expect(system.hiddenAbilityUnlocks).toEqual([SpeciesId.CHARMANDER]);
+    expect(win().filter(({ kind }) => kind === "hiddenAbility")).toEqual([]);
   });
 });
 

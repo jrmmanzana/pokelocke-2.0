@@ -96,4 +96,6 @@ export interface PokelockeSystemData {
   permanentStarterUnlocks: SpeciesId[];
   townUpgradeUnlocks: string[];
   achievementProgress: Record<string, number>;
+  /** Starters that won a run, and can begin the next with their hidden ability. */
+  hiddenAbilityUnlocks?: SpeciesId[];
 }

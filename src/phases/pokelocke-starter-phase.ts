@@ -1,11 +1,10 @@
 import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers";
-import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { PokemonMove } from "#moves/pokemon-move";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import { StarterScreen } from "#pokelocke/ui/starter-screen";
+import { type PickedStarter, StarterScreen } from "#pokelocke/ui/starter-screen";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
@@ -25,9 +24,9 @@ export class PokelockeStarterPhase extends Phase {
 
   private async run(): Promise<void> {
     const screen = new StarterScreen(globalScene.gameData.pokelocke);
-    const speciesId = await screen.pick();
+    const starter = await screen.pick();
     screen.close();
-    if (speciesId === null) {
+    if (starter === null) {
       return this.returnToTitle();
     }
 
@@ -36,7 +35,7 @@ export class PokelockeStarterPhase extends Phase {
         return this.returnToTitle();
       }
       globalScene.sessionSlotId = slotId;
-      void this.beginRun(speciesId);
+      void this.beginRun(starter);
     });
   }
 
@@ -45,7 +44,7 @@ export class PokelockeStarterPhase extends Phase {
     this.end();
   }
 
-  private async beginRun(speciesId: SpeciesId): Promise<void> {
+  private async beginRun({ speciesId, abilityIndex }: PickedStarter): Promise<void> {
     const session = createInitialPokelockeSessionData(globalScene.seed);
     session.caughtFamilies.push(speciesId);
     globalScene.pokelocke = session;
@@ -54,7 +53,7 @@ export class PokelockeStarterPhase extends Phase {
     const starter = globalScene.addPlayerPokemon(
       getPokemonSpecies(speciesId),
       globalScene.gameMode.getStartingLevel(),
-      0,
+      abilityIndex,
       0,
       undefined,
       false,

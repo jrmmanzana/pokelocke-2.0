@@ -6,6 +6,7 @@
 
 import { defaultStarterSpecies, PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { speciesStarterCosts } from "#balance/starters";
+import { AbilityId } from "#enums/ability-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import { isLegendary } from "#pokelocke/content/legendaries";
@@ -30,7 +31,8 @@ const LEGENDARY_STAT_TOTAL = 550;
 
 export type PokelockeUnlockEvent =
   | { kind: "achievement"; achievement: PokelockeAchievement }
-  | { kind: "egg"; speciesId: SpeciesId };
+  | { kind: "egg"; speciesId: SpeciesId }
+  | { kind: "hiddenAbility"; speciesId: SpeciesId };
 
 /** Whether a species is a legendary, a mythical, an Ultra Beast or a Paradox Pokemon. */
 export function isLegendaryStarter(speciesId: SpeciesId): boolean {
@@ -94,8 +96,25 @@ export function recordClearedNode(
   }
   if (node.kind === PokelockeNodeKind.CHAMPION) {
     recordLegendaryWin(system, session, team);
+    return [...unlockHiddenAbility(system, session.caughtFamilies[0]), ...claimAchievements(system)];
   }
   return claimAchievements(system);
+}
+
+export function hasHiddenAbility(speciesId: SpeciesId): boolean {
+  const { abilityHidden, ability1 } = getPokemonSpecies(speciesId);
+  return abilityHidden !== AbilityId.NONE && abilityHidden !== ability1;
+}
+
+/** A starter that wins a run can use its hidden ability from then on. */
+function unlockHiddenAbility(system: PokelockeSystemData, starter: SpeciesId): PokelockeUnlockEvent[] {
+  // Missing in older saves
+  system.hiddenAbilityUnlocks ??= [];
+  if (!hasHiddenAbility(starter) || system.hiddenAbilityUnlocks.includes(starter)) {
+    return [];
+  }
+  system.hiddenAbilityUnlocks.push(starter);
+  return [{ kind: "hiddenAbility", speciesId: starter }];
 }
 
 /** Count a win towards the achievements for legendaries, if the player caught one along the way. */

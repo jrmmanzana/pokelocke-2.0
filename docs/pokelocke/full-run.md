@@ -99,6 +99,7 @@ listed down the left side (`team-column.ts`): everyone keeps their place there w
 
 - Everything caught in the last run is temporarily unlocked as a starter, in its first form. The starter list shows these
   first, in orange. The catches of the next finished run replace them.
+- A starter that wins a run can use its hidden ability from then on (`hiddenAbilityUnlocks`).
 - Achievements unlock starters for good. Every legendary has one, and each takes a win in a run where the player caught
   a legendary, under a condition of its own: the starter's type, the types on the winning team, few losses or several
   wins. The stronger the legendary, the harder the condition.
@@ -119,6 +120,11 @@ listed down the left side (`team-column.ts`): everyone keeps their place there w
 - Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, a held item the player does
   not have yet, or a rare held item from leaders and bosses.
 - Every shop buys items for half their price, including what the party is holding. Only the Master Ball cannot be sold.
+- The three places of a route never share a main type, and no type is common in all of them. The region map shows the
+  real chance of each type, worked out from the biome's pool, the time of day, the level and what the player already has
+  (`content/wild-odds.ts`).
+- Opponents never have one-hit knockout moves. Before badge 3 they do not have Explosion, Destiny Bond and the like
+  either (`rules/fair-moves.ts`).
 - An evolution can be stopped. The PC offers it again at any level.
 - Levelling up never asks about moves. Moves fill empty slots, and the rest wait in the PC's move screen.
 - Two routes run back to back without a town visit.
