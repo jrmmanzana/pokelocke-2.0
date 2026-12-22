@@ -5,7 +5,7 @@
  */
 
 import { globalScene } from "#app/global-scene";
-import type { PokemonType } from "#enums/pokemon-type";
+import { PokemonType } from "#enums/pokemon-type";
 import type { PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 
@@ -18,6 +18,48 @@ function getOpponent(): PokelockeTrainerPlan | undefined {
 /** Gym leaders, hideout bosses, the Elite Four and the Champion never settle for a second-best move. */
 export function isBossBattle(): boolean {
   return getOpponent()?.threatBand === "boss";
+}
+
+interface BossTemper {
+  name: string;
+  /** How much its own HP counts against the damage it deals. */
+  caution: number;
+}
+
+const TEMPERS: readonly BossTemper[] = [
+  { name: "bold", caution: 0.7 },
+  { name: "balanced", caution: 1 },
+  { name: "careful", caution: 1.35 },
+];
+
+const BOLD_TYPES: readonly (PokemonType | undefined)[] = [
+  PokemonType.FIGHTING,
+  PokemonType.FIRE,
+  PokemonType.DRAGON,
+  PokemonType.ELECTRIC,
+  PokemonType.DARK,
+  PokemonType.FLYING,
+];
+const CAREFUL_TYPES: readonly (PokemonType | undefined)[] = [
+  PokemonType.STEEL,
+  PokemonType.ROCK,
+  PokemonType.WATER,
+  PokemonType.PSYCHIC,
+  PokemonType.GRASS,
+  PokemonType.FAIRY,
+];
+
+/**
+ * Bold bosses fight on and sacrifice, careful ones protect their team.
+ * It follows from the type a boss specializes in, so that players can learn it. The same boss is always the same.
+ */
+export function getBossTemper(): BossTemper {
+  const opponent = getOpponent();
+  const type = opponent?.typeHint;
+  if (type === undefined) {
+    return TEMPERS[(opponent?.trainerType ?? 1) % TEMPERS.length];
+  }
+  return TEMPERS[BOLD_TYPES.includes(type) ? 0 : CAREFUL_TYPES.includes(type) ? 2 : 1];
 }
 
 /** The type a team member turns into as soon as it is sent out, if the plan says so. */

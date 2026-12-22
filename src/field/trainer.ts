@@ -13,7 +13,8 @@ import { TrainerType } from "#enums/trainer-type";
 import { TrainerVariant } from "#enums/trainer-variant";
 import type { EnemyPokemon } from "#field/pokemon";
 import type { PersistentModifier } from "#modifiers/modifier";
-import { getPlannedTeraType } from "#pokelocke/run/enemy-tactics";
+import { rateMember } from "#pokelocke/run/boss-moves";
+import { getPlannedTeraType, isBossBattle } from "#pokelocke/run/enemy-tactics";
 import { withVisibleInfo } from "#pokelocke/run/visible-info";
 import type { TrainerConfig } from "#trainers/trainer-config";
 import { trainerConfigs } from "#trainers/trainer-config";
@@ -568,6 +569,10 @@ export class Trainer extends Phaser.GameObjects.Container {
     const partyMemberScores = nonFaintedLegalPartyMembers.map(p => {
       const playerField = globalScene.getPlayerField().filter(p => p.isAllowedInBattle());
       let score = 0;
+
+      if (isBossBattle() && playerField.length === 1) {
+        return [party.indexOf(p), rateMember(p, playerField[0])];
+      }
 
       if (playerField.length > 0) {
         for (const playerPokemon of playerField) {

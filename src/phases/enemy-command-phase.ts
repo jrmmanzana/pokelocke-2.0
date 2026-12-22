@@ -5,6 +5,8 @@ import { BattlerTagType } from "#enums/battler-tag-type";
 import { Command } from "#enums/command";
 import type { EnemyPokemon } from "#field/pokemon";
 import { FieldPhase } from "#phases/field-phase";
+import { pickSwitch } from "#pokelocke/run/boss-moves";
+import { isBossBattle } from "#pokelocke/run/enemy-tactics";
 import { withVisibleInfo } from "#pokelocke/run/visible-info";
 
 /**
@@ -59,7 +61,23 @@ export class EnemyCommandPhase extends FieldPhase {
     if (trainer && enemyPokemon.getMoveQueue().length === 0) {
       const opponents = enemyPokemon.getOpponents();
 
-      if (!enemyPokemon.isTrapped()) {
+      if (isBossBattle()) {
+        // Never twice in a row: whoever comes in gets to act first
+        const index =
+          battle.enemySwitchCounter > 0 || enemyPokemon.isTrapped()
+            ? null
+            : withVisibleInfo(() => pickSwitch(enemyPokemon));
+        if (index !== null) {
+          battle.turnCommands[this.fieldIndex + BattlerIndex.ENEMY] = {
+            command: Command.POKEMON,
+            cursor: index,
+            args: [false],
+            skip: this.skipTurn,
+          };
+          battle.enemySwitchCounter++;
+          return this.end();
+        }
+      } else if (!enemyPokemon.isTrapped()) {
         const partyMemberScores = trainer.getPartyMemberMatchupScores(enemyPokemon.trainerSlot, true);
 
         if (partyMemberScores.length > 0) {

@@ -5,21 +5,23 @@
  */
 
 import { globalScene } from "#app/global-scene";
+import { EntryHazardTag } from "#data/arena-tag";
 import { allMoves } from "#data/data-lists";
 import { AbilityId } from "#enums/ability-id";
-import { ArenaTagType } from "#enums/arena-tag-type";
+import { ArenaTagSide } from "#enums/arena-tag-side";
 import { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
 import { MoveUseMode } from "#enums/move-use-mode";
-import { Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import { applyMoveChargeAttrs } from "#moves/apply-attrs";
 import { Move } from "#moves/move";
 import { getMoveTargets } from "#moves/move-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
+import { getDanger, getFirstStrikeChance, getKnockoutChance } from "#pokelocke/run/battle-odds";
+import { getBossTemper } from "#pokelocke/run/enemy-tactics";
 import type { TurnMove } from "#types/turn-move";
 import { BooleanHolder } from "#utils/common";
 
@@ -30,8 +32,6 @@ import { BooleanHolder } from "#utils/common";
  */
 
 const KO_BONUS = 60;
-/** The power assumed for attacks the player's Pokemon has not shown yet. */
-const ASSUMED_POWER = 80;
 
 /** Moves that only work against certain actions or items, and how often a boss trusts them to. */
 const GAMBLES: Readonly<Partial<Record<MoveId, number>>> = {
@@ -44,8 +44,8 @@ const GAMBLES: Readonly<Partial<Record<MoveId, number>>> = {
 interface Outlook {
   /** The share of the boss's remaining HP it may lose this turn; 1 or more is a knockout. */
   threat: number;
-  /** Whether it may well faint before it gets to act. */
-  tooSlow: boolean;
+  /** The chance that it faints before it gets to act, unless its move has priority. */
+  lateChance: number;
 }
 
 interface Option {
@@ -95,8 +95,8 @@ function getValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   let value = isAttack ? getAttackValue(boss, target, move) : getStatusValue(boss, target, move, outlook);
   if (value > 0) {
     value *= getHitChance(boss, target, move) * (gamble ?? 1);
-    if (outlook.tooSlow && move.getPriority(boss) <= 0) {
-      value *= isAttack ? 0.35 : 0.1;
+    if (move.getPriority(boss) <= 0) {
+      value *= 1 - (isAttack ? 0.65 : 0.9) * outlook.lateChance;
     }
     if (boss.status?.effect === StatusEffect.SLEEP && !move.hasAttr("BypassSleepAttr")) {
       value *= 0.3;
@@ -114,20 +114,23 @@ function getHitChance(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   return accuracy < 0 ? 1 : Math.min(1, (accuracy * boss.getAccuracyMultiplier(target, move)) / 100);
 }
 
-function getAttackValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
+/** The damage of a full use of the move with the best roll, against average stats. */
+function getHighestDamage(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   const { damage } = target.getAttackDamage({
     source: boss,
     move,
     isCritical: move.hasAttr("CritOnlyAttr") || !!boss.getTag(BattlerTagType.ALWAYS_CRIT),
     simulated: true,
   });
-  if (damage <= 0) {
+  return damage * getHitCount(boss, move);
+}
+
+function getAttackValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
+  const highest = getHighestDamage(boss, target, move);
+  if (highest <= 0) {
     return -50;
   }
-
-  const highest = damage * getHitCount(boss, move);
-  // Damage varies between 85% and 100% of the forecast.
-  const koChance = Math.min(1, Math.max(0, (highest - target.hp) / (0.15 * highest)));
+  const koChance = getKnockoutChance(boss, target, move, highest);
   let value = Math.min(1, (0.925 * highest) / target.hp) * 100 + koChance * KO_BONUS;
 
   if (move.isChargingMove()) {
@@ -192,37 +195,130 @@ function getStatusValue(boss: EnemyPokemon, target: Pokemon, move: Move, { threa
 }
 
 function getOutlook(boss: EnemyPokemon): Outlook {
-  let threat = 0;
-  let tooSlow = false;
+  const outlook: Outlook = { threat: 0, lateChance: 0 };
   for (const opponent of boss.getOpponents()) {
-    const share = getExpectedDamage(boss, opponent) / boss.hp;
-    threat += share;
-    const isFaster = boss.getEffectiveStat(Stat.SPD, opponent) >= opponent.getEffectiveStat(Stat.SPD, boss);
-    const isReversed = !!globalScene.arena.getTag(ArenaTagType.TRICK_ROOM);
-    tooSlow ||= share >= 1 && isFaster === isReversed;
+    const { share, faintChance } = getDanger(boss, opponent);
+    outlook.threat += share;
+    outlook.lateChance = Math.max(outlook.lateChance, faintChance * (1 - getFirstStrikeChance(boss, opponent)));
   }
-  return { threat, tooSlow };
+  return outlook;
 }
 
-/** The strongest attack the opponent has shown, or a plausible one of its own type while it may hide more. */
-function getExpectedDamage(boss: EnemyPokemon, opponent: Pokemon): number {
-  const shown = new Set(opponent.getMoveHistory().map(({ move }) => move));
-  shown.delete(MoveId.NONE);
-  shown.delete(MoveId.STRUGGLE);
-  const damages = [...shown]
-    .map(moveId => allMoves[moveId])
-    .filter(move => move.category !== MoveCategory.STATUS)
-    .map(move => boss.getAttackDamage({ source: opponent, move, simulated: true }).damage);
+/** What sacrificing a Pokemon gains: the next one comes in without taking a hit. */
+const TEMPO = 10;
+/** The most a newcomer may risk on its way in: its chance to faint, and the share of its HP that the hit takes. */
+const MAX_ENTRY_RISK = 0.1;
+const MAX_ENTRY_SHARE = 0.7;
 
-  if (shown.size < 4) {
-    const ratio = Math.max(
-      opponent.getEffectiveStat(Stat.ATK, boss) / boss.getEffectiveStat(Stat.DEF, opponent),
-      opponent.getEffectiveStat(Stat.SPATK, boss) / boss.getEffectiveStat(Stat.SPDEF, opponent),
-    );
-    const base = (((2 * opponent.level) / 5 + 2) * ASSUMED_POWER * ratio) / 50 + 2;
-    for (const type of opponent.getTypes(true)) {
-      damages.push(base * 1.5 * boss.getAttackTypeEffectiveness(type, { source: opponent }));
+/**
+ * Decide whether to pull a Pokemon out, and for whom, by weighing the next two turns of either choice.
+ *
+ * Staying is worth the damage it can still deal, minus the HP it may lose. Fainting costs only the HP that was left,
+ * and brings in the next Pokemon unharmed, so a weakened one is worth sacrificing while a healthy one is not.
+ * Switching costs the hit that the newcomer takes, and is worth how well it does afterwards.
+ * Close calls can go either way, and the trainer's temper tips the scales.
+ * @returns The party index to switch to, or `null` to stay
+ */
+export function pickSwitch(boss: EnemyPokemon): number | null {
+  const opponents = boss.getOpponents();
+  if (opponents.length !== 1) {
+    return null;
+  }
+  const [opponent] = opponents;
+  const { name, caution } = getBossTemper();
+  const bench = globalScene
+    .getEnemyParty()
+    .map((member, index) => ({ member, index }))
+    .filter(({ member }) => !member.isOnField() && member.isAllowedInBattle());
+  if (bench.length === 0) {
+    return null;
+  }
+
+  const current = getForecast(boss, opponent, caution);
+  const replacement = Math.max(...bench.map(({ member }) => getForecast(member, opponent, caution).value));
+  const stay = current.value + (1 - current.faintChance) * current.value + current.faintChance * (replacement + TEMPO);
+
+  const options = bench.flatMap(({ member, index }) => {
+    const entry = getDanger(member, opponent);
+    // Only someone who can reasonably take the hit is worth switching to.
+    if (entry.faintChance > MAX_ENTRY_RISK || entry.share > MAX_ENTRY_SHARE) {
+      return [];
+    }
+    const hit = Math.min(1, entry.share) * member.hp;
+    // If the newcomer faints on the way in, the problem is still there.
+    const afterwards =
+      (1 - entry.faintChance) * getForecast(member, opponent, caution, hit).value
+      + entry.faintChance * (current.value + TEMPO);
+    return [{ index, value: afterwards - (100 * caution * hit) / member.getMaxHp() }];
+  });
+  if (options.length === 0) {
+    return null;
+  }
+  const best = options.reduce((a, b) => (b.value > a.value ? b : a));
+
+  // An even choice is a coin toss, and a clear one is certain.
+  const chance = Math.round(100 / (1 + Math.exp((stay - best.value) / 8)));
+  const isSwitching = chance >= 90 || (chance > 10 && globalScene.randBattleSeedInt(100) < chance);
+  console.log(
+    `Boss switch (${name}): ${Math.round(100 * current.faintChance)}% to faint at ${Math.round(100 * boss.getHpRatio())}% HP,`
+      + ` stay ${Math.round(stay)}, switch ${Math.round(best.value)}, chance ${chance}% -> ${isSwitching ? "switch" : "stay"}`,
+  );
+  return isSwitching ? best.index : null;
+}
+
+interface Forecast {
+  /** What one turn against the opponent is worth: damage dealt minus HP at risk, both in percent. */
+  value: number;
+  faintChance: number;
+}
+
+function getForecast(member: EnemyPokemon, opponent: Pokemon, caution: number, damageTaken = 0): Forecast {
+  const danger = getDanger(member, opponent, damageTaken);
+  const attack = getBestAttack(member, opponent);
+  const firstChance = attack.hasPriority ? 1 : getFirstStrikeChance(member, opponent);
+  // A knockout that comes first prevents all harm.
+  const harmChance = 1 - attack.koChance * firstChance;
+  const faintChance = danger.faintChance * harmChance;
+  const hpLeft = (100 * Math.max(0, member.hp - damageTaken)) / member.getMaxHp();
+  const loss = hpLeft * (faintChance + (harmChance - faintChance) * Math.min(1, danger.share));
+  return { value: attack.value * (1 - danger.faintChance * (1 - firstChance)) - caution * loss, faintChance };
+}
+
+/** How well a team member would do against the opponent, for choosing who comes in next. */
+export function rateMember(member: EnemyPokemon, opponent: Pokemon): number {
+  const { share, faintChance } = getDanger(member, opponent);
+  const lateChance = faintChance * (1 - getFirstStrikeChance(member, opponent));
+  const hazards = globalScene.arena
+    .findTagsOnSide(tag => tag instanceof EntryHazardTag, ArenaTagSide.ENEMY)
+    .reduce((total, tag) => total * (tag as EntryHazardTag).getMatchupScoreMultiplier(member), 1);
+  const score = getBestAttack(member, opponent).value * (1 - 0.65 * lateChance) - 60 * faintChance;
+  // Kept above zero, so that hazards always count against it.
+  return Math.max(1, 200 + score - 40 * Math.min(1, share)) * hazards;
+}
+
+interface BestAttack {
+  value: number;
+  koChance: number;
+  hasPriority: boolean;
+}
+
+function getBestAttack(boss: EnemyPokemon, opponent: Pokemon): BestAttack {
+  const best: BestAttack = { value: 0, koChance: 0, hasPriority: false };
+  for (const pokemonMove of boss.getMoveset()) {
+    const move = pokemonMove.getMove();
+    if (!move.is("AttackMove") || !pokemonMove.isUsable(boss, false, true)[0] || GAMBLES[move.id] !== undefined) {
+      continue;
+    }
+    if (!move.applyConditions(boss, opponent, -1)) {
+      continue;
+    }
+    const hitChance = getHitChance(boss, opponent, move);
+    const value = hitChance * getAttackValue(boss, opponent, move);
+    if (value > best.value) {
+      best.value = value;
+      best.koChance = hitChance * getKnockoutChance(boss, opponent, move, getHighestDamage(boss, opponent, move));
+      best.hasPriority = move.getPriority(boss) > 0;
     }
   }
-  return Math.max(0, ...damages);
+  return best;
 }

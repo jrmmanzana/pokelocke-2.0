@@ -41,6 +41,12 @@ Opponents get nastier in step with what the player can own: `enemy-items.ts` dec
 weak species out of late teams, leaders from gym 5 on Terastallize their ace, and bosses always pick the move they
 forecast to be best (`run/boss-moves.ts`). Other trainers sometimes settle for a second-best one. The town tells the player about the next boss, so that none of this comes out of nowhere.
 
+Bosses do not know IVs or natures, so they work through every possible one (`run/battle-odds.ts`) to get the chance of
+fainting, of knocking out and of moving first. Before each move, `pickSwitch` weighs staying (damage dealt, HP at risk,
+and the free entry after a sacrifice) against switching (the hit on the way in, and how the newcomer does afterwards).
+Close calls are random. Only a newcomer that can take the hit is considered. Each boss has a temper, bold, balanced
+or careful, that follows from its type (`getBossTemper`) and decides how much its own HP counts. Bosses never switch twice in a row.
+
 Opponents never cheat. Every decision they take runs inside `withVisibleInfo` (`run/visible-info.ts`), which hides what a
 human opponent could not know: exact stats, held items, unrevealed abilities, moves not used yet and the action the player
 just picked. They never look at the rest of the player's party.
