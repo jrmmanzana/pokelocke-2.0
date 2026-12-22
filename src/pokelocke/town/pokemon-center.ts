@@ -8,11 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { waitForFade } from "#pokelocke/ui/menu";
 import { fixedInt } from "#utils/common";
 
-/** Fully heal the party. The fallen have already left it by the time the player reaches town. */
-export async function visitPokemonCenter(): Promise<void> {
-  const { ui } = globalScene;
-  await waitForFade();
-  await ui.fadeOut(300);
+export function healParty(): void {
   for (const pokemon of globalScene.getPlayerParty()) {
     if (pokemon.isFainted()) {
       continue;
@@ -25,6 +21,14 @@ export async function visitPokemonCenter(): Promise<void> {
     void pokemon.updateInfo(true);
   }
   globalScene.arena.playerTerasUsed = 0;
+}
+
+/** Fully heal the party. The fallen have already left it by the time the player reaches town. */
+export async function visitPokemonCenter(): Promise<void> {
+  const { ui } = globalScene;
+  await waitForFade();
+  await ui.fadeOut(300);
+  healParty();
 
   const song = globalScene.playSoundWithoutBgm("heal");
   if (song) {

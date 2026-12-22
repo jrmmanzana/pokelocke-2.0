@@ -8,14 +8,14 @@ import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { openBag } from "#pokelocke/town/bag-visit";
 import { visitMart } from "#pokelocke/town/mart-visit";
-import { visitPc } from "#pokelocke/town/pc-visit";
-import { visitPokemonCenter } from "#pokelocke/town/pokemon-center";
+import { startTraining, visitPc } from "#pokelocke/town/pc-visit";
+import { healParty, visitPokemonCenter } from "#pokelocke/town/pokemon-center";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { confirmChoice, say } from "#pokelocke/ui/menu";
 import { type TownPlace, TownScreen } from "#pokelocke/ui/town-screen";
 
-/** `"arrive"` for a new visit, or the place to go back to after an interruption. */
-type TownEntrance = "arrive" | "mart" | "pc";
+/** `"arrive"` for a new visit, or where to go back to after an interruption. */
+type TownEntrance = "arrive" | "square" | "mart" | "pc";
 
 /** The prep hub between challenges. */
 export class PokelockeTownPhase extends Phase {
@@ -45,6 +45,9 @@ export class PokelockeTownPhase extends Phase {
     if (this.entrance === "arrive") {
       this.session.progress.inPrep = true;
       await this.enterTown();
+      if (globalScene.gameData.pokelocke.autoHeal ?? true) {
+        healParty();
+      }
       await globalScene.gameData.saveAll(true);
     }
 
@@ -55,8 +58,12 @@ export class PokelockeTownPhase extends Phase {
       );
     }
 
+    if (this.entrance === "arrive" && globalScene.gameData.pokelocke.autoLevel && startTraining(this.session)) {
+      return this.interrupt(screen, "square");
+    }
+
     // An evolution or a training session interrupted this visit, so pick up where it left off.
-    let place: TownPlace | null = this.entrance === "arrive" ? null : this.entrance;
+    let place: TownPlace | null = this.entrance === "mart" || this.entrance === "pc" ? this.entrance : null;
     while (true) {
       place ??= await screen.ask();
       if (place === "leave") {
@@ -65,12 +72,29 @@ export class PokelockeTownPhase extends Phase {
           return this.end();
         }
       } else if ((await this.visit(place)) === "left") {
-        globalScene.phaseManager.unshiftNew("PokelockeTownPhase", place === "mart" ? "mart" : "pc");
-        screen.close();
-        return this.end();
+        return this.interrupt(screen, place === "mart" || place === "pc" ? place : "square");
       }
       place = null;
     }
+  }
+
+  /** Make way for what was queued, and come back afterwards. */
+  private interrupt(screen: TownScreen, entrance: TownEntrance): void {
+    globalScene.phaseManager.unshiftNew("PokelockeTownPhase", entrance);
+    screen.close();
+    this.end();
+  }
+
+  /** Flip a switch. Turning one on does its work right away, not just in the next town. */
+  private async toggle(name: "autoHeal" | "autoLevel"): Promise<TownVisitResult> {
+    const { gameData } = globalScene;
+    const isOn = !(gameData.pokelocke[name] ?? name === "autoHeal");
+    gameData.pokelocke[name] = isOn;
+    if (isOn && name === "autoHeal") {
+      healParty();
+    }
+    await gameData.saveAll(true);
+    return isOn && name === "autoLevel" && startTraining(this.session) ? "left" : "stay";
   }
 
   private async visit(place: Exclude<TownPlace, "leave">): Promise<TownVisitResult> {
@@ -79,6 +103,9 @@ export class PokelockeTownPhase extends Phase {
         await visitPokemonCenter();
         await say("Your party is back in perfect shape!");
         return "stay";
+      case "autoHeal":
+      case "autoLevel":
+        return this.toggle(place);
       case "mart":
         return visitMart(this.session);
       case "pc":

@@ -98,4 +98,8 @@ export interface PokelockeSystemData {
   achievementProgress: Record<string, number>;
   /** Starters that won a run, and can begin the next with their hidden ability. */
   hiddenAbilityUnlocks?: SpeciesId[];
+  /** Whether towns heal the party on arrival. On unless the player turned it off. */
+  autoHeal?: boolean;
+  /** Whether towns raise the party to the level cap on arrival. Off unless the player turned it on. */
+  autoLevel?: boolean;
 }

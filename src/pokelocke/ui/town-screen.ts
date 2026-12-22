@@ -22,10 +22,11 @@ import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
 
-export type TownPlace = "center" | "mart" | "pc" | "leave" | "bag" | "memorial";
+export type TownPlace = "center" | "mart" | "pc" | "leave" | "bag" | "memorial" | TownSwitch;
+type TownSwitch = "autoHeal" | "autoLevel";
 
 interface Place {
-  id: TownPlace;
+  id: Exclude<TownPlace, TownSwitch>;
   name: string;
   texture: string;
   /** Centre of the bottom edge. */
@@ -42,6 +43,25 @@ const PLACES: readonly Place[] = [
   { id: "memorial", name: "Memorial", texture: "pokelocke_memorial", x: 64, y: 175 },
 ];
 const TOP_ROW = 4;
+
+/** Switches above the building whose work they do. */
+const SWITCHES: readonly { id: TownSwitch; name: string; isDefault: boolean; building: number; effect: string }[] = [
+  {
+    id: "autoHeal",
+    name: "Auto-heal",
+    isDefault: true,
+    building: 0,
+    effect: "heal your party",
+  },
+  {
+    id: "autoLevel",
+    name: "Auto-level",
+    isDefault: false,
+    building: 2,
+    effect: "raise your party to the level cap",
+  },
+];
+const SWITCH = { y: 22, width: 62, height: 11 };
 
 const DEFAULT_EXIT = { name: "Head out", texture: "pokelocke_gate" };
 const EXITS: Partial<Record<PokelockeNodeKind, typeof DEFAULT_EXIT>> = {
@@ -73,6 +93,7 @@ function describeShop({ isMall, special, heldItems, tms, hasEvolutions }: TownSh
 
 /** The town square: every service is a place to click on. */
 export class TownScreen extends PokelockeScreen<TownPlace> {
+  /** Index of a place, or of a switch after those. */
   private cursor = 0;
 
   /** What stands at the way out depends on where it leads. */
@@ -107,11 +128,34 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
         globalScene.tweens.add({ targets: arrow, y: arrow.y - 3, duration: 260, yoyo: true, repeat: -1 });
       }
     });
+    this.drawSwitches();
     this.drawShopNotice();
     this.drawGymType();
     this.drawParty();
     this.drawHeader();
     this.drawDescription();
+  }
+
+  private isOn({ id, isDefault }: (typeof SWITCHES)[number]): boolean {
+    return globalScene.gameData.pokelocke[id] ?? isDefault;
+  }
+
+  private getSwitchArea(index: number) {
+    const { width } = SWITCH;
+    return { ...SWITCH, x: this.places[SWITCHES[index].building].x - width / 2 };
+  }
+
+  private drawSwitches(): void {
+    SWITCHES.forEach((entry, index) => {
+      const { x, y, width, height } = this.getSwitchArea(index);
+      const isOn = this.isOn(entry);
+      const isSelected = this.cursor === this.places.length + index;
+      this.panel(x, y, width, height, isOn ? 0x2c8850 : 0x505468, isSelected ? 0xf8d858 : 0x181828);
+      this.text(x + 4, y + 1.5, entry.name, 48, TextStyle.MESSAGE);
+      this.text(x + width - 4, y + 1.5, isOn ? "ON" : "OFF", 48, TextStyle.MESSAGE)
+        .setOrigin(1, 0)
+        .setAlpha(isOn ? 1 : 0.7);
+    });
   }
 
   /** A mark on the shop while it has something out of the ordinary that the player has not seen yet. */
@@ -162,13 +206,23 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   }
 
   private drawDescription(): void {
-    const place = this.places[this.cursor];
     this.add(addWindow(88, 138, 230, 40));
+    const place = this.places.at(this.cursor);
+    if (!place) {
+      const entry = SWITCHES[this.cursor - this.places.length];
+      const isOn = this.isOn(entry);
+      this.text(96, 143, `${entry.name} is ${isOn ? "on" : "off"}`, 66, TextStyle.SUMMARY_GOLD);
+      const hint = isOn
+        ? `Towns ${entry.effect} as soon as you enter. Click to turn it off.`
+        : `Turn it on to ${entry.effect} now, and whenever you enter a town.`;
+      this.text(96, 156, hint, 54).setWordWrapWidth(1290);
+      return;
+    }
     this.text(96, 143, place.name, 66, TextStyle.SUMMARY_GOLD);
     this.text(96, 156, this.describe(place.id), 54).setWordWrapWidth(1290);
   }
 
-  private describe(place: TownPlace): string {
+  private describe(place: Exclude<TownPlace, TownSwitch>): string {
     const { session } = this;
     const party = globalScene.getPlayerParty();
     switch (place) {
@@ -201,6 +255,10 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
 
   protected press(button: Button): boolean {
     const isTopRow = this.cursor < TOP_ROW;
+    const switchIndex = this.cursor - this.places.length;
+    if (switchIndex >= 0) {
+      return this.pressOnSwitch(button, switchIndex);
+    }
     switch (button) {
       case Button.ACTION:
         this.finish(this.places[this.cursor].id);
@@ -212,10 +270,30 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
       case Button.DOWN:
         return isTopRow && this.moveTo(this.cursor === 0 ? TOP_ROW : TOP_ROW + 1);
       case Button.UP:
-        return !isTopRow && this.moveTo(this.cursor - TOP_ROW);
+        return isTopRow ? this.moveToSwitchAbove() : this.moveTo(this.cursor - TOP_ROW);
       default:
         return false;
     }
+  }
+
+  private pressOnSwitch(button: Button, index: number): boolean {
+    switch (button) {
+      case Button.ACTION:
+        this.finish(SWITCHES[index].id);
+        return true;
+      case Button.LEFT:
+      case Button.RIGHT:
+        return this.moveTo(this.places.length + ((index + 1) % SWITCHES.length));
+      case Button.DOWN:
+        return this.moveTo(SWITCHES[index].building);
+      default:
+        return false;
+    }
+  }
+
+  private moveToSwitchAbove(): boolean {
+    const index = SWITCHES.findIndex(({ building }) => building === this.cursor);
+    return index >= 0 && this.moveTo(this.places.length + index);
   }
 
   private moveTo(cursor: number): boolean {
@@ -225,7 +303,12 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   }
 
   public getHotspots(): Hotspot[] {
-    return this.places.map((place, index) => {
+    const switches = SWITCHES.map((_, index) => ({
+      ...this.getSwitchArea(index),
+      selected: this.cursor === this.places.length + index,
+      select: () => this.moveTo(this.places.length + index),
+    }));
+    const places = this.places.map((place, index) => {
       const { width, height } = globalScene.textures.getFrame(place.texture);
       return {
         x: place.x - width / 2,
@@ -236,5 +319,6 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
         select: () => this.moveTo(index),
       };
     });
+    return [...switches, ...places];
   }
 }

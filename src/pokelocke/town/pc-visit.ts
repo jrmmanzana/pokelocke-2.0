@@ -52,16 +52,23 @@ export async function visitPc(session: PokelockeSessionData): Promise<TownVisitR
 }
 
 async function trainParty(session: PokelockeSessionData): Promise<TownVisitResult> {
-  const cap = session.currentLevelCap;
-  const trainees = globalScene.getPlayerParty().filter(pokemon => pokemon.level < cap);
-  if (trainees.length === 0) {
-    await say(`Everyone is already at the Lv. ${cap} cap.`);
-    return "stay";
+  if (startTraining(session)) {
+    return "left";
   }
+  await say(`Everyone is already at the Lv. ${session.currentLevelCap} cap.`);
+  return "stay";
+}
+
+/**
+ * Queue up everything it takes to bring the whole party to the level cap.
+ * @returns Whether anyone needed it. If so, the town has to make way
+ */
+export function startTraining({ currentLevelCap }: PokelockeSessionData): boolean {
+  const trainees = globalScene.getPlayerParty().filter(pokemon => pokemon.level < currentLevelCap);
   for (const pokemon of trainees) {
-    levelUp(pokemon, cap);
+    levelUp(pokemon, currentLevelCap);
   }
-  return "left";
+  return trainees.length > 0;
 }
 
 function levelUp(pokemon: PlayerPokemon, level: number): void {

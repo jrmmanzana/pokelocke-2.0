@@ -95,6 +95,9 @@ The road through the run (`journey-strip.ts`, from `run/journey.ts`) is a strip 
 slides by under an arrow. It shows in town, on the region map, between fights and in battle. In battle, the team is also
 listed down the left side (`team-column.ts`): everyone keeps their place there when they switch.
 
+In town, Auto-heal (on by default) and Auto-level (off by default) do the work of the Pokemon Center and the PC's Rare
+Candy on arrival. The switches are part of the permanent save, so they hold for every run.
+
 ## Unlocks
 
 - Everything caught in the last run is temporarily unlocked as a starter, in its first form. The starter list shows these
