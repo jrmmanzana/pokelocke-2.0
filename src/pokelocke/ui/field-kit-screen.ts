@@ -15,6 +15,7 @@ import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/it
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
 import type { PokelockeBagEntry, PokelockeSessionData } from "#pokelocke/run/run-state";
 import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
+import { JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
@@ -78,6 +79,7 @@ export class FieldKitScreen extends PokelockeScreen<void> {
 
     this.panel(0, 0, 320, 19, 0x184038, 0x181828);
     this.text(8, 4, "Catch your breath", 72, TextStyle.SUMMARY_GOLD);
+    this.add(new JourneyStrip(88, 2, 150).show(this.session));
     this.text(312, 5, this.nextUp, 60, TextStyle.MESSAGE).setOrigin(1, 0);
 
     for (const { x, y, width } of [PARTY, BAG]) {

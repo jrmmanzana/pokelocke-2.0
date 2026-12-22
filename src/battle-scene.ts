@@ -114,6 +114,8 @@ import {
 } from "#pokelocke/run/battle-setup";
 import { consumeNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { JOURNEY_STRIP_HEIGHT, JourneyStrip } from "#pokelocke/ui/journey-strip";
+import { TeamColumn } from "#pokelocke/ui/team-column";
 import { expSpriteKeys } from "#sprites/sprite-keys";
 import { hasExpSprite } from "#sprites/sprite-utils";
 import type { Variant } from "#sprites/variant";
@@ -324,6 +326,8 @@ export class BattleScene extends SceneBase {
   public lastMysteryEncounter?: MysteryEncounter | undefined;
   /** Combined Biome and Wave count text */
   private biomeWaveText: Phaser.GameObjects.Text;
+  private journeyStrip: JourneyStrip;
+  private teamColumn: TeamColumn;
   private moneyText: Phaser.GameObjects.Text;
   private scoreText: Phaser.GameObjects.Text;
   private luckLabelText: Phaser.GameObjects.Text;
@@ -455,6 +459,10 @@ export class BattleScene extends SceneBase {
 
   update() {
     this.ui?.update();
+    // Nothing exists yet while the game is loading
+    if (this.teamColumn) {
+      this.updatePokelockeHud();
+    }
   }
 
   // TODO: Split this up into multiple sub-methods
@@ -592,6 +600,13 @@ export class BattleScene extends SceneBase {
       .setOrigin(1, 0.5)
       .setVisible(false);
 
+    this.journeyStrip = new JourneyStrip(84, 1 - this.scaledCanvas.height, 234) //
+      .setName("journey-strip")
+      .setVisible(false);
+    this.teamColumn = new TeamColumn(1, 51 - this.scaledCanvas.height) //
+      .setName("team-column")
+      .setVisible(false);
+
     this.arenaFlyout = new ArenaFlyout();
     this.pokemonInfoContainer = new PokemonInfoContainer(this.scaledCanvas.width + 52, -this.scaledCanvas.height + 66) //
       .setup();
@@ -605,6 +620,8 @@ export class BattleScene extends SceneBase {
       .add([
         this.fieldOverlay,
         this.shopOverlay,
+        this.journeyStrip,
+        this.teamColumn,
         this.charSprite,
         this.pbTray,
         this.pbTrayEnemy,
@@ -2169,9 +2186,24 @@ export class BattleScene extends SceneBase {
     this.enemyModifierBar.setVisible(false);
   }
 
+  /** Keep the extras that a Nuzlocke shows during battle up to date. */
+  private updatePokelockeHud(): void {
+    const isShown =
+      this.gameMode?.isNuzlockeRoguelite && !!this.pokelocke && !this.pokelocke.progress.inPrep && !!this.currentBattle;
+    this.journeyStrip.setVisible(isShown);
+    this.teamColumn.setVisible(isShown);
+    if (isShown) {
+      this.teamColumn.sync(this.pokelocke!.progress.nextBattleIndex);
+    }
+  }
+
   updateBiomeWaveText(): void {
     const isInTown = this.pokelocke?.progress.inPrep;
     const pokelockeBattle = isInTown ? null : getCurrentPokelockeBattle();
+    if (pokelockeBattle) {
+      this.journeyStrip.show(this.pokelocke!);
+      this.updateUIPositions();
+    }
     const isBoss = pokelockeBattle
       ? pokelockeBattle.step.opponent?.threatBand === "boss"
       : !(this.currentBattle.waveIndex % 10);
@@ -2268,16 +2300,17 @@ export class BattleScene extends SceneBase {
   }
 
   updateUIPositions(): void {
-    // Opponents keep what they hold to themselves in a Nuzlocke, so there are no icons to make room for.
-    const enemyModifierCount = this.gameMode?.isNuzlockeRoguelite
-      ? 0
-      : this.enemyModifiers.filter(m => m.isIconVisible()).length;
+    const enemyModifierCount = this.enemyModifiers.filter(m => m.isIconVisible()).length;
+    // Opponents keep what they hold to themselves in a Nuzlocke, and the journey is shown in place of the icons.
+    const iconsHeight = this.gameMode?.isNuzlockeRoguelite
+      ? JOURNEY_STRIP_HEIGHT + 1
+      : enemyModifierCount
+        ? enemyModifierCount <= 12
+          ? 15
+          : 24
+        : 0;
     const biomeWaveTextHeight = this.biomeWaveText.getBottomLeft().y - this.biomeWaveText.getTopLeft().y;
-    this.biomeWaveText.setY(
-      -this.scaledCanvas.height
-        + (enemyModifierCount ? (enemyModifierCount <= 12 ? 15 : 24) : 0)
-        + biomeWaveTextHeight / 2,
-    );
+    this.biomeWaveText.setY(-this.scaledCanvas.height + iconsHeight + biomeWaveTextHeight / 2);
     this.moneyText.setY(this.biomeWaveText.y + 10);
     this.scoreText.setY(this.moneyText.y + 10);
     [this.luckLabelText, this.luckText].map(l =>

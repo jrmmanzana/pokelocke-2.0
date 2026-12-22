@@ -608,6 +608,44 @@ def pin():
     outline(img, INK).save(OUT / "pin.png")
 
 
+def journey_stops():
+    """Icons for the stops along a run, as a strip of 11x11 frames, with the arrow last."""
+    palette = {
+        "g": (72, 184, 88, 255), "G": (36, 120, 64, 255), "r": (232, 72, 72, 255), "R": (168, 32, 52, 255),
+        "w": WHITE, "b": (88, 152, 240, 255), "y": (248, 208, 72, 255), "o": (216, 136, 40, 255),
+        "p": (150, 104, 216, 255), "P": (92, 56, 152, 255), "k": INK, "c": (128, 232, 240, 255),
+    }
+    icons = [
+        # Grass
+        ["", "", "    g", " g  g  g", " gg g gg", "  ggggg", "  gGgGg", "   GGG"],
+        # Trainer
+        ["", "", "   rrr", "  rrrrr", "  kkwkk", "  wwwww", "   www"],
+        # Town
+        ["", "    r", "   rrr", "  rrrrr", " rrrrrrr", "  wwwww", "  wbwkw", "  wwwkw"],
+        # Gym
+        ["", "    y", "   yyy", "  yywyy", " yywwwyy", "  yywyo", "   yyo", "    o"],
+        # Evil team
+        ["", "  ppppp", " ppppppp", " pkkpkkp", " pkkpkkp", "  ppkpp", "  PpPpP", "  P P P"],
+        # Legendary
+        ["", "    c", "    c", "   ccc", " ccccccc", "  ccccc", "  cc cc", "  c   c"],
+        # Elite Four
+        ["", "  bbbbb", "  bbwbb", "  bwwwb", "  bbwbb", "  bbbbb", "   bbb", "    b"],
+        # Champion
+        ["", "", " y  y  y", " yy y yy", " yyyyyyy", " yryryry", " ooooooo"],
+        # Arrow
+        ["", "", "", "  yyyyy", "   yyy", "    y"],
+    ]
+    strip = Image.new("RGBA", (11 * len(icons), 11), CLEAR)
+    for index, rows in enumerate(icons):
+        icon = Image.new("RGBA", (11, 11), CLEAR)
+        for y, row in enumerate(rows):
+            for x, char in enumerate(row):
+                if char != " ":
+                    icon.putpixel((x + 1, y + 1), palette[char])
+        strip.paste(outline(icon, INK, diagonal=False), (index * 11, 0))
+    strip.save(OUT / "stops.png")
+
+
 def item_icons():
     """Icons for held items that the item atlas lacks, as a strip of 32x32 frames."""
     strip = Image.new("RGBA", (128, 32), CLEAR)
@@ -670,6 +708,7 @@ def main():
     town()
     region_map()
     pin()
+    journey_stops()
     item_icons()
 
 

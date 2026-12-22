@@ -91,6 +91,10 @@ works like the arrow keys, except on screens that are `isScrollable`: there it s
 under the mouse (`scrollBy`). A screen can also let things be dragged (`startDrag`, `drag`, `endDrag`), as the
 box does to move Pokemon. Ask for confirmation only when the player may have forgotten something.
 
+The road through the run (`journey-strip.ts`, from `run/journey.ts`) is a strip with a sign for every town and battle that
+slides by under an arrow. It shows in town, on the region map, between fights and in battle. In battle, the team is also
+listed down the left side (`team-column.ts`): everyone keeps their place there when they switch.
+
 ## Unlocks
 
 - One Pokemon caught in the last run can be a starter in the next. With several to choose from, the player picks one

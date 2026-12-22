@@ -15,6 +15,7 @@ import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getTownShop, type ShopSpecial, type TownShop } from "#pokelocke/town/town-shop";
 import { formatPrice } from "#pokelocke/ui/format";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
+import { JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { getTypeName } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
@@ -155,7 +156,8 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
     const { session } = this;
     this.add(addWindow(0, 0, 320, 20));
     this.text(8, 5, `Badges ${session.badges}/8`, 60);
-    this.text(86, 5, `Level cap ${session.currentLevelCap}`, 60);
+    this.text(56, 5, `Level cap ${session.currentLevelCap}`, 60);
+    this.add(new JourneyStrip(108, 2.5, 160).show(session));
     this.text(312, 5, formatPrice(globalScene.money), 60, TextStyle.MONEY_WINDOW).setOrigin(1, 0);
   }
 

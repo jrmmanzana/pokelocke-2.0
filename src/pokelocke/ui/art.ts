@@ -19,6 +19,7 @@ import memorialUrl from "../assets/memorial.png?no-inline";
 import pcUrl from "../assets/pc.png?no-inline";
 import pinUrl from "../assets/pin.png?no-inline";
 import centerUrl from "../assets/pokemon-center.png?no-inline";
+import stopsUrl from "../assets/stops.png?no-inline";
 import townUrl from "../assets/town.png?no-inline";
 
 /** Pokelocke's own images by texture key. See `scripts/pokelocke/generate_art.py`. */
@@ -57,4 +58,5 @@ export function loadPokelockeArt(load: Phaser.Loader.LoaderPlugin): void {
   for (const [key, url] of Object.entries(POKELOCKE_ART)) {
     load.image(key, url);
   }
+  load.spritesheet("pokelocke_stops", stopsUrl, { frameWidth: 11, frameHeight: 11 });
 }

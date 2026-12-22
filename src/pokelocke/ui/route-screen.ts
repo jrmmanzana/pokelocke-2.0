@@ -13,6 +13,7 @@ import type { PokelockeNodePlan } from "#pokelocke/run/run-node";
 import { getNextChallenge } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
+import { JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { getTypeName } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
@@ -86,6 +87,7 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
   protected draw(): void {
     this.panel(0, 0, 320, 17, 0x283850, 0x181828);
     this.text(8, 3, `${this.node.label}: where to?`, 66, TextStyle.SUMMARY_GOLD);
+    this.add(new JourneyStrip(86, 1, 140).show(this.session));
     const challenge = getNextChallenge(this.session);
     if (challenge) {
       const type = challenge.type === undefined ? "" : ` (${getTypeName(challenge.type)})`;
