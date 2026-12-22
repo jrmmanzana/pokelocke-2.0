@@ -18,6 +18,11 @@ export class ShowPartyExpBarPhase extends PlayerPartyMemberPokemonPhase {
   start() {
     super.start();
 
+    // In a Nuzlocke the whole team gains experience all the time, so only new levels are worth a mention.
+    const notification =
+      globalScene.gameMode.isNuzlockeRoguelite && globalScene.expParty === ExpNotification.DEFAULT
+        ? ExpNotification.ONLY_LEVEL_UP
+        : globalScene.expParty;
     const pokemon = this.getPokemon();
     const exp = new NumberHolder(this.expValue);
     globalScene.applyModifiers(ExpBoosterModifier, true, exp);
@@ -32,15 +37,15 @@ export class ShowPartyExpBarPhase extends PlayerPartyMemberPokemonPhase {
     globalScene.phaseManager.unshiftNew("HidePartyExpBarPhase");
     pokemon.updateInfo();
 
-    if (globalScene.expParty === ExpNotification.SKIP) {
+    if (notification === ExpNotification.SKIP) {
       this.end();
-    } else if (globalScene.expParty === ExpNotification.ONLY_LEVEL_UP) {
+    } else if (notification === ExpNotification.ONLY_LEVEL_UP) {
       if (newLevel > lastLevel) {
         // this means if we level up
         // instead of displaying the exp gain in the small frame, we display the new level
         // we use the same method for mode 0 & 1, by giving a parameter saying to display the exp or the level
         globalScene.partyExpBar
-          .showPokemonExp(pokemon, exp.value, globalScene.expParty === ExpNotification.ONLY_LEVEL_UP, newLevel)
+          .showPokemonExp(pokemon, exp.value, notification === ExpNotification.ONLY_LEVEL_UP, newLevel)
           .then(() => {
             setTimeout(() => this.end(), 800 / Math.pow(2, globalScene.expGainsSpeed));
           });

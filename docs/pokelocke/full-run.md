@@ -127,6 +127,8 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   three to five choices, never three of the same kind. Badges open new places, and long roads then make way for shorter
   ones. The region map shows the real chance of each type, worked out from the biome's pool, the time of day, the level
   and what the player already has (`content/wild-odds.ts`).
+- Battles give experience to everyone who is still standing, up to the level cap (`rules/experience.ts`). A team that
+  never trains at the PC reaches the gyms a level or two below the cap, and the Elite Four about four below.
 - The move reminder only sells a move once the Pokemon has reached the level where its family, or else the average
   learner, gets it (`rules/move-levels.ts`). The same goes for strong moves that evolved species list at level 1, and
   for opponents. Later moves cost more.

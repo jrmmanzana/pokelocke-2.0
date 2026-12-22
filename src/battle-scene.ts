@@ -106,6 +106,7 @@ import { MysteryEncounter } from "#mystery-encounters/mystery-encounter";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
 import { allMysteryEncounters, mysteryEncountersByBiome } from "#mystery-encounters/mystery-encounters";
 import { hasPokelockeOccupiedHeldItemSlot, syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
+import { sharePokelockeExp } from "#pokelocke/rules/experience";
 import {
   addPlannedEnemyItems,
   createPlannedTrainer,
@@ -3670,13 +3671,13 @@ export class BattleScene extends SceneBase {
     useWaveIndexMultiplier = false,
     participantIds = this.currentBattle.playerParticipantIds,
   ): void {
-    // Levels only come from training in town
     if (this.gameMode.isNuzlockeRoguelite) {
       for (const pokemon of this.getPlayerParty()) {
         if (pokemon.hp && pokemonDefeated && participantIds.has(pokemon.id)) {
           pokemon.addFriendship(FRIENDSHIP_GAIN_FROM_BATTLE);
         }
       }
+      sharePokelockeExp(expValue);
       return;
     }
 

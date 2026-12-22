@@ -29,10 +29,13 @@ export class LevelUpPhase extends PlayerPartyMemberPokemonPhase {
 
     globalScene.validateAchvs(LevelAchv, new NumberHolder(this.level));
 
+    // The rest of a Nuzlocke team levels up quietly; a small notice has already shown the new level.
+    const isQuiet = globalScene.gameMode.isNuzlockeRoguelite && !this.pokemon.isOnField();
+    const notification = isQuiet ? ExpNotification.SKIP : globalScene.expParty;
     const prevStats = this.pokemon.stats.slice(0);
     this.pokemon.calculateStats();
     this.pokemon.updateInfo();
-    if (globalScene.expParty === ExpNotification.DEFAULT) {
+    if (notification === ExpNotification.DEFAULT) {
       globalScene.playSound("level_up_fanfare");
       globalScene.ui.showText(
         i18next.t("battle:levelUp", {
@@ -48,7 +51,7 @@ export class LevelUpPhase extends PlayerPartyMemberPokemonPhase {
         null,
         true,
       );
-    } else if (globalScene.expParty === ExpNotification.SKIP) {
+    } else if (notification === ExpNotification.SKIP) {
       this.end();
     } else {
       // we still want to display the stats if activated
