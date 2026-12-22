@@ -54,6 +54,7 @@ import { targetSleptOrComatoseCondition, userSleptOrComatoseCondition } from "#m
 import { isWeatherInstantCharge } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import { isUnfairMove } from "#pokelocke/rules/fair-moves";
+import { getReminderLevel } from "#pokelocke/rules/move-levels";
 import type { Move, StatStageChangeAttr } from "#types/move-types";
 import { NumberHolder, randSeedInt, randSeedItem } from "#utils/common";
 import { willTerastallize } from "#utils/pokemon-utils";
@@ -92,6 +93,14 @@ function getAndWeightLevelMoves(pokemon: Pokemon): Map<MoveId, number> {
     const [learnLevel, id] = levelMove;
     if (level < learnLevel) {
       break;
+    }
+    // In a Nuzlocke, opponents cannot have moves early that the player's own Pokemon have to wait for.
+    if (
+      globalScene.gameMode?.isNuzlockeRoguelite
+      && (learnLevel === RELEARN_MOVE || learnLevel === 1)
+      && level < getReminderLevel(pokemon, id)
+    ) {
+      continue;
     }
     const move = allMoves[id];
     // Skip unimplemented moves or moves that are already in the pool

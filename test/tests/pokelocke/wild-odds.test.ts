@@ -1,4 +1,6 @@
+import { RELEARN_MOVE } from "#app/constants";
 import { getGameMode } from "#app/game-mode";
+import { pokemonSpeciesLevelMoves } from "#balance/pokemon-level-moves";
 import { BiomeId } from "#enums/biome-id";
 import { GameModes } from "#enums/game-modes";
 import { MoveId } from "#enums/move-id";
@@ -10,6 +12,8 @@ import { EnemyPokemon } from "#field/pokemon";
 import { getRouteBiomePool } from "#pokelocke/content/biome-route-pools";
 import { isLegendary } from "#pokelocke/content/legendaries";
 import { getCommonTypes, getWildTypeOdds, isVariedChoice, WILD_TIER_ODDS } from "#pokelocke/content/wild-odds";
+import { getReminderLevel } from "#pokelocke/rules/move-levels";
+import { getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
 import { createInitialPokelockeSessionData, generatePokelockeRunPlan } from "#pokelocke/run/run-generator";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -127,5 +131,46 @@ describe("Pokelocke opponents' moves", () => {
 
   it("never include one-hit knockouts", () => {
     expect(getMoves(8, SpeciesId.LAPRAS, 60, TrainerSlot.NONE).has(MoveId.SHEER_COLD)).toBe(false);
+  });
+});
+
+describe("Pokelocke move levels", () => {
+  const create = (species: SpeciesId, level: number) => {
+    game.scene.pokelocke = createInitialPokelockeSessionData("levels");
+    return game.scene.addPlayerPokemon(getPokemonSpecies(species), level);
+  };
+  /** Every player Pokemon whose species has a move for the reminder only. */
+  const getReminded = (moveId: MoveId) =>
+    Object.entries(pokemonSpeciesLevelMoves)
+      .filter(([, moves]) => moves.some(([level, move]) => level === RELEARN_MOVE && move === moveId))
+      .map(([id]) => Number(id) as SpeciesId);
+
+  it("keep Flamethrower from everyone at level 14", () => {
+    const species = getReminded(MoveId.FLAMETHROWER);
+    expect(species.length).toBeGreaterThan(0);
+    for (const id of species) {
+      const young = getForgottenMoves(create(id, 14)).find(({ moveId }) => moveId === MoveId.FLAMETHROWER);
+      expect(young?.level, SpeciesId[id]).toBeGreaterThan(20);
+      expect(getSpareMoves(create(id, 14))).not.toContain(MoveId.FLAMETHROWER);
+    }
+  });
+
+  it("never let a stone evolution skip ahead, but keep basic moves", () => {
+    const arcanine = getSpareMoves(create(SpeciesId.ARCANINE, 14));
+    expect(arcanine).not.toContain(MoveId.FLARE_BLITZ);
+    expect(arcanine).not.toContain(MoveId.CRUNCH);
+    expect(getReminderLevel(create(SpeciesId.WOBBUFFET, 15), MoveId.COUNTER)).toBeLessThan(2);
+    expect(getReminderLevel(create(SpeciesId.CHARMELEON, 16), MoveId.EMBER)).toBe(4);
+  });
+
+  it("hold for opponents too", () => {
+    const [id] = getReminded(MoveId.FLAMETHROWER);
+    const { scene } = game;
+    scene.newArena(BiomeId.GRASS);
+    for (let i = 0; i < 40; i++) {
+      const enemy = new EnemyPokemon(getPokemonSpecies(id), 14, TrainerSlot.TRAINER, false);
+      enemy.generateAndPopulateMoveset();
+      expect(enemy.moveset.map(({ moveId }) => moveId)).not.toContain(MoveId.FLAMETHROWER);
+    }
   });
 });

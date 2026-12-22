@@ -28,7 +28,14 @@ import { getTypeName, say } from "#pokelocke/ui/menu";
 import { QuantityScreen } from "#pokelocke/ui/quantity-screen";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
-const REMINDER_PRICE = 500;
+/** Moves that are learned later cost more. */
+function getReminderPrice(level: number): number {
+  if (level < 20) {
+    return 500;
+  }
+  return level < 35 ? 1000 : 2000;
+}
+
 const EVOLUTION_PRICE = 2000;
 const MAX_PER_PURCHASE = 99;
 
@@ -256,21 +263,28 @@ function createReminderTab(session: PokelockeSessionData): ListTab<Purchase> {
     empty: "Nobody in your party has forgotten a move.",
     entries: () =>
       globalScene.getPlayerParty().flatMap(pokemon =>
-        getForgottenMoves(pokemon).map(moveId => ({
-          label: `${allMoves[moveId].name} (${pokemon.getNameToRender()})`,
-          detail: formatPrice(REMINDER_PRICE),
-          description: `Remind ${pokemon.getNameToRender()} of a move from before you met. ${allMoves[moveId].effect}`,
-          species: { id: pokemon.species.speciesId, look: { formIndex: pokemon.formIndex } },
-          dimmed: globalScene.money < REMINDER_PRICE,
-          value: async () => {
-            if (await canAfford(REMINDER_PRICE)) {
-              pay(REMINDER_PRICE);
-              addTaughtMove(pokemon, moveId);
-              await openMoves(session, pokemon, [moveId]);
-            }
-            return "stay" as const;
-          },
-        })),
+        getForgottenMoves(pokemon).map(({ moveId, level }) => {
+          const price = getReminderPrice(level);
+          const name = pokemon.getNameToRender();
+          const isReady = pokemon.level >= level;
+          return {
+            label: `${allMoves[moveId].name} (${name})`,
+            detail: isReady ? formatPrice(price) : `Lv. ${level}`,
+            description: `${isReady ? `Remind ${name} of a move from before you met.` : `${name} can have this from Lv. ${level}.`} ${allMoves[moveId].effect}`,
+            species: { id: pokemon.species.speciesId, look: { formIndex: pokemon.formIndex } },
+            dimmed: !isReady || globalScene.money < price,
+            value: async () => {
+              if (!isReady) {
+                await say(`${name} has to reach Lv. ${level} before it can handle ${allMoves[moveId].name}.`);
+              } else if (await canAfford(price)) {
+                pay(price);
+                addTaughtMove(pokemon, moveId);
+                await openMoves(session, pokemon, [moveId]);
+              }
+              return "stay" as const;
+            },
+          };
+        }),
       ),
   };
 }

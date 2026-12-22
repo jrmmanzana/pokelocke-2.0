@@ -6,20 +6,36 @@
 
 import type { MoveId } from "#enums/move-id";
 import type { PlayerPokemon } from "#field/pokemon";
+import { getReminderLevel } from "#pokelocke/rules/move-levels";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 
-/** Moves that a Pokemon can swap in for free: its level-up moves so far and any TM it was taught. */
+/**
+ * Moves that a Pokemon can swap in for free: its level-up moves so far and any TM it was taught.
+ * Strong moves that evolved species list at level 1 wait for the level where they belong.
+ */
 export function getSpareMoves(pokemon: PlayerPokemon): MoveId[] {
   const known = new Set(pokemon.moveset.map(move => move.moveId));
-  const levelMoves = pokemon.getLevelMoves(1, true).map(([, moveId]) => moveId);
+  const levelMoves = pokemon
+    .getLevelMoves(1, true)
+    .filter(([level, moveId]) => level !== 1 || pokemon.level >= getReminderLevel(pokemon, moveId))
+    .map(([, moveId]) => moveId);
   return [...new Set([...levelMoves.reverse(), ...(pokemon.usedTMs ?? [])])].filter(moveId => !known.has(moveId));
 }
 
-/** Moves that only the move reminder can bring back. */
-export function getForgottenMoves(pokemon: PlayerPokemon): MoveId[] {
+export interface ForgottenMove {
+  moveId: MoveId;
+  /** The level from which the Pokemon can be reminded of it. */
+  level: number;
+}
+
+/** Moves that only the move reminder can bring back, including those that the Pokemon is too young for. */
+export function getForgottenMoves(pokemon: PlayerPokemon): ForgottenMove[] {
   const available = new Set([...pokemon.moveset.map(move => move.moveId), ...getSpareMoves(pokemon)]);
   const everyMove = pokemon.getLevelMoves(1, true, false, true).map(([, moveId]) => moveId);
-  return [...new Set(everyMove)].filter(moveId => !available.has(moveId));
+  return [...new Set(everyMove)]
+    .filter(moveId => !available.has(moveId))
+    .map(moveId => ({ moveId, level: getReminderLevel(pokemon, moveId) }))
+    .sort((a, b) => a.level - b.level);
 }
 
 /** Teach a move without making the player choose what to forget. It joins the spare moves instead. */
