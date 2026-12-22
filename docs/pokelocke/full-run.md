@@ -37,6 +37,23 @@ Level caps are in `gym-plan.ts`. Trainer levels, team sizes and strength limits 
 Changing the shape of the generated plan requires raising `POKELOCKE_PLAN_VERSION`; saves with an older plan restart from
 the first town.
 
+Opponents get nastier in step with what the player can own: `enemy-items.ts` decides what they hold, `minTotal` keeps
+weak species out of late teams, leaders from gym 5 on Terastallize their ace, and bosses rarely pick a second-best move
+(`enemy-tactics.ts`). The town tells the player about the next boss, so that none of this comes out of nowhere.
+
+### Length
+
+A full run is 86 battles against about 210 Pokemon. Automated play took roughly 500 turns, at about 4.5 seconds per turn
+and 9 seconds between battles on the default game speed. With 5 to 12 seconds of thought per turn and 2 to 5 minutes per
+town visit, a winning run takes between 2 and 4.5 hours, and around 3 for most players.
+
+## Held Items
+
+Held items follow the main series (generation 9). Most use the engine's own modifiers, with the numbers corrected for
+Pokelocke where the engine differs (Quick Claw, Wide Lens, and berries being eaten at once). Items the engine lacks share
+`PokelockeHeldItemModifier`, and `items/held-item-effects.ts` holds what they do. `held-item-effects.test.ts` checks the
+numbers in real battles.
+
 ## Screens And Mouse
 
 A screen extends `PokelockeScreen`. `ask()` shows it and resolves with the player's choice; it stays on display behind
@@ -59,7 +76,6 @@ click. A right click goes back. Ask for confirmation only when the player may ha
   not have yet, or a rare held item from leaders and bosses.
 - An evolution can be stopped. The PC offers it again at any level.
 - Levelling up never asks about moves. Moves fill empty slots, and the rest wait in the PC's move screen.
-
 - Two routes run back to back without a town visit.
 - Town upgrades are kept between runs. They add services, not power.
 - If the whole party faints the run is over, even if there are Pokemon in the box.

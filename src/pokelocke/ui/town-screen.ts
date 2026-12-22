@@ -8,6 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
 import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
+import { describeOpposition } from "#pokelocke/run/opposition-report";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -142,7 +143,9 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
             : challenge?.type === undefined
               ? ""
               : getTypeName(challenge.type);
-        return `Up ahead: ${challenge?.label ?? "the unknown"}${types && ` (${types})`}.`;
+        const next = peekNextPokelockeBattle(session)?.node;
+        const report = next && next.id === challenge?.id ? ` ${describeOpposition(next)}` : "";
+        return `Up ahead: ${challenge?.label ?? "the unknown"}${types && ` (${types})`}.${report}`;
       }
     }
   }

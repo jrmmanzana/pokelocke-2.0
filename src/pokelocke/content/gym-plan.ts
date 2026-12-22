@@ -41,4 +41,7 @@ export const ELITE_FOUR_LEVEL_CAP = 70;
 export const EVIL_TEAM_AFTER_BADGE = 4;
 
 /** Team sizes for each gym's leader. */
-export const GYM_LEADER_TEAM_SIZES = [2, 3, 3, 4, 4, 5, 5, 6] as const;
+export const GYM_LEADER_TEAM_SIZES = [2, 3, 4, 4, 5, 5, 6, 6] as const;
+
+/** How many members of each leader's team hold an item. */
+export const GYM_LEADER_HELD_ITEMS = [1, 1, 2, 2, 3, 3, 4, 4] as const;

@@ -3,7 +3,7 @@ import { SpeciesId } from "#enums/species-id";
 import { getBattleFind } from "#pokelocke/content/battle-finds";
 import { EVIL_TEAM_AFTER_BADGE, POKELOCKE_GYM_LEVEL_CAPS } from "#pokelocke/content/gym-plan";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
-import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
+import { getFinalForm, getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import {
   createInitialPokelockeSessionData,
@@ -80,6 +80,34 @@ describe("Pokelocke run generator", () => {
       expect(pool.length, PokemonType[type]).toBeGreaterThanOrEqual(6);
       for (const speciesId of pool) {
         expect(getPokemonSpecies(speciesId).baseTotal, SpeciesId[speciesId]).toBeLessThanOrEqual(460);
+      }
+    }
+  });
+
+  it("arms opponents better as the run goes on, and never with items the game does not hand out", () => {
+    for (const seed of SEEDS) {
+      const { nodes } = generatePokelockeRunPlan(seed);
+      const leaders = nodes.filter(node => node.kind === PokelockeNodeKind.GYM).map(gym => gym.steps.at(-1)!.opponent!);
+      const armed = leaders.map(({ team }) => team.filter(member => member.heldItemId).length);
+      expect(armed).toEqual([...armed].sort((a, b) => a - b));
+      expect(armed.at(-1)).toBeGreaterThan(armed[0]);
+      expect(leaders.map(({ team }) => team.at(-1)!.teraType !== undefined)).toEqual(
+        leaders.map((_, index) => index >= 4),
+      );
+      const items = nodes.flatMap(({ steps }) => steps).flatMap(({ opponent }) => opponent?.team ?? []);
+      for (const { heldItemId } of items) {
+        expect(["multi-lens", "mystical-rock", "choice-band", "choice-specs", "choice-scarf"]).not.toContain(
+          heldItemId,
+        );
+      }
+    }
+  });
+
+  it("keeps filler out of the final teams", () => {
+    for (const seed of SEEDS) {
+      const { team } = generatePokelockeRunPlan(seed).nodes.at(-1)!.steps[0].opponent!;
+      for (const { speciesId } of team) {
+        expect(getFinalForm(speciesId).baseTotal, SpeciesId[speciesId]).toBeGreaterThanOrEqual(510);
       }
     }
   });

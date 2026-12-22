@@ -43,9 +43,12 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
   globalScene.executeWithSeedOffset(
     () => {
       if (opponent) {
-        const { speciesId, level } = opponent.team[index];
+        const { speciesId, level, teraType } = opponent.team[index];
         const species = getPokemonSpecies(getPokemonSpecies(speciesId).getTrainerSpeciesForLevel(level, true));
         enemy = globalScene.addEnemyPokemon(species, level, TrainerSlot.TRAINER);
+        if (teraType !== undefined) {
+          enemy.teraType = teraType;
+        }
       } else {
         enemy = createWildPokemon(battle.waveIndex, getPlannedEnemyLevels(battle)[0]);
       }
