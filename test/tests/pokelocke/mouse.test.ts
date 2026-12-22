@@ -2,6 +2,7 @@ import type { Button } from "#enums/buttons";
 import { UiMode } from "#enums/ui-mode";
 import { UiHandler } from "#ui/ui-handler";
 import type { Hotspot } from "#ui/utils/hotspots";
+import { WheelSteps } from "#ui/utils/wheel-steps";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Two rows on top of each other, a third that cannot be selected, and a tab. */
@@ -73,5 +74,37 @@ describe("Mouse control", () => {
     handler.processClick(5, 35);
     expect(handler.openTab).toHaveBeenCalledOnce();
     expect(handler.confirmed).toEqual([]);
+  });
+});
+
+describe("Mouse wheel", () => {
+  /** Feed movements that come right after each other. */
+  const scroll = (wheel: WheelSteps, deltas: number[], stepSize = 50, start = 1000, interval = 16) =>
+    deltas.map((delta, index) => wheel.add(delta, stepSize, start + index * interval));
+
+  it("counts every click of a wheel, however small the browser reports it", () => {
+    expect(scroll(new WheelSteps(), [100, 100, -100], 100, 0, 300)).toEqual([1, 1, -1]);
+    expect(scroll(new WheelSteps(), [53, 53, 53], 100, 0, 300)).toEqual([1, 1, 1]);
+    expect(scroll(new WheelSteps(), [100], 50)).toEqual([2]);
+  });
+
+  it("adds up the tiny movements of a trackpad", () => {
+    const steps = scroll(
+      new WheelSteps(),
+      Array.from({ length: 50 }, () => 4),
+    );
+    expect(steps.reduce((total, step) => total + step, 0)).toBe(4);
+    expect(Math.max(...steps)).toBe(1);
+  });
+
+  it("turns around at once and forgets leftovers after a pause", () => {
+    const wheel = new WheelSteps();
+    expect(scroll(wheel, [20, 20, -25, -25])).toEqual([0, 0, 0, -1]);
+    expect(wheel.add(20, 50, 5000)).toBe(0);
+    expect(wheel.add(29, 50, 6000)).toBe(0);
+  });
+
+  it("never leaps", () => {
+    expect(scroll(new WheelSteps(), [5000])).toEqual([3]);
   });
 });

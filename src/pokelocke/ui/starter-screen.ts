@@ -370,6 +370,24 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
     }
   }
 
+  public override get isScrollable(): boolean {
+    return true;
+  }
+
+  public override scrollBy(rows: number): void {
+    const lastScroll = Math.max(Math.ceil(this.shown.length / COLUMNS) - ROWS, 0);
+    const scroll = Phaser.Math.Clamp(this.scroll + rows, 0, lastScroll);
+    if (scroll === this.scroll) {
+      return;
+    }
+    this.scroll = scroll;
+    // The cursor stays in view, in the same column.
+    const column = this.cursor % COLUMNS;
+    const row = Phaser.Math.Clamp(Math.floor(this.cursor / COLUMNS), scroll, scroll + ROWS - 1);
+    this.cursor = Math.min(row * COLUMNS + column, this.shown.length - 1);
+    this.refresh();
+  }
+
   private moveTo(cursor: number): boolean {
     this.filterCursor = null;
     this.cursor = cursor;

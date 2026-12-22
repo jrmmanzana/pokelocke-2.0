@@ -42,6 +42,20 @@ export class PokelockeScreenUiHandler extends UiHandler {
     return success;
   }
 
+  public override get wheelStep(): number {
+    return this.screen?.isScrollable ? 50 : super.wheelStep;
+  }
+
+  public override processWheel(x: number, y: number, steps: number): boolean {
+    if (!this.screen?.isWaiting || !this.screen.isScrollable) {
+      return false;
+    }
+    this.screen.scrollBy(steps);
+    // The rows moved, so the mouse now points at another one.
+    this.processHover(x, y);
+    return true;
+  }
+
   public override startDrag(x: number, y: number): boolean {
     return !!this.screen?.isWaiting && this.screen.startDrag(x, y);
   }

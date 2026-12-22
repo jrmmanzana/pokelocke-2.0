@@ -252,6 +252,23 @@ export class MovesScreen extends PokelockeScreen<void> {
     this.scroll = Math.min(this.scroll, Math.max(this.spare.length - ROWS, 0));
   }
 
+  public override get isScrollable(): boolean {
+    return true;
+  }
+
+  public override scrollBy(rows: number): void {
+    const scroll = Phaser.Math.Clamp(this.scroll + rows, 0, Math.max(this.spare.length - ROWS, 0));
+    if (scroll === this.scroll) {
+      return;
+    }
+    this.scroll = scroll;
+    const { side, index } = this.cursor;
+    if (side === "spare") {
+      this.cursor = { side, index: Phaser.Math.Clamp(index, scroll, scroll + ROWS - 1) };
+    }
+    this.refresh();
+  }
+
   private moveTo(position: Position): boolean {
     this.cursor = position;
     this.refresh();

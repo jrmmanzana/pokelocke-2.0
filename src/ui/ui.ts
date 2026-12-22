@@ -295,6 +295,15 @@ export class UI extends Phaser.GameObjects.Container {
     return handler.startDrag(x, y);
   }
 
+  /** Scroll what is under the mouse. @returns Whether it can scroll; if not, the wheel moves the cursor instead */
+  processWheel(x: number, y: number, steps: number): boolean {
+    const handler = this.getHandler();
+    if (this.overlayActive || (handler instanceof AwaitableUiHandler && handler.tutorialActive)) {
+      return false;
+    }
+    return handler.processWheel(x, y, steps);
+  }
+
   /** Point the mouse at a spot, in 320x180 screen coordinates. */
   processHover(x: number, y: number): void {
     const handler = this.getHandler();

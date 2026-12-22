@@ -45,6 +45,14 @@ export abstract class PokelockeScreen<T> {
     return this.resolve !== null;
   }
 
+  /** Whether the wheel scrolls a list here, through {@linkcode scrollBy}, instead of moving the cursor. */
+  public get isScrollable(): boolean {
+    return false;
+  }
+
+  /** Scroll the list by a number of rows, as far as it goes. */
+  public scrollBy(_rows: number): void {}
+
   /** @returns Whether there is something to drag at this point */
   public startDrag(_x: number, _y: number): boolean {
     return false;

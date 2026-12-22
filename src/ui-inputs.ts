@@ -15,12 +15,14 @@ import { SettingsKeyboardUiHandler } from "#ui/settings-keyboard-ui-handler";
 import { SettingsUiHandler } from "#ui/settings-ui-handler";
 import { StarterSelectUiHandler } from "#ui/starter-select-ui-handler";
 import type { UiHandler } from "#ui/ui-handler";
+import { WheelSteps } from "#ui/utils/wheel-steps";
 import Phaser from "phaser";
 
 type ActionKeys = Record<Button, () => void>;
 
 /** How far the mouse has to move, in 320x180 screen coordinates, before a press becomes a drag. */
 const DRAG_THRESHOLD = 4;
+const PIXELS_PER_LINE = 33;
 
 export class UiInputs {
   private events: Phaser.Events.EventEmitter;
@@ -79,12 +81,13 @@ export class UiInputs {
   }
 
   /**
-   * Pointing moves the cursor, a left click confirms, a right click goes back, and the wheel moves the cursor.
+   * Pointing moves the cursor, a left click confirms, a right click goes back, and the wheel scrolls the list or moves the cursor.
    * Where something can be dragged, a click only counts once the button is released without having moved.
    */
   private listenPointer(): void {
     const { input } = globalScene;
     input.mouse?.disableContextMenu();
+    const wheel = new WheelSteps();
     let dragged: { handler: UiHandler; x: number; y: number; hasMoved: boolean } | null = null;
     const getPosition = (pointer: Phaser.Input.Pointer) => {
       const { scale } = globalScene.uiContainer;
@@ -138,9 +141,19 @@ export class UiInputs {
     });
     input.on(
       Phaser.Input.Events.POINTER_WHEEL,
-      (_pointer: unknown, _over: unknown, _deltaX: number, deltaY: number) => {
-        if (deltaY !== 0) {
-          this.buttonDirection(deltaY > 0 ? Button.DOWN : Button.UP);
+      (pointer: Phaser.Input.Pointer, _over: unknown, _deltaX: number, deltaY: number) => {
+        if (deltaY === 0) {
+          return;
+        }
+        // Some browsers count in lines instead of pixels
+        const isInLines = (pointer.event as unknown as WheelEvent | undefined)?.deltaMode === 1;
+        const { x, y } = getPosition(pointer);
+        const stepSize = globalScene.ui.getHandler().wheelStep;
+        const steps = wheel.add(isInLines ? deltaY * PIXELS_PER_LINE : deltaY, stepSize, performance.now());
+        if (steps !== 0 && !globalScene.ui.processWheel(x, y, steps)) {
+          for (let i = 0; i < Math.abs(steps); i++) {
+            this.buttonDirection(steps > 0 ? Button.DOWN : Button.UP);
+          }
         }
       },
     );

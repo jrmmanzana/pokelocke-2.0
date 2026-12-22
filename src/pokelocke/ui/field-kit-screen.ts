@@ -214,6 +214,22 @@ export class FieldKitScreen extends PokelockeScreen<void> {
     }
   }
 
+  public override get isScrollable(): boolean {
+    return true;
+  }
+
+  public override scrollBy(rows: number): void {
+    const scroll = Phaser.Math.Clamp(this.scroll + rows, 0, Math.max(this.items.length - ROWS, 0));
+    if (scroll === this.scroll) {
+      return;
+    }
+    this.scroll = scroll;
+    if (this.cursor.side === "bag") {
+      this.cursor.index = Phaser.Math.Clamp(this.cursor.index, scroll, scroll + ROWS - 1);
+    }
+    this.refresh();
+  }
+
   private moveTo(side: Side, index: number): boolean {
     this.cursor = { side, index: Phaser.Math.Clamp(index, 0, Math.max(this.getCount(side) - 1, 0)) };
     this.notice = null;

@@ -207,6 +207,19 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
     }
   }
 
+  public override get isScrollable(): boolean {
+    return true;
+  }
+
+  public override scrollBy(rows: number): void {
+    const scroll = Phaser.Math.Clamp(this.scroll + rows, 0, Math.max(this.entries.length - ROWS, 0));
+    if (scroll !== this.scroll) {
+      this.scroll = scroll;
+      // The cursor stays in view.
+      this.moveTo(Phaser.Math.Clamp(this.cursor, scroll, scroll + ROWS - 1));
+    }
+  }
+
   private moveTo(cursor: number): boolean {
     this.cursor = cursor;
     this.refresh();

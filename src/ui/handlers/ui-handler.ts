@@ -70,6 +70,20 @@ export abstract class UiHandler {
     return true;
   }
 
+  /** How many pixels the wheel has to turn for each step. One click of a wheel is about 100. */
+  get wheelStep(): number {
+    return 100;
+  }
+
+  /**
+   * Scroll a list without moving the cursor away from the mouse.
+   * @param _steps - Rows to scroll by; negative is up
+   * @returns Whether there is such a list. If not, the wheel works like the arrow keys
+   */
+  processWheel(_x: number, _y: number, _steps: number): boolean {
+    return false;
+  }
+
   /**
    * Take hold of whatever is under the mouse as the button goes down.
    * @returns Whether there is something to drag. If so, the click waits until the button is released
