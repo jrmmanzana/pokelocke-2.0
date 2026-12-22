@@ -21,6 +21,8 @@ import pinUrl from "../assets/pin.png?no-inline";
 import centerUrl from "../assets/pokemon-center.png?no-inline";
 import stopsUrl from "../assets/stops.png?no-inline";
 import townUrl from "../assets/town.png?no-inline";
+import skinLayout from "../assets/ui-skin.json";
+import skinUrl from "../assets/ui-skin.png?no-inline";
 
 /** Pokelocke's own images by texture key. See `scripts/pokelocke/generate_art.py`. */
 const POKELOCKE_ART: Readonly<Record<string, string>> = {
@@ -39,6 +41,7 @@ const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_bag: bagUrl,
   pokelocke_memorial: memorialUrl,
   pokelocke_items: itemIconsUrl,
+  pokelocke_skin: skinUrl,
 };
 
 /** Frames of `item-icons.png`, from left to right. They come from the item sheet of Pokemon Showdown. */
@@ -52,6 +55,33 @@ export function extendItemAtlas(textures: Phaser.Textures.TextureManager): void 
   EXTRA_ITEM_FRAMES.forEach((name, index) => {
     atlas.add(name, sourceIndex, index * ITEM_FRAME_SIZE, 0, ITEM_FRAME_SIZE, ITEM_FRAME_SIZE);
   });
+}
+
+/**
+ * Draw the engine's windows, HP boxes and party slots with our own art, wherever they are used.
+ * Each piece has the layout of the texture it replaces, so only the image behind the frames has to change.
+ * See `scripts/pokelocke/generate_skin.py`.
+ */
+export function applySkin(textures: Phaser.Textures.TextureManager): void {
+  const ownTexture = textures.get("pokelocke_skin");
+  const skin = ownTexture.source[0];
+  for (const [key, [x, y, width, height]] of Object.entries(skinLayout)) {
+    if (!textures.exists(key)) {
+      // A piece that the engine has no counterpart for
+      ownTexture.add(key, 0, x, y, width, height);
+      continue;
+    }
+    const texture = textures.get(key);
+    texture.source[0] = skin;
+    for (const frame of Object.values(texture.frames as Record<string, Phaser.Textures.Frame>)) {
+      if (frame.source !== skin) {
+        frame.source = skin;
+        frame.cutX += x;
+        frame.cutY += y;
+        frame.updateUVs();
+      }
+    }
+  }
 }
 
 export function loadPokelockeArt(load: Phaser.Loader.LoaderPlugin): void {

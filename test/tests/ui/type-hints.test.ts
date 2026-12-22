@@ -2,8 +2,8 @@ import { Button } from "#enums/buttons";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
+import type { BattleButton } from "#pokelocke/ui/battle-button";
 import { GameManager } from "#test/framework/game-manager";
-import type { MockText } from "#test/mocks/mocks-container/mock-text";
 import { FightUiHandler } from "#ui/fight-ui-handler";
 import i18next from "i18next";
 import Phaser from "phaser";
@@ -46,11 +46,11 @@ describe("UI - Type Hints", () => {
     game.onNextPrompt("CommandPhase", UiMode.FIGHT, () => {
       const { ui } = game.scene;
       const movesContainer = ui.getByName<Phaser.GameObjects.Container>(FightUiHandler.MOVES_CONTAINER_NAME);
-      const dragonClawText = movesContainer
-        .getAll<Phaser.GameObjects.Text>()
-        .find(text => text.text === i18next.t("move:dragonClaw.name"))! as unknown as MockText;
+      const dragonClawButton = movesContainer
+        .getAll<BattleButton>()
+        .find(button => button.name === i18next.t("move:dragonClaw.name"))!;
 
-      expect.soft(dragonClawText.color).toBe("#929292");
+      expect.soft(dragonClawButton.detail).toMatch(/^x0 /);
       ui.getHandler().processInput(Button.ACTION);
     });
     await game.phaseInterceptor.to("CommandPhase");
@@ -70,11 +70,11 @@ describe("UI - Type Hints", () => {
     game.onNextPrompt("CommandPhase", UiMode.FIGHT, () => {
       const { ui } = game.scene;
       const movesContainer = ui.getByName<Phaser.GameObjects.Container>(FightUiHandler.MOVES_CONTAINER_NAME);
-      const growlText = movesContainer
-        .getAll<Phaser.GameObjects.Text>()
-        .find(text => text.text === i18next.t("move:growl.name"))! as unknown as MockText;
+      const growlButton = movesContainer
+        .getAll<BattleButton>()
+        .find(button => button.name === i18next.t("move:growl.name"))!;
 
-      expect.soft(growlText.color).toBe(undefined);
+      expect.soft(growlButton.detail).not.toContain("x");
       ui.getHandler().processInput(Button.ACTION);
     });
     await game.phaseInterceptor.to("CommandPhase");
@@ -105,12 +105,12 @@ describe("UI - Type Hints", () => {
     game.onNextPrompt("CommandPhase", UiMode.FIGHT, () => {
       const { ui } = game.scene;
       const movesContainer = ui.getByName<Phaser.GameObjects.Container>(FightUiHandler.MOVES_CONTAINER_NAME);
-      const shadowBallText = movesContainer
-        .getAll<Phaser.GameObjects.Text>()
-        .find(text => text.text === i18next.t("move:shadowBall.name"))! as unknown as MockText;
-      expect.soft(shadowBallText).toBeDefined();
+      const shadowBallButton = movesContainer
+        .getAll<BattleButton>()
+        .find(button => button.name === i18next.t("move:shadowBall.name"))!;
+      expect.soft(shadowBallButton).toBeDefined();
 
-      expect.soft(shadowBallText.color).toBe(undefined);
+      expect.soft(shadowBallButton.detail).toMatch(/^x1 /);
       ui.getHandler().processInput(Button.ACTION);
     });
     await game.phaseInterceptor.to("CommandPhase");

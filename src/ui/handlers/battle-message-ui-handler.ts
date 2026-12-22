@@ -48,11 +48,11 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     this.movesWindowContainer.setName("moves-bg");
     this.movesWindowContainer.setVisible(false);
 
-    const movesWindow = addWindow(0, 0, 243, 48);
+    const movesWindow = globalScene.add.sprite(0, 0, "bg", globalScene.windowType);
     movesWindow.setName("moves-window");
     movesWindow.setOrigin(0, 1);
 
-    const moveDetailsWindow = addWindow(240, 0, 80, 48, false, false, -1, 132);
+    const moveDetailsWindow = addWindow(241, 0, 79, 48);
     moveDetailsWindow.setName("move-details-window");
     moveDetailsWindow.setOrigin(0, 1);
 

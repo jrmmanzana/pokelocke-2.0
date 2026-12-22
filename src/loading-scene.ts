@@ -5,7 +5,7 @@ import { BiomeId } from "#enums/biome-id";
 import { GachaType } from "#enums/gacha-types";
 import { getBiomeHasProps } from "#field/arena";
 import { CacheBustedLoaderPlugin } from "#plugins/cache-busted-loader-plugin";
-import { extendItemAtlas, loadPokelockeArt } from "#pokelocke/ui/art";
+import { applySkin, extendItemAtlas, loadPokelockeArt } from "#pokelocke/ui/art";
 import { getWindowVariantSuffix, WindowVariant } from "#ui/ui-theme";
 import { hasAllLocalizedSprites, localPing } from "#utils/common";
 import { enumValueToKey, getEnumValues } from "#utils/enums";
@@ -506,6 +506,7 @@ export class LoadingScene extends SceneBase {
   async create() {
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.handleDestroy());
     extendItemAtlas(this.textures);
+    applySkin(this.textures);
     this.scene.start("battle");
   }
 

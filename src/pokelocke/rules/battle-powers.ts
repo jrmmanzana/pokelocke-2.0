@@ -16,6 +16,8 @@ import { SeededPicker } from "#pokelocke/run/seeded-picker";
 
 export interface BattlePower {
   label: string;
+  /** What its button in battle says. */
+  shortLabel: string;
   /** Frame in the `items` atlas. */
   icon: string;
   description: string;
@@ -26,24 +28,28 @@ export interface BattlePower {
 export const BATTLE_POWERS: Readonly<Record<BattlePowerId, BattlePower>> = {
   mega: {
     label: "Mega Bracelet",
+    shortLabel: "Mega",
     icon: "mega_bracelet",
     description: "Once per battle, a Pokemon that can Mega Evolve does so until the battle ends.",
     command: Command.MEGA,
   },
   dynamax: {
     label: "Dynamax Band",
+    shortLabel: "G-Max",
     icon: "dynamax_band",
     description: "Once per battle, a Pokemon that can Gigantamax does so until the battle ends.",
     command: Command.DYNAMAX,
   },
   tera: {
     label: "Tera Orb",
+    shortLabel: "Tera",
     icon: "tera_orb",
     description: "Once per battle, any Pokemon can Terastallize into its Tera Type until the battle ends.",
     command: Command.TERA,
   },
   zmove: {
     label: "Z-Ring",
+    shortLabel: "Z-Move",
     icon: "z_crystal",
     description: "Once per battle, any Pokemon can turn an attack into a far stronger Z-Move that never misses.",
     command: Command.Z_MOVE,

@@ -1,6 +1,6 @@
 import type { InfoToggle } from "#app/battle-scene";
 import { globalScene } from "#app/global-scene";
-import { getTypeDamageMultiplierColor } from "#data/type";
+import { getTypeRgb } from "#data/type";
 import { BattleType } from "#enums/battle-type";
 import { Button } from "#enums/buttons";
 import { Command } from "#enums/command";
@@ -13,6 +13,7 @@ import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonMove } from "#moves/pokemon-move";
 import type { CommandPhase } from "#phases/command-phase";
 import { createZMove } from "#pokelocke/rules/z-moves";
+import { BattleButton, getButtonColor } from "#pokelocke/ui/battle-button";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getTextColor } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
@@ -32,7 +33,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
   private powerText: Phaser.GameObjects.Text;
   private accuracyLabel: Phaser.GameObjects.Text;
   private accuracyText: Phaser.GameObjects.Text;
-  private cursorObj: Phaser.GameObjects.Image | null;
+  private moveButtons: BattleButton[] = [];
   private moveCategoryIcon: Phaser.GameObjects.Sprite;
   private moveInfoOverlay: MoveInfoOverlay;
 
@@ -54,7 +55,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
   setup() {
     const ui = this.getUi();
 
-    this.movesContainer = globalScene.add.container(18, -38.7).setName(FightUiHandler.MOVES_CONTAINER_NAME);
+    this.movesContainer = globalScene.add.container(0, 0).setName(FightUiHandler.MOVES_CONTAINER_NAME);
     ui.add(this.movesContainer);
 
     this.moveInfoContainer = globalScene.add.container(1, 0).setName("move-info");
@@ -208,15 +209,17 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
   }
 
   override getHotspots(): Hotspot[] {
-    const top = globalScene.scaledCanvas.height - 39;
-    return [0, 1, 2, 3].map(index => ({
-      x: 6 + (index % 2) * 114,
-      y: top + (index >= 2 ? 16 : 0),
-      width: 114,
-      height: 16,
-      selected: this.getCursor() === index,
-      select: () => this.setCursor(index),
-    }));
+    return [0, 1, 2, 3].map(index => {
+      const { x, y, width, height } = this.getButtonArea(index);
+      return {
+        x,
+        y: globalScene.scaledCanvas.height + y,
+        width,
+        height,
+        selected: this.getCursor() === index,
+        select: () => this.setCursor(index),
+      };
+    });
   }
 
   /**
@@ -228,17 +231,15 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     // rather than adjusting alpha via a tween.
     if (visible) {
       this.movesContainer.setVisible(false).setAlpha(0);
-      this.cursorObj?.setVisible(false).setAlpha(0);
       return;
     }
     globalScene.tweens.add({
-      targets: [this.movesContainer, this.cursorObj],
+      targets: this.movesContainer,
       duration: fixedInt(125),
       ease: "Sine.easeInOut",
       alpha: 1,
     });
     this.movesContainer.setVisible(true);
-    this.cursorObj?.setVisible(true);
   }
 
   isActive(): boolean {
@@ -323,8 +324,6 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
   }
 
   setCursor(cursor: number): boolean {
-    const ui = this.getUi();
-
     this.moveInfoOverlay.clear();
     const changed = this.getCursor() !== cursor;
     if (changed) {
@@ -337,14 +336,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
 
     this.setMoveInfo(cursor);
 
-    if (!this.cursorObj) {
-      const isTera = this.fromCommand === Command.TERA;
-      this.cursorObj = globalScene.add.image(0, 0, isTera ? "cursor_tera" : "cursor");
-      this.cursorObj.setScale(isTera ? 0.7 : 1);
-      ui.add(this.cursorObj);
-    }
-
-    this.cursorObj.setPosition(13 + (cursor % 2 === 1 ? 114 : 0), -31 + (cursor >= 2 ? 15 : 0));
+    this.highlightMove();
 
     return changed;
   }
@@ -375,62 +367,56 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     const pokemon = (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getPokemon();
     const moveset = pokemon.getMoveset();
 
-    for (let moveIndex = 0; moveIndex < 4; moveIndex++) {
-      const moveText = addTextObject(
-        moveIndex % 2 === 0 ? 0 : 114,
-        moveIndex < 2 ? 0 : 16,
-        "-",
-        TextStyle.WINDOW,
-      ).setName("text-empty-move");
-
-      if (moveIndex < moveset.length) {
-        const pokemonMove = this.getShownMove(pokemon, moveset[moveIndex]);
-        moveText
-          .setText(pokemonMove.getName())
-          .setName(pokemonMove.getName())
-          .setColor(this.getMoveColor(pokemon, pokemonMove) ?? moveText.style.color)
-          .setAlpha(this.canUseMove(moveIndex) ? 1 : 0.4);
+    this.moveButtons = [0, 1, 2, 3].map(index => {
+      const { x, y, width, height } = this.getButtonArea(index);
+      const move = moveset.at(index) && this.getShownMove(pokemon, moveset[index]);
+      if (!move) {
+        return new BattleButton(x, y, width, height, "-", 0x404868).setAlpha(0.5);
       }
-
-      this.movesContainer.add(moveText);
-    }
+      const effectiveness = this.getHint(pokemon, move);
+      const pp = `${move.getMovePp() - move.ppUsed}/${move.getMovePp()}`;
+      const button = new BattleButton(
+        x,
+        y,
+        width,
+        height,
+        move.getName(),
+        getButtonColor(getTypeRgb(pokemon.getMoveType(move.getMove()))),
+      )
+        .alignLeft()
+        .addDetail(effectiveness ? `${effectiveness}  ${pp}` : pp, move.isOutOfPp() ? "#f8a090" : undefined);
+      button.setName(move.getName()).setAlpha(this.canUseMove(index) && !move.isOutOfPp() ? 1 : 0.45);
+      return button;
+    });
+    this.movesContainer.add(this.moveButtons);
+    this.highlightMove();
   }
 
-  /**
-   * Returns a specific move's color based on its type effectiveness against opponents
-   * If there are multiple opponents, the highest effectiveness' color is returned
-   * @returns A color or undefined if the default color should be used
-   */
-  private getMoveColor(pokemon: Pokemon, pokemonMove: PokemonMove): string | undefined {
-    if (!globalScene.typeHints) {
-      return;
+  /** Place of a move's button, relative to the bottom left corner of the screen. */
+  private getButtonArea(index: number) {
+    return { x: 4 + (index % 2) * 119, y: index < 2 ? -43 : -22, width: 117, height: 19 };
+  }
+
+  private highlightMove(): void {
+    this.moveButtons.forEach((button, index) => button.setSelected(index === this.getCursor()));
+  }
+
+  /** With type hints on, how effective an attack is against whoever it hurts the most. */
+  private getHint(pokemon: Pokemon, move: PokemonMove): string {
+    if (!globalScene.typeHints || move.getMove().category === MoveCategory.STATUS) {
+      return "";
     }
-
-    const opponents = pokemon.getOpponents();
-    if (opponents.length <= 0) {
-      return;
-    }
-
-    const moveColors = opponents
-      .map(opponent =>
-        opponent.getMoveEffectiveness(
-          pokemon,
-          pokemonMove.getMove(),
-          !opponent.waveData.abilityRevealed,
-          undefined,
-          undefined,
-          true,
-        ),
-      )
-      .sort((a, b) => b - a)
-      .map(effectiveness => {
-        if (pokemonMove.getMove().category === MoveCategory.STATUS && effectiveness !== 0) {
-          return;
-        }
-        return getTypeDamageMultiplierColor(effectiveness ?? 0, "offense");
-      });
-
-    return moveColors[0];
+    const values = pokemon.getOpponents().map(opponent => {
+      return opponent.getMoveEffectiveness(
+        pokemon,
+        move.getMove(),
+        !opponent.waveData.abilityRevealed,
+        undefined,
+        undefined,
+        true,
+      );
+    });
+    return values.length > 0 ? `x${Math.max(...values)}` : "";
   }
 
   clear() {
@@ -440,23 +426,16 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     this.setInfoVis(false);
     this.moveInfoOverlay.clear();
     messageHandler.bg.setVisible(true);
-    this.eraseCursor();
     this.active = false;
   }
 
   clearMoves() {
     this.movesContainer.removeAll(true);
+    this.moveButtons = [];
 
     const opponents = (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getPokemon().getOpponents();
     opponents.forEach(opponent => {
       (opponent as EnemyPokemon).updateEffectiveness();
     });
-  }
-
-  eraseCursor() {
-    if (this.cursorObj) {
-      this.cursorObj.destroy();
-    }
-    this.cursorObj = null;
   }
 }
