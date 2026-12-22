@@ -1064,6 +1064,11 @@ export class RunInfoUiHandler extends UiHandler {
     this.runContainer.add(this.hallofFameContainer);
   }
 
+  /** There is nothing to pick here, so a click closes the screen. */
+  override processClick(): boolean {
+    return this.processInput(Button.CANCEL);
+  }
+
   /**
    * Takes input from the user to perform a desired action.
    * @param button - Button object to be processed

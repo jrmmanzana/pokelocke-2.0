@@ -10,6 +10,7 @@ import type { CommandPhase } from "#phases/command-phase";
 import { PartyUiHandler, PartyUiMode } from "#ui/party-ui-handler";
 import { addTextObject } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
+import { getScreenArea, type Hotspot } from "#ui/utils/hotspots";
 import { canTerastallize } from "#utils/pokemon-utils";
 import i18next from "i18next";
 
@@ -191,6 +192,34 @@ export class CommandUiHandler extends UiHandler {
     }
 
     return success;
+  }
+
+  override getHotspots(): Hotspot[] {
+    const { x, y } = this.commandsContainer;
+    const top = globalScene.scaledCanvas.height + y;
+    const hotspots: Hotspot[] = [Command.FIGHT, Command.BALL, Command.POKEMON, Command.RUN].map(command => ({
+      x: x - 10 + (command % 2) * 56,
+      y: top + (command >= 2 ? 16 : 0),
+      width: 56,
+      height: 16,
+      selected: this.getCursor() === command,
+      select: () => this.selectCommand(command),
+    }));
+    if (this.canTera()) {
+      hotspots.push({
+        ...getScreenArea(this.teraButton),
+        selected: this.getCursor() === Command.TERA,
+        select: () => this.selectCommand(Command.TERA),
+      });
+    }
+    return hotspots;
+  }
+
+  private selectCommand(command: Command): void {
+    this.setCursor(command);
+    if (this.canTera()) {
+      this.toggleTeraButton();
+    }
   }
 
   canTera(): boolean {

@@ -461,6 +461,10 @@ export abstract class AbstractControlSettingsUiHandler extends UiHandler {
     return true;
   }
 
+  override processClick(x: number, y: number): boolean {
+    return this.navigationContainer.processClick(x, y);
+  }
+
   /**
    * Process the input for the given button.
    *

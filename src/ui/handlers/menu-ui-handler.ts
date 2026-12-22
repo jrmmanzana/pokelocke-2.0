@@ -3,18 +3,18 @@ import { loggedInUser, updateUserInfo } from "#app/account";
 import { globalScene } from "#app/global-scene";
 import { handleTutorial, Tutorial } from "#app/tutorial";
 import { bypassLogin, isApp, isBeta, isDev } from "#constants/app-constants";
-import { AdminMode, getAdminModeName } from "#enums/admin-mode";
 import { Button } from "#enums/buttons";
 import { GameDataType } from "#enums/game-data-type";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
-import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
+import type { OptionSelectConfig } from "#ui/abstract-option-select-ui-handler";
 import type { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { BgmBar } from "#ui/bgm-bar";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { addTextObject, getTextStyleOptions } from "#ui/text";
 import { addWindow, WindowVariant } from "#ui/ui-theme";
-import { fixedInt, sessionIdKey } from "#utils/common";
+import { getScreenArea, type Hotspot } from "#ui/utils/hotspots";
+import { sessionIdKey } from "#utils/common";
 import { getCookie } from "#utils/cookies";
 import { getEnumValues } from "#utils/enums";
 import { toCamelCase } from "#utils/strings";
@@ -24,20 +24,10 @@ enum MenuOptions {
   GAME_SETTINGS,
   ACHIEVEMENTS,
   STATS,
-  EGG_LIST,
-  EGG_GACHA,
-  POKEDEX,
   MANAGE_DATA,
-  COMMUNITY,
   SAVE_AND_QUIT,
   LOG_OUT,
 }
-
-let wikiUrl = "https://wiki.pokerogue.net/start";
-const discordUrl = "https://discord.gg/pokerogue";
-const githubUrl = "https://github.com/pagefaultgames/pokerogue";
-const redditUrl = "https://www.reddit.com/r/pokerogue";
-const donateUrl = "https://github.com/sponsors/pagefaultgames";
 
 export class MenuUiHandler extends MessageUiHandler {
   private readonly textPadding = 8;
@@ -57,7 +47,6 @@ export class MenuUiHandler extends MessageUiHandler {
   private menuOptions: MenuOptions[];
 
   protected manageDataConfig: OptionSelectConfig;
-  protected communityConfig: OptionSelectConfig;
 
   // Windows for the default message box and the message box for testing dialogue
   private menuMessageBox: Phaser.GameObjects.NineSlice;
@@ -70,13 +59,7 @@ export class MenuUiHandler extends MessageUiHandler {
   constructor(mode: UiMode | null = null) {
     super(mode);
 
-    this.excludedMenus = () => [
-      {
-        condition: [UiMode.COMMAND, UiMode.TITLE].includes(mode ?? UiMode.TITLE),
-        options: [MenuOptions.EGG_GACHA, MenuOptions.EGG_LIST],
-      },
-      { condition: bypassLogin, options: [MenuOptions.LOG_OUT] },
-    ];
+    this.excludedMenus = () => [{ condition: bypassLogin, options: [MenuOptions.LOG_OUT] }];
 
     this.menuOptions = getEnumValues(MenuOptions).filter(m => {
       return !this.excludedMenus().some(exclusion => exclusion.condition && exclusion.options.includes(m));
@@ -85,12 +68,6 @@ export class MenuUiHandler extends MessageUiHandler {
 
   setup(): void {
     const ui = this.getUi();
-    // wiki url directs based on languges available on wiki
-    const lang = i18next.resolvedLanguage?.slice(0, 2)!; // TODO: is this bang correct?
-    if (["de", "fr", "ko", "zh"].includes(lang)) {
-      wikiUrl = `https://wiki.pokerogue.net/${lang}:start`;
-    }
-
     this.bgmBar = new BgmBar();
     this.bgmBar.setup();
 
@@ -124,10 +101,6 @@ export class MenuUiHandler extends MessageUiHandler {
   render() {
     const ui = this.getUi();
     this.excludedMenus = () => [
-      {
-        condition: globalScene.phaseManager.getCurrentPhase().is("SelectModifierPhase"),
-        options: [MenuOptions.EGG_GACHA],
-      },
       { condition: bypassLogin, options: [MenuOptions.LOG_OUT] },
       { condition: !globalScene.currentBattle, options: [MenuOptions.SAVE_AND_QUIT] },
     ];
@@ -395,110 +368,6 @@ export class MenuUiHandler extends MessageUiHandler {
       maxOptions: 7,
     };
 
-    const communityOptions: OptionSelectItem[] = [
-      {
-        label: "Wiki",
-        handler: () => {
-          window.open(wikiUrl, "_blank")?.focus();
-          return true;
-        },
-        keepOpen: true,
-      },
-      {
-        label: "Discord",
-        handler: () => {
-          window.open(discordUrl, "_blank")?.focus();
-          return true;
-        },
-        keepOpen: true,
-      },
-      {
-        label: "GitHub",
-        handler: () => {
-          window.open(githubUrl, "_blank")?.focus();
-          return true;
-        },
-        keepOpen: true,
-      },
-      {
-        label: "Reddit",
-        handler: () => {
-          window.open(redditUrl, "_blank")?.focus();
-          return true;
-        },
-        keepOpen: true,
-      },
-      {
-        label: i18next.t("menuUiHandler:donate"),
-        handler: () => {
-          window.open(donateUrl, "_blank")?.focus();
-          return true;
-        },
-        keepOpen: true,
-      },
-    ];
-    if (bypassLogin || loggedInUser?.hasAdminRole) {
-      communityOptions.push({
-        label: "Admin",
-        handler: () => {
-          const skippedAdminModes: AdminMode[] = [AdminMode.ADMIN]; // this is here so that we can skip the menu populating enums that aren't meant for the menu, such as the AdminMode.ADMIN
-          const options: OptionSelectItem[] = [];
-          Object.values(AdminMode)
-            .filter(v => !Number.isNaN(Number(v)) && !skippedAdminModes.includes(v as AdminMode))
-            .forEach(mode => {
-              // this gets all the enums in a way we can use
-              options.push({
-                label: getAdminModeName(mode as AdminMode),
-                handler: () => {
-                  ui.playSelect();
-                  ui.setOverlayMode(
-                    UiMode.ADMIN,
-                    {
-                      buttonActions: [
-                        // we double revert here and below to go back 2 layers of menus
-                        () => {
-                          ui.revertMode();
-                          ui.revertMode();
-                        },
-                        () => {
-                          ui.revertMode();
-                          ui.revertMode();
-                        },
-                      ],
-                    },
-                    mode,
-                  ); // mode is our AdminMode enum
-                  return true;
-                },
-              });
-            });
-          options.push({
-            label: "Cancel",
-            handler: () => {
-              ui.revertMode();
-              return true;
-            },
-          });
-          globalScene.ui.setOverlayMode(UiMode.OPTION_SELECT, {
-            options,
-            delay: 0,
-          });
-          return true;
-        },
-        keepOpen: true,
-      });
-    }
-    communityOptions.push({
-      label: i18next.t("menuUiHandler:cancel"),
-      handler: () => {
-        globalScene.ui.revertMode();
-        return true;
-      },
-    });
-    this.communityConfig = {
-      xOffset: 98,
-      options: communityOptions,
-    };
     this.setCursor(0);
   }
 
@@ -533,23 +402,11 @@ export class MenuUiHandler extends MessageUiHandler {
     const ui = this.getUi();
 
     let success = false;
-    let error = false;
+    const error = false;
 
     if (button === Button.ACTION) {
-      let adjustedCursor = this.cursor;
-      const excludedMenu = this.excludedMenus().find(e => e.condition);
-      if (excludedMenu !== undefined && excludedMenu.options !== undefined && excludedMenu.options.length > 0) {
-        const sortedOptions = excludedMenu.options.sort();
-        for (const imo of sortedOptions) {
-          if (adjustedCursor >= imo) {
-            adjustedCursor++;
-          } else {
-            break;
-          }
-        }
-      }
       this.showText("", 0);
-      switch (adjustedCursor) {
+      switch (this.menuOptions[this.cursor]) {
         case MenuOptions.GAME_SETTINGS:
           ui.setOverlayMode(UiMode.SETTINGS);
           success = true;
@@ -560,26 +417,6 @@ export class MenuUiHandler extends MessageUiHandler {
           break;
         case MenuOptions.STATS:
           ui.setOverlayMode(UiMode.GAME_STATS);
-          success = true;
-          break;
-        case MenuOptions.EGG_LIST:
-          if (globalScene.gameData.eggs.length > 0) {
-            ui.revertMode();
-            ui.setOverlayMode(UiMode.EGG_LIST);
-            success = true;
-          } else {
-            ui.showText(i18next.t("menuUiHandler:noEggs"), null, () => ui.showText(""), fixedInt(1500));
-            error = true;
-          }
-          break;
-        case MenuOptions.EGG_GACHA:
-          ui.revertMode();
-          ui.setOverlayMode(UiMode.EGG_GACHA);
-          success = true;
-          break;
-        case MenuOptions.POKEDEX:
-          ui.revertMode();
-          ui.setOverlayMode(UiMode.POKEDEX);
           success = true;
           break;
         case MenuOptions.MANAGE_DATA:
@@ -637,10 +474,6 @@ export class MenuUiHandler extends MessageUiHandler {
             );
           }
           ui.setOverlayMode(UiMode.MENU_OPTION_SELECT, this.manageDataConfig);
-          success = true;
-          break;
-        case MenuOptions.COMMUNITY:
-          ui.setOverlayMode(UiMode.MENU_OPTION_SELECT, this.communityConfig);
           success = true;
           break;
         case MenuOptions.SAVE_AND_QUIT: {
@@ -743,6 +576,23 @@ export class MenuUiHandler extends MessageUiHandler {
     }
 
     return success || error;
+  }
+
+  override processClick(x: number, y: number): boolean {
+    // Clicking beside the menu closes it.
+    return super.processClick(x, y) || this.processInput(Button.CANCEL);
+  }
+
+  override getHotspots(): Hotspot[] {
+    const { x, y, width } = getScreenArea(this.menuBg);
+    return this.menuOptions.map((_, index) => ({
+      x,
+      y: y + 6 + index * 16,
+      width,
+      height: 16,
+      selected: this.cursor === index,
+      select: () => this.setCursor(index),
+    }));
   }
 
   /**

@@ -9,6 +9,7 @@ import { getPokelockePokeballQuantity } from "#pokelocke/items/pokeball-bag";
 import { addTextObject, getTextStyleOptions } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
+import { getScreenArea, type Hotspot } from "#ui/utils/hotspots";
 import i18next from "i18next";
 
 export class BallUiHandler extends UiHandler {
@@ -112,6 +113,18 @@ export class BallUiHandler extends UiHandler {
     }
 
     return success;
+  }
+
+  override getHotspots(): Hotspot[] {
+    const { x, y, width } = getScreenArea(this.pokeballSelectBg);
+    return Array.from({ length: Object.keys(globalScene.pokeballCounts).length + 1 }, (_, index) => ({
+      x,
+      y: y + 8 + index * 16,
+      width,
+      height: 16,
+      selected: this.cursor === index,
+      select: () => this.setCursor(index),
+    }));
   }
 
   updateCounts() {

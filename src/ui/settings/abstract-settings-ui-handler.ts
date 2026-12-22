@@ -10,8 +10,8 @@ import { MessageUiHandler } from "#ui/message-ui-handler";
 import { NavigationManager, NavigationMenu } from "#ui/navigation-menu";
 import { ScrollBar } from "#ui/scroll-bar";
 import { addTextObject, getTextColor } from "#ui/text";
-import type { TitleUiHandler } from "#ui/title-ui-handler";
 import { addWindow } from "#ui/ui-theme";
+import { getScreenArea, type Hotspot } from "#ui/utils/hotspots";
 import i18next from "i18next";
 
 /**
@@ -374,6 +374,37 @@ export class AbstractSettingsUiHandler extends MessageUiHandler {
    * @param cursor - The cursor position to set.
    * @returns `true` if the cursor was set successfully.
    */
+  override processClick(x: number, y: number): boolean {
+    return this.navigationContainer.processClick(x, y) || super.processClick(x, y);
+  }
+
+  override getHotspots(): Hotspot[] {
+    const rows = Math.min(this.rowsToDisplay, this.settings.length);
+    return Array.from({ length: rows }, (_, row) => {
+      const index = row + this.scrollCursor;
+      const values = this.optionValueLabels[index].map((label, option) => ({
+        ...getScreenArea(label, 1),
+        selected: this.cursor === row && this.optionCursors[index] === option,
+        select: () => {
+          this.setCursor(row);
+          this.setOptionCursor(index, option, true);
+        },
+      }));
+      return [
+        {
+          x: 4,
+          y: 28 + row * 16,
+          width: 310,
+          height: 16,
+          selected: this.cursor === row,
+          select: () => this.setCursor(row),
+          confirm: () => this.processInput(this.settings[index].activatable ? Button.ACTION : Button.RIGHT),
+        },
+        ...values,
+      ];
+    }).flat();
+  }
+
   setCursor(cursor: number): boolean {
     const ret = super.setCursor(cursor);
 
@@ -499,7 +530,6 @@ export class AbstractSettingsUiHandler extends MessageUiHandler {
     this.setScrollCursor(0);
     this.eraseCursor();
     this.getUi().bgmBar.toggleBgmBar(globalScene.showBgmBar);
-    (this.getUi().handlers[UiMode.TITLE] as TitleUiHandler)?.updateUsername();
     if (this.reloadRequired) {
       this.reloadRequired = false;
       globalScene.reset(true, false, true);

@@ -377,6 +377,10 @@ export class SummaryUiHandler extends UiHandler {
     const colorScheme = starterColors[this.pokemon.species.getRootSpeciesId()];
     this.candyIcon.setTint(argbFromRgba(rgbHexToRgba(colorScheme[0])));
     this.candyOverlay.setTint(argbFromRgba(rgbHexToRgba(colorScheme[1])));
+    // Pokelocke has no egg candy
+    for (const candyPart of [this.candyIcon, this.candyOverlay, this.candyShadow, this.candyCountText]) {
+      candyPart.setVisible(!globalScene.gameMode.isNuzlockeRoguelite);
+    }
 
     this.numberText.setText(padInt(getDexNumber(this.pokemon.species.speciesId), 4));
     this.numberText.setColor(getTextColor(this.pokemon.isShiny() ? TextStyle.SUMMARY_GOLD : TextStyle.SUMMARY));
@@ -686,6 +690,17 @@ export class SummaryUiHandler extends UiHandler {
     }
 
     return success || error;
+  }
+
+  /** Clicking the page turns it, and clicking the Pokemon on the left closes the summary. */
+  override processClick(x: number): boolean {
+    if (this.moveSelect || this.summaryUiMode === SummaryUiMode.LEARN_MOVE) {
+      return this.processInput(Button.ACTION);
+    }
+    if (x < 107) {
+      return this.processInput(Button.CANCEL);
+    }
+    return this.processInput(this.cursor < Page.MOVES ? Button.RIGHT : Button.CANCEL);
   }
 
   setCursor(cursor: number, overrideChanged = false): boolean {

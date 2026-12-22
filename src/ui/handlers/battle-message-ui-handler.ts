@@ -164,6 +164,10 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     return false;
   }
 
+  override processClick(): boolean {
+    return this.processInput(Button.ACTION);
+  }
+
   clear() {
     super.clear();
   }

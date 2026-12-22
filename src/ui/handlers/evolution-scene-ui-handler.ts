@@ -55,6 +55,11 @@ export class EvolutionSceneUiHandler extends MessageUiHandler {
     return true;
   }
 
+  // A click must not count as the cancel button, which would stop the evolution.
+  override processClick(): boolean {
+    return this.processInput(Button.ACTION);
+  }
+
   processInput(button: Button): boolean {
     if (this.canCancel && !this.cancelled && button === Button.CANCEL) {
       this.cancelled = true;

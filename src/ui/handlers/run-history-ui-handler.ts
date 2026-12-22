@@ -12,6 +12,7 @@ import { MessageUiHandler } from "#ui/message-ui-handler";
 import { RunDisplayMode } from "#ui/run-info-ui-handler";
 import { addTextObject } from "#ui/text";
 import { addWindow } from "#ui/ui-theme";
+import type { Hotspot } from "#ui/utils/hotspots";
 import { fixedInt, formatLargeNumber } from "#utils/common";
 import i18next from "i18next";
 
@@ -194,6 +195,18 @@ export class RunHistoryUiHandler extends MessageUiHandler {
     });
     emptyText.setPosition(emptyWindowCoordinates.x - 18, emptyWindowCoordinates.y - 15);
     this.runsContainer.add(emptyText);
+  }
+
+  override getHotspots(): Hotspot[] {
+    // Three entries fit on the screen
+    return this.runs.slice(this.scrollCursor, this.scrollCursor + 3).map((_, index) => ({
+      x: 8,
+      y: 8 + index * 56,
+      width: 304,
+      height: 52,
+      selected: this.cursor === index,
+      select: () => this.setCursor(index),
+    }));
   }
 
   override setCursor(cursor: number): boolean {

@@ -26,6 +26,7 @@ import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { PokemonIconAnimHelper, PokemonIconAnimMode } from "#ui/pokemon-icon-anim-helper";
 import { addBBCodeTextObject, addTextObject, getTextColor } from "#ui/text";
 import { addWindow } from "#ui/ui-theme";
+import { getScreenArea, type Hotspot } from "#ui/utils/hotspots";
 import { applyChallenges } from "#utils/challenge-utils";
 import { BooleanHolder, getLocalizedSpriteKey, randInt } from "#utils/common";
 import { toCamelCase, toTitleCase } from "#utils/strings";
@@ -1212,6 +1213,32 @@ export class PartyUiHandler extends MessageUiHandler {
         partySlot.select();
       }
     }
+  }
+
+  override getHotspots(): Hotspot[] {
+    if (this.optionsMode) {
+      const { x, y, width, height } = getScreenArea(this.optionsBg);
+      const rows = this.options.length;
+      // The options are listed from the bottom up.
+      return this.options.map((_, index) => ({
+        x,
+        y: y + height - 6 - (rows - index) * 16,
+        width,
+        height: 16,
+        selected: this.optionsCursor === index,
+        select: () => this.setCursor(index),
+      }));
+    }
+    const toHotspot = (object: Phaser.GameObjects.Container, cursor: number): Hotspot => ({
+      ...getScreenArea(object),
+      selected: this.cursor === cursor,
+      select: () => this.setCursor(cursor),
+    });
+    return [
+      ...this.partySlots.map((slot, index) => toHotspot(slot, index)),
+      toHotspot(this.partyCancelButton, 6),
+      ...(this.isItemManageMode() ? [toHotspot(this.partyDiscardModeButton, 7)] : []),
+    ];
   }
 
   setCursor(cursor: number): boolean {

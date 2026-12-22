@@ -15,6 +15,7 @@ import type { CommandPhase } from "#phases/command-phase";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getTextColor } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
+import type { Hotspot } from "#ui/utils/hotspots";
 import { fixedInt, getLocalizedSpriteKey, padInt } from "#utils/common";
 import i18next from "i18next";
 
@@ -202,6 +203,18 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     }
 
     return success;
+  }
+
+  override getHotspots(): Hotspot[] {
+    const top = globalScene.scaledCanvas.height - 39;
+    return [0, 1, 2, 3].map(index => ({
+      x: 6 + (index % 2) * 114,
+      y: top + (index >= 2 ? 16 : 0),
+      width: 114,
+      height: 16,
+      selected: this.getCursor() === index,
+      select: () => this.setCursor(index),
+    }));
   }
 
   /**

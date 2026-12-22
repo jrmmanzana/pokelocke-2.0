@@ -5,6 +5,7 @@ import { UiMode } from "#enums/ui-mode";
 import { addBBCodeTextObject, getTextColor, getTextStyleOptions } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
+import { getScreenArea, type Hotspot } from "#ui/utils/hotspots";
 import { argbFromRgba, rgbHexToRgba } from "#utils/color-utils";
 import { fixedInt } from "#utils/common";
 import BBCodeText from "phaser3-rex-plugins/plugins/gameobjects/tagtext/bbcodetext/BBCodeText";
@@ -288,6 +289,34 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
     }
 
     return success;
+  }
+
+  override getHotspots(): Hotspot[] {
+    if (!this.config || !this.optionSelectContainer.visible) {
+      return [];
+    }
+    const { x, y, width } = getScreenArea(this.optionSelectBg);
+    const isScrolled = this.config.options.length > (this.config.maxOptions ?? 99);
+    return this.getOptionsWithScroll().map((_, row, rows) => {
+      const isScrollUp = isScrolled && this.scrollCursor > 0 && row === 0;
+      const isScrollDown =
+        isScrolled && row === rows.length - 1 && this.scrollCursor + rows.length - 1 < this.config!.options.length;
+      const area = { x, y: y + 9 + row * 16, width, height: 16 };
+      if (isScrollUp || isScrollDown) {
+        const select = () => this.moveTo(this.fullCursor + (isScrollUp ? -1 : 1));
+        return { ...area, selected: false, select };
+      }
+      const optionIndex = row + this.scrollCursor - (isScrolled && this.scrollCursor > 0 ? 1 : 0);
+      const cursor = this.unskippedIndices.indexOf(optionIndex);
+      return { ...area, selected: cursor === this.fullCursor, select: () => cursor >= 0 && this.moveTo(cursor) };
+    });
+  }
+
+  private moveTo(cursor: number): void {
+    this.setCursor(Phaser.Math.Clamp(cursor, 0, this.unskippedIndices.length - 1));
+    if (this.config?.supportHover) {
+      this.config.options[this.unskippedIndices[this.fullCursor]]?.onHover?.();
+    }
   }
 
   unblockInput(): void {

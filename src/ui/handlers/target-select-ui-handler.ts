@@ -8,6 +8,7 @@ import type { Pokemon } from "#field/pokemon";
 import type { ModifierBar } from "#modifiers/modifier";
 import { getMoveTargets } from "#moves/move-utils";
 import { UiHandler } from "#ui/ui-handler";
+import { getScreenArea, type Hotspot } from "#ui/utils/hotspots";
 import { fixedInt } from "#utils/common";
 
 export type TargetSelectCallback = (targets: BattlerIndex[]) => void;
@@ -136,6 +137,14 @@ export class TargetSelectUiHandler extends UiHandler {
     }
 
     return success;
+  }
+
+  override getHotspots(): Hotspot[] {
+    return this.targets.map(target => ({
+      ...getScreenArea(globalScene.getField()[target].getSprite()),
+      selected: this.isMultipleTargets || this.cursor === target,
+      select: () => this.setCursor(target),
+    }));
   }
 
   setCursor(cursor: number): boolean {

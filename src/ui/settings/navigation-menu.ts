@@ -6,6 +6,7 @@ import type { MappingSettingName } from "#types/configs/inputs";
 import type { InputsIcons } from "#ui/abstract-control-settings-ui-handler";
 import { addTextObject, setTextStyle } from "#ui/text";
 import { addWindow } from "#ui/ui-theme";
+import { findHotspot, getScreenArea } from "#ui/utils/hotspots";
 import i18next from "i18next";
 
 const LEFT = "LEFT";
@@ -76,6 +77,13 @@ export class NavigationManager {
       this.selectedMode = this.modes[pos + increment];
     }
     globalScene.ui.setMode(this.selectedMode);
+    this.updateNavigationMenus();
+  }
+
+  /** Go straight to a tab. */
+  public open(mode: UiMode): void {
+    this.selectedMode = mode;
+    globalScene.ui.setMode(mode);
     this.updateNavigationMenus();
   }
 
@@ -171,6 +179,19 @@ export class NavigationMenu extends Phaser.GameObjects.Container {
     for (const [index, title] of this.headerTitles.entries()) {
       setTextStyle(title, index === posSelected ? TextStyle.SETTINGS_SELECTED : TextStyle.SETTINGS_LABEL);
     }
+  }
+
+  /** Open the tab whose title was clicked, if any. */
+  processClick(x: number, y: number): boolean {
+    const { modes } = NavigationManager.getInstance();
+    const hotspots = this.headerTitles.map((title, index) => ({
+      ...getScreenArea(title, 3),
+      selected: false,
+      select: () => NavigationManager.getInstance().open(modes[index]),
+    }));
+    const hotspot = findHotspot(hotspots, x, y);
+    hotspot?.select();
+    return hotspot !== null;
   }
 
   /**

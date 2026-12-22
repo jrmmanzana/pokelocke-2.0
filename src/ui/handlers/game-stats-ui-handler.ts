@@ -69,36 +69,6 @@ const displayStats: DisplayStats = {
       return `${caughtCount} (${Math.floor((caughtCount / Object.keys(gameData.dexData).length) * 1000) / 10}%)`;
     },
   },
-  ribbonsOwned: {
-    label_key: "ribbonsOwned",
-    sourceFunc: gameData => gameData.gameStats.ribbonsOwned.toString(),
-  },
-  classicSessionsPlayed: {
-    label_key: "classicRuns",
-    sourceFunc: gameData => gameData.gameStats.classicSessionsPlayed.toString(),
-  },
-  sessionsWon: {
-    label_key: "classicWins",
-    sourceFunc: gameData => gameData.gameStats.sessionsWon.toString(),
-  },
-  dailyRunSessionsPlayed: {
-    label_key: "dailyRunAttempts",
-    sourceFunc: gameData => gameData.gameStats.dailyRunSessionsPlayed.toString(),
-  },
-  dailyRunSessionsWon: {
-    label_key: "dailyRunWins",
-    sourceFunc: gameData => gameData.gameStats.dailyRunSessionsWon.toString(),
-  },
-  endlessSessionsPlayed: {
-    label_key: "endlessRuns",
-    sourceFunc: gameData => gameData.gameStats.endlessSessionsPlayed.toString(),
-    hidden: true,
-  },
-  highestEndlessWave: {
-    label_key: "highestWaveEndless",
-    sourceFunc: gameData => gameData.gameStats.highestEndlessWave.toString(),
-    hidden: true,
-  },
   highestMoney: {
     label_key: "highestMoney",
     sourceFunc: gameData => formatFancyLargeNumber(gameData.gameStats.highestMoney),
@@ -123,10 +93,6 @@ const displayStats: DisplayStats = {
     label_key: "pokemonCaught",
     sourceFunc: gameData => gameData.gameStats.pokemonCaught.toString(),
   },
-  pokemonHatched: {
-    label_key: "eggsHatched",
-    sourceFunc: gameData => gameData.gameStats.pokemonHatched.toString(),
-  },
   subLegendaryPokemonSeen: {
     label_key: "subLegendsSeen",
     sourceFunc: gameData => gameData.gameStats.subLegendaryPokemonSeen.toString(),
@@ -135,11 +101,6 @@ const displayStats: DisplayStats = {
   subLegendaryPokemonCaught: {
     label_key: "subLegendsCaught",
     sourceFunc: gameData => gameData.gameStats.subLegendaryPokemonCaught.toString(),
-    hidden: true,
-  },
-  subLegendaryPokemonHatched: {
-    label_key: "subLegendsHatched",
-    sourceFunc: gameData => gameData.gameStats.subLegendaryPokemonHatched.toString(),
     hidden: true,
   },
   legendaryPokemonSeen: {
@@ -152,11 +113,6 @@ const displayStats: DisplayStats = {
     sourceFunc: gameData => gameData.gameStats.legendaryPokemonCaught.toString(),
     hidden: true,
   },
-  legendaryPokemonHatched: {
-    label_key: "legendsHatched",
-    sourceFunc: gameData => gameData.gameStats.legendaryPokemonHatched.toString(),
-    hidden: true,
-  },
   mythicalPokemonSeen: {
     label_key: "mythicalsSeen",
     sourceFunc: gameData => gameData.gameStats.mythicalPokemonSeen.toString(),
@@ -165,11 +121,6 @@ const displayStats: DisplayStats = {
   mythicalPokemonCaught: {
     label_key: "mythicalsCaught",
     sourceFunc: gameData => gameData.gameStats.mythicalPokemonCaught.toString(),
-    hidden: true,
-  },
-  mythicalPokemonHatched: {
-    label_key: "mythicalsHatched",
-    sourceFunc: gameData => gameData.gameStats.mythicalPokemonHatched.toString(),
     hidden: true,
   },
   shinyPokemonSeen: {
@@ -182,44 +133,9 @@ const displayStats: DisplayStats = {
     sourceFunc: gameData => gameData.gameStats.shinyPokemonCaught.toString(),
     hidden: true,
   },
-  shinyPokemonHatched: {
-    label_key: "shiniesHatched",
-    sourceFunc: gameData => gameData.gameStats.shinyPokemonHatched.toString(),
-    hidden: true,
-  },
-  pokemonFused: {
-    label_key: "pokemonFused",
-    sourceFunc: gameData => gameData.gameStats.pokemonFused.toString(),
-    hidden: true,
-  },
   trainersDefeated: {
     label_key: "trainersDefeated",
     sourceFunc: gameData => gameData.gameStats.trainersDefeated.toString(),
-  },
-  eggsPulled: {
-    label_key: "eggsPulled",
-    sourceFunc: gameData => gameData.gameStats.eggsPulled.toString(),
-    hidden: true,
-  },
-  rareEggsPulled: {
-    label_key: "rareEggsPulled",
-    sourceFunc: gameData => gameData.gameStats.rareEggsPulled.toString(),
-    hidden: true,
-  },
-  epicEggsPulled: {
-    label_key: "epicEggsPulled",
-    sourceFunc: gameData => gameData.gameStats.epicEggsPulled.toString(),
-    hidden: true,
-  },
-  legendaryEggsPulled: {
-    label_key: "legendaryEggsPulled",
-    sourceFunc: gameData => gameData.gameStats.legendaryEggsPulled.toString(),
-    hidden: true,
-  },
-  manaphyEggsPulled: {
-    label_key: "manaphyEggsPulled",
-    sourceFunc: gameData => gameData.gameStats.manaphyEggsPulled.toString(),
-    hidden: true,
   },
 };
 
@@ -463,6 +379,11 @@ export class GameStatsUiHandler extends UiHandler {
       this.statLabels[s].setText("");
       this.statValues[s].setText("");
     }
+  }
+
+  /** There is nothing to pick here, so a click closes the screen. */
+  override processClick(): boolean {
+    return this.processInput(Button.CANCEL);
   }
 
   /** The maximum cursor position */

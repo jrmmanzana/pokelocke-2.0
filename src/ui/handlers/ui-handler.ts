@@ -1,6 +1,7 @@
 import { globalScene } from "#app/global-scene";
-import type { Button } from "#enums/buttons";
+import { Button } from "#enums/buttons";
 import type { UiMode } from "#enums/ui-mode";
+import { findHotspot, type Hotspot } from "#ui/utils/hotspots";
 
 /**
  * A basic abstract class to act as a holder and processor for UI elements.
@@ -26,6 +27,31 @@ export abstract class UiHandler {
   }
 
   abstract processInput(button: Button): boolean;
+
+  /** Areas that can be clicked right now. */
+  getHotspots(): Hotspot[] {
+    return [];
+  }
+
+  /**
+   * Handle a click: the first one moves the cursor there, and another one on the same spot confirms.
+   * @returns Whether there was anything to click
+   */
+  processClick(x: number, y: number): boolean {
+    const hotspot = findHotspot(this.getHotspots(), x, y);
+    if (!hotspot) {
+      return false;
+    }
+    if (!hotspot.selected) {
+      hotspot.select();
+      this.getUi().playSelect();
+    } else if (hotspot.confirm) {
+      hotspot.confirm();
+    } else {
+      this.processInput(Button.ACTION);
+    }
+    return true;
+  }
 
   getUi() {
     return globalScene.ui;
