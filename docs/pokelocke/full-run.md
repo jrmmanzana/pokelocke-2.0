@@ -10,7 +10,7 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 2. ends the run after the Champion
 3. opens town if one is due
 4. shows the region map to pick the next place at the start of a route, or commits to a gym
-5. opens the field kit (party and bag side by side) when there is no town in between, since items cannot be used in battle
+5. opens the field kit (party, healing items and held items side by side) when there is no town in between, since items cannot be used in battle
 6. starts the next battle
 
 ## Where Things Live

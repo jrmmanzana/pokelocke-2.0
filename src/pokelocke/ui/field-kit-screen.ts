@@ -22,20 +22,27 @@ import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
 
 const ROWS = 6;
-const ROW_HEIGHT = 18;
-const PARTY = { x: 4, y: 24, width: 156 };
-const BAG = { x: 166, y: 24, width: 146 };
+const ROW_HEIGHT = 17;
+const TOP = 31;
 const CONTINUE = { x: 228, y: 151, width: 86, height: 15 };
-const HP_BAR_WIDTH = 48;
+const HP_BAR_WIDTH = 36;
 
-type Side = "party" | "bag" | "continue";
+type ItemSide = "medicine" | "heldItem";
+type Side = "party" | ItemSide | "continue";
+const ITEM_SIDES: readonly ItemSide[] = ["medicine", "heldItem"];
+const COLUMNS: Record<Exclude<Side, "continue">, { x: number; width: number; title: string }> = {
+  party: { x: 4, width: 108, title: "Party" },
+  medicine: { x: 118, width: 95, title: "Healing" },
+  heldItem: { x: 219, width: 95, title: "Held items" },
+};
+
 interface Position {
   side: Side;
   index: number;
 }
 
 /**
- * The party next to the bag, for patching up between two battles.
+ * The party next to the healing and the held items in the bag, for patching up between two battles.
  * Pick an item and then a Pokemon, or the other way around. Resolves once the player moves on.
  */
 export class FieldKitScreen extends PokelockeScreen<void> {
@@ -43,7 +50,7 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   /** What was picked first and is waiting for its counterpart. */
   private pickedItem: string | null = null;
   private pickedPokemon: PlayerPokemon | null = null;
-  private scroll = 0;
+  private readonly scroll: Record<ItemSide, number> = { medicine: 0, heldItem: 0 };
   private notice: string | null = null;
 
   constructor(
@@ -57,9 +64,13 @@ export class FieldKitScreen extends PokelockeScreen<void> {
     }
   }
 
-  /** Everything that can be used on a Pokemon. */
-  private get items(): PokelockeBagEntry[] {
-    return this.session.bag.filter(({ itemId }) => getPokelockeItemDefinition(itemId)?.category !== "pokeball");
+  private getItems(side: ItemSide): PokelockeBagEntry[] {
+    return this.session.bag.filter(({ itemId }) => getPokelockeItemDefinition(itemId)?.category === side);
+  }
+
+  /** The item column that the cursor is in, if it is in one. */
+  private get itemSide(): ItemSide | undefined {
+    return ITEM_SIDES.find(side => side === this.cursor.side);
   }
 
   private canUse(itemId: string, pokemon: PlayerPokemon): boolean {
@@ -71,47 +82,66 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   // #region Drawing
 
   protected draw(): void {
-    const { items, cursor } = this;
+    const { cursor } = this;
+    // The last item of a column may just have been used up.
+    if (this.getCount(cursor.side) === 0) {
+      cursor.side = "party";
+    }
     cursor.index = Phaser.Math.Clamp(cursor.index, 0, Math.max(this.getCount(cursor.side) - 1, 0));
-    const focus = cursor.side === "bag" ? cursor.index : this.scroll;
-    this.scroll = Phaser.Math.Clamp(this.scroll, Math.max(focus - ROWS + 1, 0), focus);
-    this.scroll = Math.min(this.scroll, Math.max(items.length - ROWS, 0));
 
     this.panel(0, 0, 320, 19, 0x184038, 0x181828);
     this.text(8, 4, "Catch your breath", 72, TextStyle.SUMMARY_GOLD);
     this.add(new JourneyStrip(88, 2, 150).show(this.session));
     this.text(312, 5, this.nextUp, 60, TextStyle.MESSAGE).setOrigin(1, 0);
 
-    for (const { x, y, width } of [PARTY, BAG]) {
-      this.panel(x - 2, y - 2, width + 4, ROWS * ROW_HEIGHT + 3, 0x184038, 0x181828);
+    for (const { x, width, title } of Object.values(COLUMNS)) {
+      this.panel(x - 2, 21, width + 4, ROWS * ROW_HEIGHT + 12, 0x184038, 0x181828);
+      this.text(x + 3, 22.5, title, 48, TextStyle.SUMMARY_GOLD);
     }
     globalScene.getPlayerParty().forEach((pokemon, index) => this.drawPokemon(pokemon, index));
-    items.slice(this.scroll, this.scroll + ROWS).forEach((entry, row) => this.drawItem(entry, row));
-    if (items.length === 0) {
-      this.text(BAG.x + BAG.width / 2, 76, "Your bag is empty", 60, TextStyle.MESSAGE).setOrigin(0.5);
-    } else if (items.length > ROWS) {
-      const track = ROWS * ROW_HEIGHT;
-      const thumb = (track * ROWS) / items.length;
-      const top = ((track - thumb) * this.scroll) / (items.length - ROWS);
-      this.add(globalScene.add.rectangle(315, BAG.y + top, 2, thumb, 0xf8d858).setOrigin(0));
-    }
+    ITEM_SIDES.forEach(side => this.drawItems(side));
 
     this.add(addWindow(2, 137, 222, 41));
     this.text(10, 144, this.describe(), 60).setWordWrapWidth(1240);
     this.button(CONTINUE.x, CONTINUE.y, CONTINUE.width, "Continue", cursor.side === "continue");
   }
 
-  private drawRow(area: typeof PARTY, row: number, isSelected: boolean, isPicked: boolean): number {
-    const y = area.y + row * ROW_HEIGHT;
+  private drawItems(side: ItemSide): void {
+    const { x, width } = COLUMNS[side];
+    const items = this.getItems(side);
+    const hidden = Math.max(items.length - ROWS, 0);
+    let scroll = Math.min(this.scroll[side], hidden);
+    if (this.cursor.side === side) {
+      const { index } = this.cursor;
+      scroll = Phaser.Math.Clamp(scroll, Math.max(index - ROWS + 1, 0), index);
+    }
+    this.scroll[side] = scroll;
+
+    items.slice(scroll, scroll + ROWS).forEach((entry, row) => this.drawItem(side, entry, row));
+    if (items.length === 0) {
+      this.text(x + width / 2, 80, "None", 54, TextStyle.MESSAGE)
+        .setOrigin(0.5)
+        .setAlpha(0.6);
+    } else if (hidden > 0) {
+      const track = ROWS * ROW_HEIGHT;
+      const thumb = (track * ROWS) / items.length;
+      const top = ((track - thumb) * scroll) / hidden;
+      this.add(globalScene.add.rectangle(x + width, TOP + top, 2, thumb, 0xf8d858).setOrigin(0));
+    }
+  }
+
+  private drawRow(side: keyof typeof COLUMNS, row: number, isSelected: boolean, isPicked: boolean): number {
+    const area = COLUMNS[side];
+    const y = TOP + row * ROW_HEIGHT;
     const fill = isPicked ? 0xd87830 : isSelected ? 0x489880 : 0x286050;
     this.panel(area.x, y, area.width, ROW_HEIGHT - 2, fill, isSelected ? 0xf8d858 : 0x184038);
     return y;
   }
 
   private drawPokemon(pokemon: PlayerPokemon, index: number): void {
-    const { x } = PARTY;
+    const { x, width } = COLUMNS.party;
     const isPicked = this.pickedPokemon === pokemon;
-    const y = this.drawRow(PARTY, index, this.isAt("party", index), isPicked);
+    const y = this.drawRow("party", index, this.isAt("party", index), isPicked);
     const alpha = this.pickedItem && !this.canUse(this.pickedItem, pokemon) ? 0.45 : 1;
     const icon = addSpeciesIcon(x + 13, y + 6, pokemon.species.speciesId, {
       female: pokemon.gender === Gender.FEMALE,
@@ -121,34 +151,38 @@ export class FieldKitScreen extends PokelockeScreen<void> {
     });
     this.add(icon.setScale(0.6)).setAlpha(alpha);
     this.text(x + 27, y + 1, pokemon.getNameToRender(), 54, TextStyle.MESSAGE).setAlpha(alpha);
-    this.text(x + 27, y + 8, `Lv. ${pokemon.level}`, 42, TextStyle.MESSAGE).setAlpha(alpha);
+    this.text(x + width - 17, y + 2, `Lv. ${pokemon.level}`, 42, TextStyle.MESSAGE)
+      .setOrigin(1, 0)
+      .setAlpha(alpha);
 
     const ratio = pokemon.hp / pokemon.getMaxHp();
     const color = ratio > 0.5 ? 0x58d060 : ratio > 0.25 ? 0xf8c838 : 0xf05040;
-    const barX = x + 84;
-    this.add(globalScene.add.rectangle(barX, y + 3, HP_BAR_WIDTH, 4, 0x101820).setOrigin(0)).setAlpha(alpha);
-    this.add(globalScene.add.rectangle(barX, y + 3, HP_BAR_WIDTH * ratio, 4, color).setOrigin(0)).setAlpha(alpha);
-    this.text(barX, y + 8, `${pokemon.hp}/${pokemon.getMaxHp()}`, 42, TextStyle.MESSAGE).setAlpha(alpha);
+    const barX = x + 27;
+    this.add(globalScene.add.rectangle(barX, y + 9, HP_BAR_WIDTH, 4, 0x101820).setOrigin(0)).setAlpha(alpha);
+    this.add(globalScene.add.rectangle(barX, y + 9, HP_BAR_WIDTH * ratio, 4, color).setOrigin(0)).setAlpha(alpha);
+    this.text(barX + HP_BAR_WIDTH + 3, y + 7.5, `${pokemon.hp}/${pokemon.getMaxHp()}`, 42, TextStyle.MESSAGE).setAlpha(
+      alpha,
+    );
     if (pokemon.status) {
       const frame = StatusEffect[pokemon.status.effect].toLowerCase();
-      this.image(barX + 40, y + 12, getLocalizedSpriteKey("statuses"), frame).setScale(0.8);
+      this.image(x + 13, y + 12, getLocalizedSpriteKey("statuses"), frame).setScale(0.7);
     }
     const held = getPokelockeHeldItemSlot(this.session, pokemon.id);
     if (held) {
-      this.image(x + PARTY.width - 10, y + 8, "items", getItemFrame(held.itemId)).setScale(0.45);
+      this.image(x + width - 9, y + 7.5, "items", getItemFrame(held.itemId)).setScale(0.45);
     }
   }
 
-  private drawItem({ itemId, quantity }: PokelockeBagEntry, row: number): void {
-    const { x, width } = BAG;
-    const y = this.drawRow(BAG, row, this.isAt("bag", this.scroll + row), this.pickedItem === itemId);
+  private drawItem(side: ItemSide, { itemId, quantity }: PokelockeBagEntry, row: number): void {
+    const { x, width } = COLUMNS[side];
+    const y = this.drawRow(side, row, this.isAt(side, this.scroll[side] + row), this.pickedItem === itemId);
     const candidates = this.pickedPokemon ? [this.pickedPokemon] : globalScene.getPlayerParty();
     const alpha = candidates.some(pokemon => this.canUse(itemId, pokemon)) ? 1 : 0.45;
-    this.image(x + 11, y + 8, "items", getItemFrame(itemId))
+    this.image(x + 9, y + 7.5, "items", getItemFrame(itemId))
       .setScale(0.45)
       .setAlpha(alpha);
-    this.text(x + 23, y + 3, getPokelockeItemLabel(itemId), 60, TextStyle.MESSAGE).setAlpha(alpha);
-    this.text(x + width - 5, y + 3, `x${quantity}`, 60, TextStyle.MESSAGE)
+    this.text(x + 18, y + 3, getPokelockeItemLabel(itemId), 52, TextStyle.MESSAGE).setAlpha(alpha);
+    this.text(x + width - 4, y + 3, `x${quantity}`, 52, TextStyle.MESSAGE)
       .setOrigin(1, 0)
       .setAlpha(alpha);
   }
@@ -164,8 +198,8 @@ export class FieldKitScreen extends PokelockeScreen<void> {
       return `Use what on ${this.pickedPokemon.getNameToRender()}?`;
     }
     const { side, index } = this.cursor;
-    if (side === "bag" && this.items[index]) {
-      return getPokelockeItemDefinition(this.items[index].itemId)!.description;
+    if (this.itemSide) {
+      return getPokelockeItemDefinition(this.getItems(this.itemSide)[index].itemId)!.description;
     }
     if (side === "party") {
       const pokemon = globalScene.getPlayerParty()[index];
@@ -183,7 +217,10 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   }
 
   private getCount(side: Side): number {
-    return side === "bag" ? this.items.length : side === "party" ? globalScene.getPlayerParty().length : 1;
+    if (side === "continue") {
+      return 1;
+    }
+    return side === "party" ? globalScene.getPlayerParty().length : this.getItems(side).length;
   }
 
   protected press(button: Button): boolean {
@@ -208,12 +245,29 @@ export class FieldKitScreen extends PokelockeScreen<void> {
       case Button.DOWN:
         return side !== "continue" && (index + 1 < count ? this.moveTo(side, index + 1) : this.moveTo("continue", 0));
       case Button.LEFT:
-        return side !== "party" && this.moveTo("party", index - this.scroll);
+        return side === "continue" ? this.moveTo("party", 0) : this.moveSideways(-1);
       case Button.RIGHT:
-        return side === "party" && this.items.length > 0 && this.moveTo("bag", this.scroll + index);
+        return side !== "continue" && this.moveSideways(1);
       default:
         return false;
     }
+  }
+
+  /** Go to the same row of the next column that has anything in it. */
+  private moveSideways(step: 1 | -1): boolean {
+    const sides = ["party", ...ITEM_SIDES] as const;
+    const row = this.cursor.index - (this.itemSide ? this.scroll[this.itemSide] : 0);
+    for (
+      let i = sides.indexOf(this.cursor.side as (typeof sides)[number]) + step;
+      i >= 0 && i < sides.length;
+      i += step
+    ) {
+      const side = sides[i];
+      if (this.getCount(side) > 0) {
+        return this.moveTo(side, row + (side === "party" ? 0 : this.scroll[side]));
+      }
+    }
+    return false;
   }
 
   public override get isScrollable(): boolean {
@@ -221,14 +275,17 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   }
 
   public override scrollBy(rows: number): void {
-    const scroll = Phaser.Math.Clamp(this.scroll + rows, 0, Math.max(this.items.length - ROWS, 0));
-    if (scroll === this.scroll) {
+    // The cursor follows the pointer, so this is the column that the wheel was turned over.
+    const side = this.itemSide;
+    if (!side) {
       return;
     }
-    this.scroll = scroll;
-    if (this.cursor.side === "bag") {
-      this.cursor.index = Phaser.Math.Clamp(this.cursor.index, scroll, scroll + ROWS - 1);
+    const scroll = Phaser.Math.Clamp(this.scroll[side] + rows, 0, Math.max(this.getCount(side) - ROWS, 0));
+    if (scroll === this.scroll[side]) {
+      return;
     }
+    this.scroll[side] = scroll;
+    this.cursor.index = Phaser.Math.Clamp(this.cursor.index, scroll, scroll + ROWS - 1);
     this.refresh();
   }
 
@@ -252,8 +309,8 @@ export class FieldKitScreen extends PokelockeScreen<void> {
       return true;
     }
 
-    if (side === "bag") {
-      const itemId = this.items[index].itemId;
+    if (this.itemSide) {
+      const { itemId } = this.getItems(this.itemSide)[index];
       if (this.pickedPokemon) {
         this.use(itemId, this.pickedPokemon);
       } else {
@@ -302,18 +359,21 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   }
 
   public getHotspots(): Hotspot[] {
-    const toHotspot = (area: typeof PARTY, side: Side, index: number, row: number): Hotspot => ({
-      ...area,
-      y: area.y + row * ROW_HEIGHT,
+    const toHotspot = (side: keyof typeof COLUMNS, index: number, row: number): Hotspot => ({
+      x: COLUMNS[side].x,
+      y: TOP + row * ROW_HEIGHT,
+      width: COLUMNS[side].width,
       height: ROW_HEIGHT,
       selected: this.isAt(side, index),
       select: () => this.moveTo(side, index),
     });
     return [
-      ...globalScene.getPlayerParty().map((_, index) => toHotspot(PARTY, "party", index, index)),
-      ...this.items
-        .slice(this.scroll, this.scroll + ROWS)
-        .map((_, row) => toHotspot(BAG, "bag", this.scroll + row, row)),
+      ...globalScene.getPlayerParty().map((_, index) => toHotspot("party", index, index)),
+      ...ITEM_SIDES.flatMap(side =>
+        this.getItems(side)
+          .slice(this.scroll[side], this.scroll[side] + ROWS)
+          .map((_, row) => toHotspot(side, this.scroll[side] + row, row)),
+      ),
       { ...CONTINUE, selected: this.cursor.side === "continue", select: () => this.moveTo("continue", 0) },
     ];
   }
