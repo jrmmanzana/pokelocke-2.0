@@ -31,6 +31,8 @@ export interface PokelockeTeamMember {
   level: number;
   /** Item catalog id. */
   heldItemId?: string;
+  /** Terastallizes into this type as soon as it is sent out. */
+  teraType?: PokemonType;
 }
 
 export interface PokelockeTrainerPlan {

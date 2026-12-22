@@ -47,7 +47,11 @@ const HELD_ITEM_STOCK: readonly string[] = [
   "quick-claw",
   "eviolite",
   "kings-rock",
-  "mystical-rock",
+  "muscle-band",
+  "wise-glasses",
+  "expert-belt",
+  "weakness-policy",
+  "focus-sash",
   ...TYPE_BOOSTER_ITEM_IDS,
 ];
 
@@ -55,7 +59,13 @@ const ADVANCED_HELD_ITEM_STOCK: readonly string[] = [
   "leftovers",
   "shell-bell",
   "focus-band",
-  "multi-lens",
+  "life-orb",
+  "choice-band",
+  "choice-specs",
+  "choice-scarf",
+  "assault-vest",
+  "rocky-helmet",
+  "black-sludge",
   "toxic-orb",
   "flame-orb",
 ];

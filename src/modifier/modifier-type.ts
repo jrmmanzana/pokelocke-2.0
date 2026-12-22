@@ -77,6 +77,7 @@ import {
   MoneyRewardModifier,
   MultipleParticipantExpBonusModifier,
   type PersistentModifier,
+  PokelockeHeldItemModifier,
   PokemonAllMovePpRestoreModifier,
   PokemonBaseStatFlatModifier,
   PokemonBaseStatTotalModifier,
@@ -114,6 +115,7 @@ import {
   TurnStatusEffectModifier,
 } from "#modifiers/modifier";
 import type { PokemonMove } from "#moves/pokemon-move";
+import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { getVoucherTypeIcon, getVoucherTypeName, VoucherType } from "#system/voucher";
 import type { ModifierTypeFunc, WeightedModifierTypeWeightFunc } from "#types/modifier-types";
 import type { PokemonMoveSelectFilter, PokemonSelectFilter } from "#ui/party-ui-handler";
@@ -807,6 +809,35 @@ export class BerryModifierType extends PokemonHeldItemModifierType implements Ge
 
   getPregenArgs(): any[] {
     return [this.berryType];
+  }
+}
+
+/** Held items that only Pokelocke has; see `held-item-effects.ts`. */
+export class PokelockeHeldItemModifierType
+  extends PokemonHeldItemModifierType
+  implements GeneratedPersistentModifierType
+{
+  private readonly itemId: string;
+
+  constructor(itemId: string) {
+    super(
+      "",
+      itemId.replaceAll("-", "_"),
+      (type, args) => new PokelockeHeldItemModifier(type, (args[0] as Pokemon).id, itemId),
+    );
+    this.itemId = itemId;
+  }
+
+  override get name(): string {
+    return getPokelockeItemLabel(this.itemId);
+  }
+
+  override getDescription(): string {
+    return getPokelockeItemDefinition(this.itemId)?.description ?? "";
+  }
+
+  getPregenArgs(): any[] {
+    return [this.itemId];
   }
 }
 
@@ -1964,6 +1995,11 @@ const modifierTypeInitObj = Object.freeze({
       }
       return new TerastallizeModifierType(shardType);
     }),
+
+  POKELOCKE_HELD_ITEM: () =>
+    new ModifierTypeGenerator((_party: readonly Pokemon[], pregenArgs?: any[]) =>
+      pregenArgs?.length === 1 ? new PokelockeHeldItemModifierType(pregenArgs[0] as string) : null,
+    ),
 
   BERRY: () =>
     new ModifierTypeGenerator((_party: readonly Pokemon[], pregenArgs?: any[]) => {

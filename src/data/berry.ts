@@ -18,12 +18,19 @@ export function getBerryEffectDescription(berryType: BerryType): string {
   return i18next.t(`berry:${BerryType[berryType].toLowerCase()}.effect`);
 }
 
+/** The main series, and so Pokelocke, includes the threshold itself. */
+function isHpAtMost(pokemon: Pokemon, ratio: number): boolean {
+  return globalScene.gameMode.isNuzlockeRoguelite
+    ? pokemon.hp <= pokemon.getMaxHp() * ratio
+    : pokemon.getHpRatio() < ratio;
+}
+
 export type BerryPredicate = (pokemon: Pokemon) => boolean;
 
 export function getBerryPredicate(berryType: BerryType): BerryPredicate {
   switch (berryType) {
     case BerryType.SITRUS:
-      return (pokemon: Pokemon) => pokemon.getHpRatio() < 0.5;
+      return (pokemon: Pokemon) => isHpAtMost(pokemon, 0.5);
     case BerryType.LUM:
       return (pokemon: Pokemon) => !!pokemon.status || !!pokemon.getTag(BattlerTagType.CONFUSED);
     case BerryType.ENIGMA:
@@ -38,19 +45,19 @@ export function getBerryPredicate(berryType: BerryType): BerryPredicate {
         // Offset BerryType such that LIECHI -> Stat.ATK = 1, GANLON -> Stat.DEF = 2, so on and so forth
         const stat: BattleStat = berryType - BerryType.ENIGMA;
         applyAbAttrs("ReduceBerryUseThresholdAbAttr", { pokemon, hpRatioReq });
-        return pokemon.getHpRatio() < hpRatioReq.value && pokemon.getStatStage(stat) < 6;
+        return isHpAtMost(pokemon, hpRatioReq.value) && pokemon.getStatStage(stat) < 6;
       };
     case BerryType.LANSAT:
       return (pokemon: Pokemon) => {
         const hpRatioReq = new NumberHolder(0.25);
         applyAbAttrs("ReduceBerryUseThresholdAbAttr", { pokemon, hpRatioReq });
-        return pokemon.getHpRatio() < 0.25 && !pokemon.getTag(BattlerTagType.CRIT_BOOST);
+        return isHpAtMost(pokemon, hpRatioReq.value) && !pokemon.getTag(BattlerTagType.CRIT_BOOST);
       };
     case BerryType.STARF:
       return (pokemon: Pokemon) => {
         const hpRatioReq = new NumberHolder(0.25);
         applyAbAttrs("ReduceBerryUseThresholdAbAttr", { pokemon, hpRatioReq });
-        return pokemon.getHpRatio() < 0.25;
+        return isHpAtMost(pokemon, hpRatioReq.value);
       };
     case BerryType.LEPPA:
       return (pokemon: Pokemon) => {

@@ -1548,7 +1548,9 @@ export class BypassSpeedChanceModifier extends PokemonHeldItemModifier {
    * @returns `true` if {@linkcode BypassSpeedChanceModifier} has been applied
    */
   override apply(pokemon: Pokemon): boolean {
-    if (pokemon.randBattleSeedInt(10) < this.getStackCount() && pokemon.addTag(BattlerTagType.BYPASS_SPEED)) {
+    // Pokelocke uses the main series' 20%; elsewhere the item stacks from 10%.
+    const tenths = globalScene.gameMode.isNuzlockeRoguelite ? 2 : this.getStackCount();
+    if (pokemon.randBattleSeedInt(10) < tenths && pokemon.addTag(BattlerTagType.BYPASS_SPEED)) {
       const hasQuickClaw = this.type.is("PokemonHeldItemModifierType") && this.type.id === "QUICK_CLAW";
 
       if (hasQuickClaw) {
@@ -1969,6 +1971,36 @@ export class ResetNegativeStatStageModifier extends PokemonHeldItemModifier {
 
   getMaxHeldItemCount(_pokemon: Pokemon): number {
     return 2;
+  }
+}
+
+/** A main series held item that only Pokelocke has. Its effect lives in `held-item-effects.ts`. */
+export class PokelockeHeldItemModifier extends PokemonHeldItemModifier {
+  public readonly itemId: string;
+
+  constructor(type: ModifierType, pokemonId: number, itemId: string, stackCount?: number) {
+    super(type, pokemonId, stackCount);
+    this.itemId = itemId;
+  }
+
+  override matchType(modifier: Modifier): boolean {
+    return modifier instanceof PokelockeHeldItemModifier && modifier.itemId === this.itemId;
+  }
+
+  override clone(): PokelockeHeldItemModifier {
+    return new PokelockeHeldItemModifier(this.type, this.pokemonId, this.itemId, this.stackCount);
+  }
+
+  override getArgs(): any[] {
+    return super.getArgs().concat(this.itemId);
+  }
+
+  override apply(_pokemon: Pokemon): boolean {
+    return true;
+  }
+
+  override getMaxHeldItemCount(_pokemon?: Pokemon): number {
+    return 1;
   }
 }
 
@@ -2684,6 +2716,11 @@ export class PokemonMoveAccuracyBoosterModifier extends PokemonHeldItemModifier 
    * @returns always `true`
    */
   override apply(_pokemon: Pokemon, moveAccuracy: NumberHolder): boolean {
+    if (globalScene.gameMode.isNuzlockeRoguelite) {
+      // In the main series a Wide Lens multiplies accuracy instead of adding to it.
+      moveAccuracy.value = Math.floor(moveAccuracy.value * 1.1);
+      return true;
+    }
     moveAccuracy.value += this.accuracyAmount * this.getStackCount();
 
     return true;

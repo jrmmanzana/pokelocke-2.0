@@ -3,6 +3,7 @@ import { globalScene } from "#app/global-scene";
 import type { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagLapseType } from "#enums/battler-tag-lapse-type";
 import type { Pokemon } from "#field/pokemon";
+import { eatBerriesAtOnce } from "#phases/berry-phase";
 import { PokemonPhase } from "#phases/pokemon-phase";
 
 export class MoveEndPhase extends PokemonPhase {
@@ -40,6 +41,10 @@ export class MoveEndPhase extends PokemonPhase {
       if (target) {
         applyAbAttrs("PostSummonRemoveEffectAbAttr", { pokemon: target });
       }
+    }
+
+    for (const battler of globalScene.getField(true)) {
+      eatBerriesAtOnce(battler);
     }
 
     // TODO: Unshift a phase to trigger dancer for all active pokemon if at least 1 has the ability.

@@ -271,6 +271,8 @@ export class PokemonTempSummonData {
    * {@linkcode MoveId.FAKE_OUT | Fake Out} and {@linkcode MoveId.FIRST_IMPRESSION | First Impression}).
    */
   waveTurnCount = 1;
+  /** The only move that a Choice item allows until the holder switches out. */
+  choiceMove?: MoveId | undefined;
 }
 
 /**

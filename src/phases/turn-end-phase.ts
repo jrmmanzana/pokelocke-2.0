@@ -13,7 +13,9 @@ import {
   TurnHeldItemTransferModifier,
   TurnStatusEffectModifier,
 } from "#modifiers/modifier";
+import { eatBerriesAtOnce } from "#phases/berry-phase";
 import { FieldPhase } from "#phases/field-phase";
+import { applyBlackSludge } from "#pokelocke/items/held-item-effects";
 import i18next from "i18next";
 
 export class TurnEndPhase extends FieldPhase {
@@ -31,9 +33,12 @@ export class TurnEndPhase extends FieldPhase {
 
     const handlePokemon = (pokemon: Pokemon) => {
       if (!pokemon.switchOutStatus) {
+        // Poison and burns hurt after the regular berry check.
+        eatBerriesAtOnce(pokemon);
         pokemon.lapseTags(BattlerTagLapseType.TURN_END);
 
         globalScene.applyModifiers(TurnHealModifier, pokemon.isPlayer(), pokemon);
+        applyBlackSludge(pokemon);
 
         if (globalScene.arena.terrain?.terrainType === TerrainType.GRASSY && pokemon.isGrounded()) {
           globalScene.phaseManager.unshiftNew(

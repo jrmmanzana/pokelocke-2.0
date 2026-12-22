@@ -29,7 +29,7 @@ export interface PokelockeItemDefinition {
   /** Engine modifier that gives a held item its battle effect. */
   modifierTypeKey?: ModifierTypeKeys;
   /** Argument for engine modifiers that cover several items, such as berries. */
-  modifierArg?: BerryType | PokemonType;
+  modifierArg?: BerryType | PokemonType | string;
   medicine?: PokelockeMedicineEffect;
 }
 
@@ -69,13 +69,29 @@ const TYPE_BOOSTERS: readonly [id: string, label: string, type: PokemonType, typ
 
 const PINCH_BERRIES: readonly [id: string, label: string, type: BerryType, description: string][] = [
   ["leppa-berry", "Leppa Berry", BerryType.LEPPA, "Restores PP once when a move runs out."],
-  ["enigma-berry", "Enigma Berry", BerryType.ENIGMA, "Heals once after a super-effective hit."],
+  ["enigma-berry", "Enigma Berry", BerryType.ENIGMA, "Heals a quarter of the HP after a super-effective hit."],
   ["liechi-berry", "Liechi Berry", BerryType.LIECHI, "Raises Attack once when HP is low."],
   ["ganlon-berry", "Ganlon Berry", BerryType.GANLON, "Raises Defense once when HP is low."],
   ["petaya-berry", "Petaya Berry", BerryType.PETAYA, "Raises Sp. Atk once when HP is low."],
   ["apicot-berry", "Apicot Berry", BerryType.APICOT, "Raises Sp. Def once when HP is low."],
   ["salac-berry", "Salac Berry", BerryType.SALAC, "Raises Speed once when HP is low."],
   ["lansat-berry", "Lansat Berry", BerryType.LANSAT, "Raises the critical-hit rate once when HP is low."],
+];
+
+/** Items whose effect lives in `held-item-effects.ts`. */
+const CLASSIC_ITEMS: readonly [id: string, label: string, price: number, description: string][] = [
+  ["muscle-band", "Muscle Band", 1200, "Physical moves deal 10% more damage."],
+  ["wise-glasses", "Wise Glasses", 1200, "Special moves deal 10% more damage."],
+  ["expert-belt", "Expert Belt", 2000, "Super-effective moves deal 20% more damage."],
+  ["weakness-policy", "Weakness Policy", 900, "A super-effective hit sharply raises Attack and Sp. Atk. Works once."],
+  ["focus-sash", "Focus Sash", 1200, "Survives a knockout hit from full HP. Works once."],
+  ["black-sludge", "Black Sludge", 2500, "Heals Poison types every turn, and hurts everyone else."],
+  ["rocky-helmet", "Rocky Helmet", 2800, "Hurts attackers that make contact."],
+  ["assault-vest", "Assault Vest", 3500, "Sp. Def rises by 50%, but status moves cannot be used."],
+  ["life-orb", "Life Orb", 4000, "Moves deal 30% more damage, but each attack costs 10% of the holder's HP."],
+  ["choice-band", "Choice Band", 4000, "Attack rises by 50%, but only the first move used can be repeated."],
+  ["choice-specs", "Choice Specs", 4000, "Sp. Atk rises by 50%, but only the first move used can be repeated."],
+  ["choice-scarf", "Choice Scarf", 4000, "Speed rises by 50%, but only the first move used can be repeated."],
 ];
 
 const POISONED = [StatusEffect.POISON, StatusEffect.TOXIC];
@@ -113,7 +129,7 @@ const ITEMS: readonly PokelockeItemDefinition[] = [
   }),
   item("elixir", "Elixir", "medicine", 600, "Restores the PP of every move.", { medicine: { restoresPp: true } }),
 
-  item("sitrus-berry", "Sitrus Berry", "heldItem", 400, "Heals once when HP is low.", {
+  item("sitrus-berry", "Sitrus Berry", "heldItem", 400, "Heals a quarter of the HP once, at half HP.", {
     modifierTypeKey: "BERRY",
     modifierArg: BerryType.SITRUS,
   }),
@@ -125,22 +141,29 @@ const ITEMS: readonly PokelockeItemDefinition[] = [
     item(id, label, "heldItem", 600, description, { modifierTypeKey: "BERRY", modifierArg: type }),
   ),
   item("white-herb", "White Herb", "heldItem", 600, "Undoes lowered stats once.", { modifierTypeKey: "WHITE_HERB" }),
-  item("eviolite", "Eviolite", "heldItem", 2500, "Toughens Pokemon that can still evolve.", {
+  item("eviolite", "Eviolite", "heldItem", 2500, "Defense and Sp. Def rise by 50% if the holder can still evolve.", {
     modifierTypeKey: "EVIOLITE",
   }),
   item("scope-lens", "Scope Lens", "heldItem", 1800, "Raises the critical-hit rate.", {
     modifierTypeKey: "SCOPE_LENS",
   }),
-  item("wide-lens", "Wide Lens", "heldItem", 1500, "Raises move accuracy.", { modifierTypeKey: "WIDE_LENS" }),
-  item("quick-claw", "Quick Claw", "heldItem", 1800, "Sometimes lets the holder move first.", {
+  item("wide-lens", "Wide Lens", "heldItem", 1500, "Moves are 10% more accurate.", { modifierTypeKey: "WIDE_LENS" }),
+  item("quick-claw", "Quick Claw", "heldItem", 1800, "20% chance to move first.", {
     modifierTypeKey: "QUICK_CLAW",
   }),
-  item("focus-band", "Focus Band", "heldItem", 2500, "May endure a knockout hit.", { modifierTypeKey: "FOCUS_BAND" }),
-  item("shell-bell", "Shell Bell", "heldItem", 2500, "Heals from damage dealt.", { modifierTypeKey: "SHELL_BELL" }),
-  item("leftovers", "Leftovers", "heldItem", 3000, "Restores HP every turn.", { modifierTypeKey: "LEFTOVERS" }),
-  item("kings-rock", "King's Rock", "heldItem", 1800, "Attacks may make the target flinch.", {
+  item("focus-band", "Focus Band", "heldItem", 2500, "10% chance to survive a knockout hit.", {
+    modifierTypeKey: "FOCUS_BAND",
+  }),
+  item("shell-bell", "Shell Bell", "heldItem", 2500, "Heals an eighth of the damage dealt.", {
+    modifierTypeKey: "SHELL_BELL",
+  }),
+  item("leftovers", "Leftovers", "heldItem", 3000, "Restores a sixteenth of the HP every turn.", {
+    modifierTypeKey: "LEFTOVERS",
+  }),
+  item("kings-rock", "King's Rock", "heldItem", 1800, "Attacks have a 10% chance to make the target flinch.", {
     modifierTypeKey: "KINGS_ROCK",
   }),
+  // These two do not exist in the main series. They are no longer handed out, but older saves may hold them.
   item("mystical-rock", "Mystical Rock", "heldItem", 1200, "Weather and terrain set by the holder last longer.", {
     modifierTypeKey: "MYSTICAL_ROCK",
   }),
@@ -149,8 +172,11 @@ const ITEMS: readonly PokelockeItemDefinition[] = [
   }),
   item("flame-orb", "Flame Orb", "heldItem", 1500, "Burns the holder.", { modifierTypeKey: "FLAME_ORB" }),
   item("toxic-orb", "Toxic Orb", "heldItem", 1500, "Badly poisons the holder.", { modifierTypeKey: "TOXIC_ORB" }),
+  ...CLASSIC_ITEMS.map(([id, label, price, description]) =>
+    item(id, label, "heldItem", price, description, { modifierTypeKey: "POKELOCKE_HELD_ITEM", modifierArg: id }),
+  ),
   ...TYPE_BOOSTERS.map(([id, label, type, typeName]) =>
-    item(id, label, "heldItem", 1200, `Powers up ${typeName}-type moves.`, {
+    item(id, label, "heldItem", 1200, `${typeName}-type moves deal 20% more damage.`, {
       modifierTypeKey: "ATTACK_TYPE_BOOSTER",
       modifierArg: type,
     }),

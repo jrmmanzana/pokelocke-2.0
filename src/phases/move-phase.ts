@@ -29,6 +29,7 @@ import type { Pokemon } from "#field/pokemon";
 import { applyMoveAttrs } from "#moves/apply-attrs";
 import { frenzyMissFunc } from "#moves/move-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
+import { lockChoiceMove } from "#pokelocke/items/held-item-effects";
 import type { Move, PreUseInterruptAttr } from "#types/move-types";
 import type { TurnMove } from "#types/turn-move";
 import { applyChallenges } from "#utils/challenge-utils";
@@ -654,6 +655,7 @@ export class MovePhase extends PokemonPhase {
       // "commit" to using the move, deducting PP.
       const ppUsed = 1 + this.getPpIncreaseFromPressure(this.getActiveTargetPokemon());
       move.usePp(ppUsed);
+      lockChoiceMove(this.pokemon, move.moveId);
       globalScene.eventTarget.dispatchEvent(new MoveUsedEvent(this.pokemon.id, move.getMove(), move.ppUsed));
     }
   }

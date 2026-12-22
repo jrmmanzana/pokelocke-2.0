@@ -35,6 +35,7 @@ import { applyFilteredMoveAttrs, applyMoveAttrs } from "#moves/apply-attrs";
 import type { Move, MoveAttr } from "#moves/move";
 import { isFieldTargeted } from "#moves/move-utils";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { applyHeldItemsAfterHit, applyLifeOrbRecoil } from "#pokelocke/items/held-item-effects";
 import { DamageAchv } from "#system/achv";
 import type { nil } from "#types/common";
 import type { DamageResult } from "#types/damage-result";
@@ -789,6 +790,9 @@ export class MoveEffectPhase extends PokemonPhase {
 
     this.triggerMoveEffects(MoveEffectTrigger.POST_APPLY, user, target, firstTarget, false);
     this.applyHeldItemFlinchCheck(user, target, dealsDamage);
+    if (dealsDamage && damage > 0) {
+      applyHeldItemsAfterHit(user, target, this.move, hitResult);
+    }
     this.applyOnGetHitAbEffects(user, target, dmgTuple);
     applyAbAttrs("PostAttackAbAttr", { pokemon: user, opponent: target, move: this.move, hitResult, damage });
 
@@ -881,6 +885,7 @@ export class MoveEffectPhase extends PokemonPhase {
     }
 
     globalScene.applyModifiers(HitHealModifier, this.player, user);
+    applyLifeOrbRecoil(user, this.move);
     this.getTargets().forEach(target => {
       target.turnData.moveEffectiveness = null;
     });

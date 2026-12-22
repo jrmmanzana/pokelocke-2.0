@@ -9,6 +9,7 @@ import bagUrl from "../assets/bag.png?no-inline";
 import gateUrl from "../assets/gate.png?no-inline";
 import gymUrl from "../assets/gym.png?no-inline";
 import hideoutUrl from "../assets/hideout.png?no-inline";
+import itemIconsUrl from "../assets/item-icons.png?no-inline";
 import leagueUrl from "../assets/league.png?no-inline";
 import logoUrl from "../assets/logo.png?no-inline";
 import martUrl from "../assets/mart.png?no-inline";
@@ -30,7 +31,21 @@ const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_league: leagueUrl,
   pokelocke_bag: bagUrl,
   pokelocke_memorial: memorialUrl,
+  pokelocke_items: itemIconsUrl,
 };
+
+/** Frames of `item-icons.png`, from left to right. */
+const EXTRA_ITEM_FRAMES = ["life_orb", "choice_band", "assault_vest", "rocky_helmet"] as const;
+const ITEM_FRAME_SIZE = 32;
+
+/** Add our item icons to the engine's item atlas, so that they work wherever its own icons do. */
+export function extendItemAtlas(textures: Phaser.Textures.TextureManager): void {
+  const atlas = textures.get("items");
+  const sourceIndex = atlas.source.push(textures.get("pokelocke_items").source[0]) - 1;
+  EXTRA_ITEM_FRAMES.forEach((name, index) => {
+    atlas.add(name, sourceIndex, index * ITEM_FRAME_SIZE, 0, ITEM_FRAME_SIZE, ITEM_FRAME_SIZE);
+  });
+}
 
 export function loadPokelockeArt(load: Phaser.Loader.LoaderPlugin): void {
   for (const [key, url] of Object.entries(POKELOCKE_ART)) {

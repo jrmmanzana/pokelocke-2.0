@@ -62,7 +62,10 @@ const COMMON_HELD_ITEMS: readonly string[] = [
   "white-herb",
   "wide-lens",
   "quick-claw",
-  "mystical-rock",
+  "muscle-band",
+  "wise-glasses",
+  "expert-belt",
+  "weakness-policy",
   ...TYPE_BOOSTER_ITEM_IDS,
 ];
 const RARE_HELD_ITEMS: readonly string[] = [
@@ -72,7 +75,13 @@ const RARE_HELD_ITEMS: readonly string[] = [
   "shell-bell",
   "focus-band",
   "leftovers",
-  "multi-lens",
+  "focus-sash",
+  "rocky-helmet",
+  "assault-vest",
+  "life-orb",
+  "choice-band",
+  "choice-specs",
+  "choice-scarf",
   "flame-orb",
   "toxic-orb",
 ];

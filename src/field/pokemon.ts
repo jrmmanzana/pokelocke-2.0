@@ -139,6 +139,13 @@ import { applyMoveAttrs } from "#moves/apply-attrs";
 import type { Move } from "#moves/move";
 import { getMoveTargets } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
+import {
+  getHeldItemDamageMultiplier,
+  getHeldItemRestriction,
+  getHeldItemStatMultiplier,
+  tryFocusSash,
+} from "#pokelocke/items/held-item-effects";
+import { getSecondBestMoveChance } from "#pokelocke/run/enemy-tactics";
 import { loadMoveAnimations } from "#sprites/pokemon-asset-loader";
 import type { Variant } from "#sprites/variant";
 import { populateVariantColors, variantColorCache, variantData } from "#sprites/variant";
@@ -1482,6 +1489,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const statVal = new NumberHolder(this.getStat(stat, false));
     if (!ignoreHeldItems) {
       globalScene.applyModifiers(StatBoosterModifier, this.isPlayer(), this, stat, statVal);
+      statVal.value *= getHeldItemStatMultiplier(this, stat);
     }
 
     // The Ruin abilities here are never ignored, but they reveal themselves on summon anyway
@@ -3884,6 +3892,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         * burnMultiplier
         * screenMultiplier.value
         * hitsTagMultiplier.value
+        * getHeldItemDamageMultiplier(source, typeMultiplier)
         * mistyTerrainMultiplier,
     );
 
@@ -4012,6 +4021,9 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
         surviveDamage.value = this.lapseTag(BattlerTagType.STURDY);
       } else if (this.hp >= 1 && this.getTag(BattlerTagType.ENDURE_TOKEN)) {
         surviveDamage.value = this.lapseTag(BattlerTagType.ENDURE_TOKEN);
+      }
+      if (!surviveDamage.value) {
+        surviveDamage.value = tryFocusSash(this);
       }
       if (!surviveDamage.value) {
         globalScene.applyModifiers(SurviveDamageModifier, this.isPlayer(), this, surviveDamage);
@@ -4446,6 +4458,10 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
     const restrictedTag = this.getRestrictingTag(moveId);
     if (restrictedTag) {
       return [false, restrictedTag.selectionDeniedText(this, moveId)];
+    }
+    const itemRestriction = getHeldItemRestriction(this, moveId);
+    if (itemRestriction) {
+      return [false, itemRestriction];
     }
     return allMoves[moveId].checkRestrictions(this);
   }
@@ -5301,6 +5317,7 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
   resetWaveData(): void {
     this.waveData = new PokemonWaveData();
     this.tempSummonData.waveTurnCount = 1;
+    this.tempSummonData.choiceMove = undefined;
   }
 
   /**
@@ -6858,7 +6875,7 @@ export class EnemyPokemon extends Pokemon {
                 < Math.round(
                   (moveScores[movePool.indexOf(sortedMovePool[chosenMoveIndex + 1])]
                     / moveScores[movePool.indexOf(sortedMovePool[chosenMoveIndex])])
-                    * 50,
+                    * getSecondBestMoveChance(),
                 )
             ) {
               chosenMoveIndex++;

@@ -107,6 +107,7 @@ import {
 import { frenzyMissFunc, getCounterAttackTarget, getMoveTargets } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import type { MovePhase } from "#phases/move-phase";
+import { getHeldItemPowerMultiplier } from "#pokelocke/items/held-item-effects";
 import type { Constructor } from "#types/common";
 import type { Localizable } from "#types/locales";
 import type {
@@ -1161,6 +1162,8 @@ export abstract class Move implements Localizable {
       globalScene.arena.applyTags(WeakenMoveTypeTag, typeChangeHolder.value, power);
       globalScene.applyModifiers(AttackTypeBoosterModifier, source.isPlayer(), source, typeChangeHolder.value, power);
     }
+
+    power.value *= getHeldItemPowerMultiplier(source, target, this);
 
     if (source.getTag(HelpingHandTag)) {
       power.value *= 1.5;

@@ -10,6 +10,16 @@ import { BooleanHolder } from "#utils/common";
 import i18next from "i18next";
 
 /**
+ * In Pokelocke a berry is eaten the moment it is needed, as in the main series,
+ * instead of only at the end of the turn.
+ */
+export function eatBerriesAtOnce(pokemon: Pokemon): void {
+  if (globalScene.gameMode.isNuzlockeRoguelite && pokemon.isActive(true)) {
+    new BerryPhase().eatBerries(pokemon);
+  }
+}
+
+/**
  * The phase after attacks where the pokemon eat berries.
  * Also triggers Cud Chew's "repeat berry use" effects
  */
