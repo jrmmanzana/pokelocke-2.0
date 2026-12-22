@@ -286,6 +286,15 @@ export class UI extends Phaser.GameObjects.Container {
     return handler.processClick(x, y);
   }
 
+  /** Start dragging what is under the mouse. @returns Whether there is anything to drag */
+  startDrag(x: number, y: number): boolean {
+    const handler = this.getHandler();
+    if (this.overlayActive || (handler instanceof AwaitableUiHandler && handler.tutorialActive)) {
+      return false;
+    }
+    return handler.startDrag(x, y);
+  }
+
   /** Point the mouse at a spot, in 320x180 screen coordinates. */
   processHover(x: number, y: number): void {
     const handler = this.getHandler();

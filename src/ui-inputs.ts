@@ -14,9 +14,13 @@ import { SettingsGamepadUiHandler } from "#ui/settings-gamepad-ui-handler";
 import { SettingsKeyboardUiHandler } from "#ui/settings-keyboard-ui-handler";
 import { SettingsUiHandler } from "#ui/settings-ui-handler";
 import { StarterSelectUiHandler } from "#ui/starter-select-ui-handler";
+import type { UiHandler } from "#ui/ui-handler";
 import Phaser from "phaser";
 
 type ActionKeys = Record<Button, () => void>;
+
+/** How far the mouse has to move, in 320x180 screen coordinates, before a press becomes a drag. */
+const DRAG_THRESHOLD = 4;
 
 export class UiInputs {
   private events: Phaser.Events.EventEmitter;
@@ -74,24 +78,63 @@ export class UiInputs {
     );
   }
 
-  /** Pointing moves the cursor, a left click confirms, a right click goes back, and the wheel moves the cursor. */
+  /**
+   * Pointing moves the cursor, a left click confirms, a right click goes back, and the wheel moves the cursor.
+   * Where something can be dragged, a click only counts once the button is released without having moved.
+   */
   private listenPointer(): void {
     const { input } = globalScene;
     input.mouse?.disableContextMenu();
+    let dragged: { handler: UiHandler; x: number; y: number; hasMoved: boolean } | null = null;
+    const getPosition = (pointer: Phaser.Input.Pointer) => {
+      const { scale } = globalScene.uiContainer;
+      return { x: pointer.x / scale, y: pointer.y / scale };
+    };
     input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.rightButtonDown()) {
-        this.buttonAb(Button.CANCEL);
+        dragged?.handler.endDrag();
+        const wasDragging = dragged?.hasMoved;
+        dragged = null;
+        if (!wasDragging) {
+          this.buttonAb(Button.CANCEL);
+        }
         return;
       }
-      const { scale } = globalScene.uiContainer;
-      globalScene.ui.processClick(pointer.x / scale, pointer.y / scale);
+      const { x, y } = getPosition(pointer);
+      if (globalScene.ui.startDrag(x, y)) {
+        dragged = { handler: globalScene.ui.getHandler(), x, y, hasMoved: false };
+        return;
+      }
+      globalScene.ui.processClick(x, y);
     });
     input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
+      const { x, y } = getPosition(pointer);
+      if (dragged) {
+        dragged.hasMoved ||= Math.hypot(x - dragged.x, y - dragged.y) >= DRAG_THRESHOLD;
+        if (dragged.hasMoved) {
+          dragged.handler.drag(x, y);
+        }
+        return;
+      }
       // Fingers do not point before they tap
       if (!pointer.wasTouch) {
-        const { scale } = globalScene.uiContainer;
-        globalScene.ui.processHover(pointer.x / scale, pointer.y / scale);
+        globalScene.ui.processHover(x, y);
       }
+    });
+    input.on(Phaser.Input.Events.POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      if (!dragged || pointer.rightButtonReleased()) {
+        return;
+      }
+      const { handler, x, y, hasMoved } = dragged;
+      dragged = null;
+      handler.endDrag(hasMoved ? getPosition(pointer) : undefined);
+      if (!hasMoved) {
+        globalScene.ui.processClick(x, y);
+      }
+    });
+    input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, () => {
+      dragged?.handler.endDrag();
+      dragged = null;
     });
     input.on(
       Phaser.Input.Events.POINTER_WHEEL,

@@ -45,6 +45,18 @@ export abstract class PokelockeScreen<T> {
     return this.resolve !== null;
   }
 
+  /** @returns Whether there is something to drag at this point */
+  public startDrag(_x: number, _y: number): boolean {
+    return false;
+  }
+
+  public drag(_x: number, _y: number): void {}
+
+  /** @returns Whether letting go did anything */
+  public endDrag(_position?: { x: number; y: number }): boolean {
+    return false;
+  }
+
   /** Redraw everything that depends on game state or on the cursor. */
   public refresh(): void {
     this.layer.removeAll(true);

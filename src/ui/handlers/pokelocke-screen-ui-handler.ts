@@ -42,6 +42,20 @@ export class PokelockeScreenUiHandler extends UiHandler {
     return success;
   }
 
+  public override startDrag(x: number, y: number): boolean {
+    return !!this.screen?.isWaiting && this.screen.startDrag(x, y);
+  }
+
+  public override drag(x: number, y: number): void {
+    this.screen?.drag(x, y);
+  }
+
+  public override endDrag(position?: { x: number; y: number }): void {
+    if (this.screen?.endDrag(position)) {
+      this.getUi().playSelect();
+    }
+  }
+
   public override getHotspots(): Hotspot[] {
     return this.screen?.isWaiting ? this.screen.getHotspots() : [];
   }

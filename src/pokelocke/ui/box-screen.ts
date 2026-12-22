@@ -19,12 +19,18 @@ import { addSpeciesIcon, getItemFrame, type IconLook } from "#pokelocke/ui/icons
 import { getTypeName } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
-import type { Hotspot } from "#ui/utils/hotspots";
+import { findHotspot, type Hotspot } from "#ui/utils/hotspots";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
+/** A space in the party or in the box, which may be empty. */
+export interface BoxPlace {
+  kind: "party" | "box";
+  index: number;
+}
+
 export type BoxChoice =
-  | { kind: "party"; index: number }
-  | { kind: "box"; index: number }
+  | BoxPlace
+  | { kind: "move"; from: BoxPlace; to: BoxPlace }
   | { kind: "trainAll" }
   | { kind: "back" };
 
@@ -58,6 +64,12 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
   private column = 0;
   private row = 0;
   private page = 0;
+  /** The Pokemon being moved, if any. */
+  private held: BoxPlace | null = null;
+  /** Follows the mouse while a Pokemon is dragged. */
+  private ghost: Phaser.GameObjects.Container | null = null;
+  /** The page arrow under a dragged Pokemon, which turns the page once. */
+  private draggedOver: Hotspot | null = null;
 
   constructor(private readonly session: PokelockeSessionData) {
     super("box");
@@ -77,6 +89,112 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
 
   private get boxOffset(): number {
     return this.page * BOX_SIZE;
+  }
+
+  /** Pick a Pokemon up, so that the next place chosen is where it goes. */
+  public pickUp(place: BoxPlace): void {
+    this.held = place;
+  }
+
+  public override refresh(): void {
+    super.refresh();
+    if (this.ghost) {
+      this.root.bringToTop(this.ghost);
+    }
+  }
+
+  protected override finish(value: BoxChoice): void {
+    this.release();
+    super.finish(value);
+  }
+
+  private release(): void {
+    this.held = null;
+    this.draggedOver = null;
+    this.ghost?.destroy(true);
+    this.ghost = null;
+  }
+
+  public override startDrag(x: number, y: number): boolean {
+    // With a Pokemon already picked up, a click says where it goes.
+    if (this.held) {
+      return false;
+    }
+    const cell = findHotspot(this.getCells(), x, y);
+    if (!cell) {
+      return false;
+    }
+    cell.select();
+    const occupant = this.getSelected();
+    if (!occupant) {
+      return false;
+    }
+    this.held = this.getPlace();
+    // It only shows once the mouse moves, since this may be a plain click.
+    this.ghost = globalScene.add.container(x, y).setVisible(false);
+    this.ghost.add(addSpeciesIcon(0, 0, occupant.speciesId, occupant.look));
+    this.root.add(this.ghost);
+    return true;
+  }
+
+  public override drag(x: number, y: number): void {
+    if (!this.ghost) {
+      return;
+    }
+    this.ghost.setPosition(x, y);
+    if (!this.ghost.visible) {
+      this.ghost.setVisible(true);
+      this.refresh();
+    }
+    const spot = findHotspot(this.getHotspots(), x, y);
+    if (spot?.direct) {
+      if (this.draggedOver?.x !== spot.x) {
+        this.draggedOver = spot;
+        spot.select();
+      }
+      return;
+    }
+    this.draggedOver = null;
+    const cell = findHotspot(this.getCells(), x, y);
+    if (cell && !cell.selected) {
+      cell.select();
+    }
+  }
+
+  public override endDrag(position?: { x: number; y: number }): boolean {
+    if (!this.ghost) {
+      return false;
+    }
+    const isOnCell = position && findHotspot(this.getCells(), position.x, position.y)?.selected;
+    if (isOnCell && !this.isHeld(this.getPlace())) {
+      return this.drop();
+    }
+    this.release();
+    this.refresh();
+    return false;
+  }
+
+  /** Put the Pokemon that was picked up where the cursor is. */
+  private drop(): boolean {
+    const { held } = this;
+    const to = this.getPlace();
+    if (!held || this.isHeld(to)) {
+      this.release();
+      this.refresh();
+      return true;
+    }
+    this.finish({ kind: "move", from: held, to });
+    return true;
+  }
+
+  private isHeld({ kind, index }: BoxPlace): boolean {
+    return this.held?.kind === kind && this.held.index === index;
+  }
+
+  private getPlace(): BoxPlace {
+    return this.column < PARTY_COLUMNS
+      ? { kind: "party", index: this.partyIndex }
+      : { kind: "box", index: this.boxIndex };
   }
 
   protected draw(): void {
@@ -131,7 +249,10 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       }
       const icon = this.add(addSpeciesIcon(x + CELL.width / 2, y + 11, occupant.speciesId, occupant.look));
       icon.setScale(0.9);
-      if (isSelected) {
+      const isParty = firstColumn === 0;
+      if (this.isHeld({ kind: isParty ? "party" : "box", index: isParty ? index : this.boxOffset + index })) {
+        icon.setAlpha(0.35);
+      } else if (isSelected) {
         globalScene.tweens.add({ targets: icon, y: y + 9, duration: 220, yoyo: true, repeat: -1 });
       }
       this.label(x + CELL.width / 2, y + 21, occupant.name, 48).setOrigin(0.5, 0);
@@ -154,6 +275,11 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
   private drawDetails(): void {
     this.add(addWindow(2, 137, 222, 41));
     const occupant = this.getSelected();
+    const mover = this.held && this.getOccupant(this.held);
+    if (mover && this.row !== BUTTON_ROW) {
+      this.text(10, 144, this.describeMove(mover.name, occupant?.name), 60).setWordWrapWidth(1240);
+      return;
+    }
     if (!occupant) {
       const isTraining = this.row === BUTTON_ROW && this.column === 0;
       const hint = isTraining
@@ -179,11 +305,25 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     }
   }
 
-  private getSelected(): Occupant | null {
-    if (this.row === BUTTON_ROW) {
-      return null;
+  private describeMove(mover: string, other: string | undefined): string {
+    const to = this.getPlace();
+    if (this.isHeld(to)) {
+      return `Where should ${mover} go?`;
     }
-    return this.column < PARTY_COLUMNS ? this.getPartyMember(this.partyIndex) : this.getBoxed(this.boxIndex);
+    const action = other ? `Swap ${mover} with ${other}.` : `Move ${mover} to the ${to.kind}.`;
+    // Whoever leaves the party hands in its item.
+    const partyPlace = to.kind === "party" ? to : this.held;
+    const leaving = partyPlace && this.held?.kind !== to.kind ? this.getOccupant(partyPlace) : null;
+    const item = leaving && getPokelockeHeldItemSlot(this.session, leaving.id);
+    return item ? `${action} The ${getPokelockeItemLabel(item.itemId)} goes to your bag.` : action;
+  }
+
+  private getSelected(): Occupant | null {
+    return this.row === BUTTON_ROW ? null : this.getOccupant(this.getPlace());
+  }
+
+  private getOccupant({ kind, index }: BoxPlace): Occupant | null {
+    return kind === "party" ? this.getPartyMember(index) : this.getBoxed(index);
   }
 
   private get partyIndex(): number {
@@ -228,6 +368,11 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       case Button.ACTION:
         return this.confirm();
       case Button.CANCEL:
+        if (this.held) {
+          this.release();
+          this.refresh();
+          return true;
+        }
         this.finish({ kind: "back" });
         return true;
       case Button.UP:
@@ -260,12 +405,13 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       this.finish({ kind: this.column === 0 ? "trainAll" : "back" });
       return true;
     }
+    if (this.held) {
+      return this.drop();
+    }
     if (!this.getSelected()) {
       return false;
     }
-    this.finish(
-      this.column < PARTY_COLUMNS ? { kind: "party", index: this.partyIndex } : { kind: "box", index: this.boxIndex },
-    );
+    this.finish(this.getPlace());
     return true;
   }
 
@@ -285,7 +431,7 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     return true;
   }
 
-  public getHotspots(): Hotspot[] {
+  private getCells(): Hotspot[] {
     const cells: Hotspot[] = [];
     for (let row = 0; row < ROWS; row++) {
       for (let column = 0; column < COLUMNS; column++) {
@@ -300,6 +446,10 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
         });
       }
     }
+    return cells;
+  }
+
+  public getHotspots(): Hotspot[] {
     const buttons = BUTTONS.map(({ x, y, width }, index) => ({
       x,
       y,
@@ -317,7 +467,7 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       select: () => this.turnPage(step),
       direct: true,
     }));
-    return [...cells, ...buttons, ...pages];
+    return [...this.getCells(), ...buttons, ...pages];
   }
 }
 

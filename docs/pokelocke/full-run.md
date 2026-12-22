@@ -79,7 +79,8 @@ numbers in real battles.
 A screen extends `PokelockeScreen`. `ask()` shows it and resolves with the player's choice; it stays on display behind
 messages and menus until `close()`. Every screen and UI handler lists its clickable areas in `getHotspots()`: pointing
 moves the cursor there and a single click confirms. Areas marked `direct`, such as tabs and arrows, only react to a
-click. A right click goes back. Ask for confirmation only when the player may have forgotten something.
+click. A right click goes back. A screen can also let things be dragged (`startDrag`, `drag`, `endDrag`), as the
+box does to move Pokemon. Ask for confirmation only when the player may have forgotten something.
 
 ## Unlocks
 

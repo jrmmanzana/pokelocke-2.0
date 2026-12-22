@@ -70,6 +70,20 @@ export abstract class UiHandler {
     return true;
   }
 
+  /**
+   * Take hold of whatever is under the mouse as the button goes down.
+   * @returns Whether there is something to drag. If so, the click waits until the button is released
+   */
+  startDrag(_x: number, _y: number): boolean {
+    return false;
+  }
+
+  /** Follow the mouse while something is being dragged. */
+  drag(_x: number, _y: number): void {}
+
+  /** Let go of what is being dragged. Without a position, it goes back to where it was. */
+  endDrag(_position?: { x: number; y: number }): void {}
+
   getUi() {
     return globalScene.ui;
   }

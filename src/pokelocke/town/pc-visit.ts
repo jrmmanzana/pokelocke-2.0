@@ -16,7 +16,7 @@ import { depositPokemon, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { giveItem, pickPartyMember } from "#pokelocke/town/bag-visit";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
-import { BoxScreen } from "#pokelocke/ui/box-screen";
+import { type BoxPlace, BoxScreen } from "#pokelocke/ui/box-screen";
 import { describePokemon, getSavedName } from "#pokelocke/ui/format";
 import { choose, say, waitForFade } from "#pokelocke/ui/menu";
 import { MovesScreen } from "#pokelocke/ui/moves-screen";
@@ -36,10 +36,13 @@ export async function visitPc(session: PokelockeSessionData): Promise<TownVisitR
         result = await trainParty(session);
         break;
       case "party":
-        result = await managePartyMember(session, globalScene.getPlayerParty()[choice.index]);
+        result = await managePartyMember(session, globalScene.getPlayerParty()[choice.index], screen);
         break;
       case "box":
-        await manageBoxed(session, choice.index);
+        await manageBoxed(session, choice.index, screen);
+        break;
+      case "move":
+        await movePokemon(session, choice.from, choice.to);
     }
     if (result === "left") {
       screen.close();
@@ -85,12 +88,16 @@ async function giveCandy(session: PokelockeSessionData, pokemon: PlayerPokemon):
   return "left";
 }
 
-async function managePartyMember(session: PokelockeSessionData, pokemon: PlayerPokemon): Promise<TownVisitResult> {
+async function managePartyMember(
+  session: PokelockeSessionData,
+  pokemon: PlayerPokemon,
+  screen: BoxScreen,
+): Promise<TownVisitResult> {
   const party = globalScene.getPlayerParty();
   const newMoves = getNewMoves(session, pokemon.id).length;
   // An evolution that was stopped before can be caught up on, even at the level cap.
   const evolution = pokemon.getEvolution();
-  const action = await choose<"candy" | "evolve" | "moves" | "item" | "summary" | "lead" | "deposit" | "back">(
+  const action = await choose<"candy" | "evolve" | "moves" | "item" | "summary" | "move" | "lead" | "deposit" | "back">(
     `What about ${pokemon.getNameToRender()}?`,
     [
       { label: "Rare Candy", value: "candy" },
@@ -98,6 +105,7 @@ async function managePartyMember(session: PokelockeSessionData, pokemon: PlayerP
       { label: newMoves > 0 ? `Moves (${newMoves} new)` : "Moves", value: "moves" },
       { label: "Held item", value: "item" },
       { label: "Summary", value: "summary" },
+      { label: "Swap place", value: "move" },
       ...(party.indexOf(pokemon) > 0 ? [{ label: "Make lead", value: "lead" } as const] : []),
       ...(party.length > 1 ? [{ label: "Send to box", value: "deposit" } as const] : []),
       { label: "Back", value: "back" },
@@ -119,6 +127,9 @@ async function managePartyMember(session: PokelockeSessionData, pokemon: PlayerP
     case "summary":
       await showSummary(pokemon);
       break;
+    case "move":
+      screen.pickUp({ kind: "party", index: party.indexOf(pokemon) });
+      break;
     case "lead":
       party.splice(party.indexOf(pokemon), 1);
       party.unshift(pokemon);
@@ -135,12 +146,52 @@ function deposit(session: PokelockeSessionData, pokemon: PlayerPokemon): void {
   depositPokemon(session, pokemon);
 }
 
-async function manageBoxed(session: PokelockeSessionData, index: number): Promise<void> {
+/** Trade places between a party member and a boxed Pokemon. */
+async function swapWithBox(session: PokelockeSessionData, partyIndex: number, boxIndex: number): Promise<void> {
+  const party = globalScene.getPlayerParty();
+  const incoming = await loadBoxPokemon(session, boxIndex);
+  deposit(session, party[partyIndex]);
+  // It was just added at the end of the box.
+  session.livingBox[boxIndex] = session.livingBox.pop()!;
+  party.splice(partyIndex, 0, incoming);
+}
+
+/** Move a Pokemon to another place. It trades places with whoever is there, and otherwise goes to the end. */
+export async function movePokemon(session: PokelockeSessionData, from: BoxPlace, to: BoxPlace): Promise<void> {
+  const party = globalScene.getPlayerParty();
+  if (from.kind === to.kind) {
+    reorder<unknown>(from.kind === "party" ? party : session.livingBox, from.index, to.index);
+    return;
+  }
+
+  const [partyIndex, boxIndex] = from.kind === "party" ? [from.index, to.index] : [to.index, from.index];
+  if (partyIndex < party.length && boxIndex < session.livingBox.length) {
+    return swapWithBox(session, partyIndex, boxIndex);
+  }
+  if (from.kind === "box") {
+    await withdrawPokemon(session, boxIndex);
+  } else if (party.length > 1) {
+    deposit(session, party[partyIndex]);
+  } else {
+    await say("You need at least one Pokemon with you.");
+  }
+}
+
+function reorder<T>(list: T[], from: number, to: number): void {
+  if (to < list.length) {
+    [list[from], list[to]] = [list[to], list[from]];
+  } else {
+    list.push(...list.splice(from, 1));
+  }
+}
+
+async function manageBoxed(session: PokelockeSessionData, index: number, screen: BoxScreen): Promise<void> {
   const isPartyFull = globalScene.getPlayerParty().length >= PLAYER_PARTY_MAX_SIZE;
-  const action = await choose<"withdraw" | "summary" | "back">(
+  const action = await choose<"withdraw" | "move" | "summary" | "back">(
     `What about ${getSavedName(session.livingBox[index])}?`,
     [
       { label: isPartyFull ? "Swap into party" : "Add to party", value: "withdraw" },
+      { label: "Swap place", value: "move" },
       { label: "Summary", value: "summary" },
       { label: "Back", value: "back" },
     ],
@@ -150,13 +201,15 @@ async function manageBoxed(session: PokelockeSessionData, index: number): Promis
     const pokemon = await loadBoxPokemon(session, index);
     await showSummary(pokemon);
     pokemon.destroy();
+  } else if (action === "move") {
+    screen.pickUp({ kind: "box", index });
   } else if (action === "withdraw") {
     if (isPartyFull) {
       const outgoing = await pickPartyMember("Who should go to the box?");
       if (!outgoing || outgoing === "nobody") {
         return;
       }
-      deposit(session, outgoing);
+      return swapWithBox(session, globalScene.getPlayerParty().indexOf(outgoing), index);
     }
     await withdrawPokemon(session, index);
   }
