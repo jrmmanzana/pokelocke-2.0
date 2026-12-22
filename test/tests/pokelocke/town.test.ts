@@ -1,3 +1,4 @@
+import { StatusEffect } from "#enums/status-effect";
 import { getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
@@ -18,12 +19,12 @@ function createSystem(): PokelockeSystemData {
   };
 }
 
-function createPatient(hp: number, maxHp = 100) {
+function createPatient(hp: number, maxHp = 100, status: StatusEffect | null = null) {
   return {
     hp,
     getMaxHp: () => maxHp,
     isFainted: () => hp === 0,
-    status: null,
+    status: status === null ? null : { effect: status },
     resetStatus: vi.fn(),
     moveset: [{ ppUsed: 3 }],
   } as unknown as Parameters<typeof applyMedicine>[2];
@@ -64,6 +65,24 @@ describe("Pokelocke medicine", () => {
     expect(applyMedicine(session, "potion", patient)).toBe(true);
     expect(patient.hp).toBe(100);
     expect(getPokelockeBagQuantity(session, "potion")).toBe(1);
+  });
+
+  it("cures only the conditions it is made for", () => {
+    const session = createInitialPokelockeSessionData("cures");
+    const burned = createPatient(100, 100, StatusEffect.BURN);
+    expect(canUseMedicine("antidote", burned)).toBe(false);
+    expect(canUseMedicine("burn-heal", burned)).toBe(true);
+    expect(canUseMedicine("full-heal", burned)).toBe(true);
+
+    const poisoned = createPatient(100, 100, StatusEffect.TOXIC);
+    expect(applyMedicine(session, "antidote", poisoned)).toBe(true);
+    expect(poisoned.resetStatus).toHaveBeenCalled();
+  });
+
+  it("is on sale for every condition from the first town", () => {
+    for (const itemId of ["antidote", "paralyze-heal", "awakening", "burn-heal", "ice-heal"]) {
+      expect(getMartStock(0)).toContain(itemId);
+    }
   });
 
   it("cannot be wasted or used to revive the fallen", () => {

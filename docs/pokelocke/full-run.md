@@ -10,7 +10,7 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 2. ends the run after the Champion
 3. opens town if one is due
 4. asks for a biome at the start of a route, or commits to a gym
-5. offers medicine between battles, since items cannot be used in battle
+5. opens the field kit (party and bag side by side) when there is no town in between, since items cannot be used in battle
 6. starts the next battle
 
 ## Where Things Live
@@ -40,8 +40,9 @@ the first town.
 ## Screens And Mouse
 
 A screen extends `PokelockeScreen`. `ask()` shows it and resolves with the player's choice; it stays on display behind
-messages and menus until `close()`. Every screen and UI handler lists its clickable areas in `getHotspots()`: the first
-click moves the cursor there, a click on the selected area confirms. A right click goes back.
+messages and menus until `close()`. Every screen and UI handler lists its clickable areas in `getHotspots()`: pointing
+moves the cursor there and a single click confirms. Areas marked `direct`, such as tabs and arrows, only react to a
+click. A right click goes back. Ask for confirmation only when the player may have forgotten something.
 
 ## Unlocks
 
@@ -53,9 +54,13 @@ click moves the cursor there, a click on the selected area confirms. A right cli
 
 ## Rules Worth Knowing
 
+- Wild levels come from `getWildLevel` in `run-generator.ts`, and are refreshed when a save is loaded.
+- Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, a held item the player does
+  not have yet, or a rare held item from leaders and bosses.
+- An evolution can be stopped. The PC offers it again at any level.
 - Levelling up never asks about moves. Moves fill empty slots, and the rest wait in the PC's move screen.
 
-- Two routes run back to back without a town visit, so wild Pokemon appear close to the level cap.
+- Two routes run back to back without a town visit.
 - Town upgrades are kept between runs. They add services, not power.
 - If the whole party faints the run is over, even if there are Pokemon in the box.
 - Menus opened during a screen fade must go through `ui/menu.ts`, which waits for the fade to finish.

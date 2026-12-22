@@ -23,7 +23,7 @@ export function canUseMedicine(itemId: string, pokemon: MedicineTarget): boolean
   }
   return (
     (!!effect.heal && pokemon.hp < pokemon.getMaxHp())
-    || (!!effect.curesStatus && !!pokemon.status)
+    || (!!pokemon.status && !!effect.cures?.includes(pokemon.status.effect))
     || (!!effect.restoresPp && pokemon.moveset.some(move => move.ppUsed > 0))
   );
 }
@@ -38,7 +38,7 @@ export function applyMedicine(session: PokelockeSessionData, itemId: string, pok
     const amount = effect.heal === "full" ? pokemon.getMaxHp() : effect.heal;
     pokemon.hp = Math.min(pokemon.hp + amount, pokemon.getMaxHp());
   }
-  if (effect.curesStatus) {
+  if (pokemon.status && effect.cures?.includes(pokemon.status.effect)) {
     pokemon.resetStatus(true, false, false, false);
   }
   if (effect.restoresPp) {

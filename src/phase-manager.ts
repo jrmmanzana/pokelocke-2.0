@@ -72,7 +72,6 @@ import { ObtainStatusEffectPhase } from "#phases/obtain-status-effect-phase";
 import { PartyExpPhase } from "#phases/party-exp-phase";
 import { PartyHealPhase } from "#phases/party-heal-phase";
 import { PokelockeLevelUpPhase } from "#phases/pokelocke-level-up-phase";
-import { PokelockeMedicinePhase } from "#phases/pokelocke-medicine-phase";
 import { PokelockeStarterPhase } from "#phases/pokelocke-starter-phase";
 import { PokelockeTownPhase } from "#phases/pokelocke-town-phase";
 import { PokelockeTransitionPhase } from "#phases/pokelocke-transition-phase";
@@ -188,7 +187,6 @@ const PHASES = Object.freeze({
   PokemonHealPhase,
   PokemonTransformPhase,
   PokelockeLevelUpPhase,
-  PokelockeMedicinePhase,
   PokelockeStarterPhase,
   PokelockeTransitionPhase,
   PokelockeTownPhase,

@@ -103,11 +103,12 @@ export class PokelockeTownPhase extends Phase {
       warnings.push("some of your party is hurt");
     }
     const warning = warnings.join(" and ");
-    const question = warning
-      ? `${warning.charAt(0).toUpperCase()}${warning.slice(1)}. Head out anyway?`
-      : "Everyone is ready. Head out?";
-    if (!(await confirmChoice(question, "Head out", "Stay"))) {
-      return false;
+    // Only ask when something may have been forgotten.
+    if (warning) {
+      const question = `${warning.charAt(0).toUpperCase()}${warning.slice(1)}. Head out anyway?`;
+      if (!(await confirmChoice(question, "Head out", "Stay"))) {
+        return false;
+      }
     }
 
     const next = peekNextPokelockeBattle(this.session);

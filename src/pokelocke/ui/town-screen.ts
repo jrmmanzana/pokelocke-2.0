@@ -6,8 +6,10 @@
 
 import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
+import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
-import { getNextChallenge } from "#pokelocke/run/run-progress";
+import { PokelockeNodeKind } from "#pokelocke/run/run-node";
+import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { formatPrice } from "#pokelocke/ui/format";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
@@ -15,6 +17,7 @@ import { getTypeName } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
+import { getLocalizedSpriteKey } from "#utils/common";
 
 export type TownPlace = "center" | "mart" | "pc" | "leave" | "bag" | "memorial";
 
@@ -37,28 +40,53 @@ const PLACES: readonly Place[] = [
 ];
 const TOP_ROW = 4;
 
+const DEFAULT_EXIT = { name: "Head out", texture: "pokelocke_gate" };
+const EXITS: Partial<Record<PokelockeNodeKind, typeof DEFAULT_EXIT>> = {
+  [PokelockeNodeKind.GYM]: { name: "Enter the Gym", texture: "pokelocke_gym" },
+  [PokelockeNodeKind.EVIL_TEAM]: { name: "Storm the hideout", texture: "pokelocke_hideout" },
+  [PokelockeNodeKind.ELITE_FOUR]: { name: "Enter the League", texture: "pokelocke_league" },
+};
+
 /** The town square: every service is a place to click on. */
 export class TownScreen extends PokelockeScreen<TownPlace> {
   private cursor = 0;
 
+  /** What stands at the way out depends on where it leads. */
+  private readonly places: readonly Place[];
+
   constructor(private readonly session: PokelockeSessionData) {
     super("town");
+    const next = peekNextPokelockeBattle(session)?.node;
+    const exit = (next && EXITS[next.kind]) ?? DEFAULT_EXIT;
+    this.places = PLACES.map(place => (place.id === "leave" ? { ...place, ...exit } : place));
     this.root.add(globalScene.add.image(0, 0, "pokelocke_town").setOrigin(0));
   }
 
   protected draw(): void {
-    PLACES.forEach((place, index) => {
+    this.places.forEach((place, index) => {
       const isSelected = index === this.cursor;
       const image = this.image(place.x, place.y, place.texture).setOrigin(0.5, 1);
       if (isSelected) {
-        globalScene.tweens.add({ targets: image, y: place.y - 3, duration: 260, yoyo: true, repeat: -1 });
+        // The gym has its sign drawn on top, so it stands still.
+        if (place.texture !== EXITS[PokelockeNodeKind.GYM]?.texture) {
+          globalScene.tweens.add({ targets: image, y: place.y - 3, duration: 260, yoyo: true, repeat: -1 });
+        }
         const arrow = this.image(place.x, place.y - image.height - 6, "cursor").setAngle(90);
         globalScene.tweens.add({ targets: arrow, y: arrow.y - 3, duration: 260, yoyo: true, repeat: -1 });
       }
     });
+    this.drawGymType();
     this.drawParty();
     this.drawHeader();
     this.drawDescription();
+  }
+
+  /** The gym's sign tells which type it specialises in. */
+  private drawGymType(): void {
+    const next = peekNextPokelockeBattle(this.session)?.node;
+    if (next?.kind === PokelockeNodeKind.GYM && next.type !== undefined) {
+      this.image(279, 72, getLocalizedSpriteKey("types"), PokemonType[next.type].toLowerCase()).setScale(0.9);
+    }
   }
 
   /** The party waits on the road. */
@@ -84,7 +112,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   }
 
   private drawDescription(): void {
-    const place = PLACES[this.cursor];
+    const place = this.places[this.cursor];
     this.add(addWindow(88, 138, 230, 40));
     this.text(96, 143, place.name, 66, TextStyle.SUMMARY_GOLD);
     this.text(96, 156, this.describe(place.id), 54).setWordWrapWidth(1290);
@@ -123,12 +151,12 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
     const isTopRow = this.cursor < TOP_ROW;
     switch (button) {
       case Button.ACTION:
-        this.finish(PLACES[this.cursor].id);
+        this.finish(this.places[this.cursor].id);
         return true;
       case Button.LEFT:
-        return this.moveTo((this.cursor + PLACES.length - 1) % PLACES.length);
+        return this.moveTo((this.cursor + this.places.length - 1) % this.places.length);
       case Button.RIGHT:
-        return this.moveTo((this.cursor + 1) % PLACES.length);
+        return this.moveTo((this.cursor + 1) % this.places.length);
       case Button.DOWN:
         return isTopRow && this.moveTo(this.cursor === 0 ? TOP_ROW : TOP_ROW + 1);
       case Button.UP:
@@ -145,7 +173,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   }
 
   public getHotspots(): Hotspot[] {
-    return PLACES.map((place, index) => {
+    return this.places.map((place, index) => {
       const { width, height } = globalScene.textures.getFrame(place.texture);
       return {
         x: place.x - width / 2,

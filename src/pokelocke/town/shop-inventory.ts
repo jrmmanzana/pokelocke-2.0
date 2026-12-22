@@ -25,21 +25,40 @@ const MART_STOCK: readonly [itemId: string, badges: number][] = [
   ["super-potion", 1],
   ["hyper-potion", 4],
   ["max-potion", 6],
+  ["full-restore", 6],
+  ["antidote", 0],
+  ["paralyze-heal", 0],
+  ["awakening", 0],
+  ["burn-heal", 0],
+  ["ice-heal", 0],
   ["full-heal", 0],
-  ["elixir", 2],
+  ["elixir", 0],
+  ["sitrus-berry", 0],
+  ["lum-berry", 0],
 ];
 
 const HELD_ITEM_STOCK: readonly string[] = [
   "sitrus-berry",
   "lum-berry",
+  ...["leppa-berry", "enigma-berry", "liechi-berry", "ganlon-berry", "petaya-berry", "apicot-berry"],
+  ...["salac-berry", "lansat-berry", "white-herb"],
   "wide-lens",
   "scope-lens",
   "quick-claw",
   "eviolite",
+  "kings-rock",
+  "mystical-rock",
   ...TYPE_BOOSTER_ITEM_IDS,
 ];
 
-const ADVANCED_HELD_ITEM_STOCK: readonly string[] = ["leftovers", "shell-bell", "focus-band", "toxic-orb"];
+const ADVANCED_HELD_ITEM_STOCK: readonly string[] = [
+  "leftovers",
+  "shell-bell",
+  "focus-band",
+  "multi-lens",
+  "toxic-orb",
+  "flame-orb",
+];
 
 export function getMartStock(badges: number): string[] {
   return MART_STOCK.filter(([, required]) => badges >= required).map(([itemId]) => itemId);

@@ -1,5 +1,6 @@
 import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
+import { getBattleFind } from "#pokelocke/content/battle-finds";
 import { EVIL_TEAM_AFTER_BADGE, POKELOCKE_GYM_LEVEL_CAPS } from "#pokelocke/content/gym-plan";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
 import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
@@ -7,10 +8,12 @@ import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import {
   createInitialPokelockeSessionData,
   generatePokelockeRunPlan,
+  getWildLevel,
   POKELOCKE_PLAN_VERSION,
   upgradePokelockeSession,
 } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
+import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import { getEnumValues } from "#utils/enums";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import { describe, expect, it } from "vitest";
@@ -77,6 +80,39 @@ describe("Pokelocke run generator", () => {
       expect(pool.length, PokemonType[type]).toBeGreaterThanOrEqual(6);
       for (const speciesId of pool) {
         expect(getPokemonSpecies(speciesId).baseTotal, SpeciesId[speciesId]).toBeLessThanOrEqual(460);
+      }
+    }
+  });
+
+  it("keeps wild Pokemon weaker than the trainers of the same route", () => {
+    const routes = generatePokelockeRunPlan("wild").nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE);
+    expect(routes[0].steps[0].wildLevel).toBeLessThanOrEqual(5);
+    for (const { id, steps } of routes) {
+      const trainerLevels = steps.flatMap(step => step.opponent?.team.map(member => member.level) ?? []);
+      expect(steps[0].wildLevel, id).toBeLessThan(Math.min(...trainerLevels));
+    }
+  });
+
+  it("lowers the wild levels of runs that are already under way", () => {
+    const session = createInitialPokelockeSessionData("under-way");
+    session.generatedPlan.nodes[0].steps[0].wildLevel = 10;
+    session.progress.nextBattleIndex = 0;
+    expect(upgradePokelockeSession(session).generatedPlan.nodes[0].steps[0].wildLevel).toBe(getWildLevel(1));
+  });
+
+  it("rewards every trainer but the Champion, and bosses with a held item", () => {
+    const session = createInitialPokelockeSessionData("finds");
+    for (const battle of getPokelockeBattleSequence(session.generatedPlan)) {
+      const find = getBattleFind(session, battle);
+      if (!battle.step.opponent || battle.node.kind === PokelockeNodeKind.CHAMPION) {
+        expect(find, battle.step.id).toBeNull();
+        continue;
+      }
+      const item = getPokelockeItemDefinition(find!.itemId);
+      expect(item, find!.itemId).not.toBeNull();
+      expect(getBattleFind(session, battle)).toEqual(find);
+      if (battle.endsNode && battle.node.kind === PokelockeNodeKind.GYM) {
+        expect(item!.category).toBe("heldItem");
       }
     }
   });

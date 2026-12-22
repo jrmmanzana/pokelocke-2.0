@@ -23,11 +23,13 @@ import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { describePokemon, formatPrice } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
-import { choose, confirmChoice, getTypeName, say } from "#pokelocke/ui/menu";
+import { getTypeName, say } from "#pokelocke/ui/menu";
+import { QuantityScreen } from "#pokelocke/ui/quantity-screen";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 const REMINDER_PRICE = 500;
 const EVOLUTION_PRICE = 2000;
+const MAX_PER_PURCHASE = 99;
 
 type Purchase = () => Promise<TownVisitResult>;
 type Evolution = (typeof pokemonEvolutions)[keyof typeof pokemonEvolutions][number];
@@ -105,12 +107,14 @@ async function buyItem(
     return "stay";
   }
   const affordable = Math.floor(globalScene.money / item.price);
-  const quantity = await choose(`How many ${item.label}s?`, [
-    ...[1, 5, 10]
-      .filter(count => count <= affordable)
-      .map(count => ({ label: `${count} for ${formatPrice(count * item.price)}`, value: count })),
-    { label: "Back", value: 0 },
-  ]);
+  const popup = new QuantityScreen({
+    label: item.label,
+    icon: getItemFrame(itemId),
+    price: item.price,
+    max: Math.min(affordable, MAX_PER_PURCHASE),
+  });
+  const quantity = await popup.ask();
+  popup.close();
   for (let i = 0; i < quantity; i++) {
     const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
     if (result.success) {
@@ -216,7 +220,7 @@ function createEvolutionTab(): ListTab<Purchase> {
             description: `Evolve ${describePokemon(pokemon)} into ${target} right away.`,
             species: { id: evolution.speciesId },
             dimmed: globalScene.money < EVOLUTION_PRICE,
-            value: () => evolve(pokemon, evolution, target),
+            value: () => evolve(pokemon, evolution),
           };
         }),
       ),
@@ -229,11 +233,8 @@ function getItemEvolutions(pokemon: PlayerPokemon): Evolution[] {
   );
 }
 
-async function evolve(pokemon: PlayerPokemon, evolution: Evolution, target: string): Promise<TownVisitResult> {
-  if (
-    !(await canAfford(EVOLUTION_PRICE))
-    || !(await confirmChoice(`Evolve ${pokemon.getNameToRender()} into ${target}?`))
-  ) {
+async function evolve(pokemon: PlayerPokemon, evolution: Evolution): Promise<TownVisitResult> {
+  if (!(await canAfford(EVOLUTION_PRICE))) {
     return "stay";
   }
   pay(EVOLUTION_PRICE);

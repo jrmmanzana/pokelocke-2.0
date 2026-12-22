@@ -109,6 +109,15 @@ function pickGymTypes(picker: SeededPicker): PokemonType[] {
   return [opener, ...rest];
 }
 
+/** Levels of the first wild Pokemon, which an untrained starter has to survive. */
+const OPENING_WILD_LEVELS = [4, 6] as const;
+
+/** Wild Pokemon stay well below the level cap, so that catching one is not a fight for survival. */
+export function getWildLevel(routeNumber: number): number {
+  const badges = Math.floor((routeNumber - 1) / ROUTES_PER_GYM);
+  return OPENING_WILD_LEVELS[routeNumber - 1] ?? POKELOCKE_GYM_LEVEL_CAPS[badges] - 7;
+}
+
 function createRoute(
   picker: SeededPicker,
   badges: number,
@@ -149,8 +158,7 @@ function createRoute(
     biomeChoices: picker.pickUnique(getRouteBiomePool(badges), 3),
     itemRewardId: `${id}-item-${picker.nextInt(getRouteItemRewardPoolSize(badges)) + 1}`,
     steps: [
-      // There is no town between two routes, so a catch has to be useful right away.
-      { id: `${id}-catch`, kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: levelCap - 4 },
+      { id: `${id}-catch`, kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: getWildLevel(routeNumber) },
       createRouteTrainer(1, "moderate", size),
       createRouteTrainer(2, "high", size + (badges === 0 && !townBefore ? 1 : 0)),
     ],
@@ -376,6 +384,8 @@ export function createInitialPokelockeSessionData(seed: string): PokelockeSessio
     bag: [
       { itemId: "poke-ball", quantity: STARTING_POKE_BALLS },
       { itemId: "potion", quantity: 2 },
+      { itemId: "antidote", quantity: 1 },
+      { itemId: "paralyze-heal", quantity: 1 },
     ],
     heldItemSlots: [],
     generatedPlan,
@@ -389,12 +399,23 @@ export function createInitialPokelockeSessionData(seed: string): PokelockeSessio
   };
 }
 
+/** Runs that were started before a balance change get the current wild levels too. */
+function refreshWildLevels({ nodes }: PokelockeGeneratedRunPlan): void {
+  const routes = nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE);
+  for (const [index, { steps }] of routes.entries()) {
+    for (const step of steps.filter(({ kind }) => kind === PokelockeStepKind.WILD_ENCOUNTER)) {
+      step.wildLevel = getWildLevel(index + 1);
+    }
+  }
+}
+
 /**
  * Bring a saved session up to date with the current plan format.
  * Runs saved in an older format restart from the first town, keeping their party.
  */
 export function upgradePokelockeSession(session: PokelockeSessionData): PokelockeSessionData {
   if (session.generatedPlan?.version === POKELOCKE_PLAN_VERSION) {
+    refreshWildLevels(session.generatedPlan);
     return session;
   }
   console.warn("Pokelocke session uses an old plan format; restarting it from the first town.");

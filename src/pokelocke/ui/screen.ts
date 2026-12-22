@@ -112,7 +112,10 @@ export abstract class PokelockeScreen<T> {
   /** A button-like label that lights up while the cursor is on it. */
   protected button(x: number, y: number, width: number, label: string, selected: boolean) {
     const panel = this.panel(x, y, width, 14, selected ? 0xf8d858 : 0x404868, selected ? 0xffffff : 0x20243c);
-    this.text(x + width / 2, y + 7, label, 54, selected ? TextStyle.SUMMARY_GOLD : TextStyle.WINDOW).setOrigin(0.5);
+    const text = this.text(x + width / 2, y + 7, label, 54, TextStyle.WINDOW).setOrigin(0.5);
+    if (selected) {
+      text.setColor("#302820").setShadowColor("#d0a838");
+    }
     return panel;
   }
 

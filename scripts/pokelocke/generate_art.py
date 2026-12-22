@@ -195,7 +195,69 @@ def gate():
     shaded_rect(d, [14, 23, 47, 36], light, (240, 200, 146, 255), dark)
     d.polygon([(38, 25), (44, 29), (38, 34)], fill=(200, 60, 54, 255))
     d.rectangle([19, 28, 38, 31], fill=(200, 60, 54, 255))
+    tall_grass(img)
     return outline(img, INK, diagonal=False)
+
+
+def tall_grass(img):
+    """Tufts at the foot of the gate, so that the way to a route looks wild."""
+    d = ImageDraw.Draw(img)
+    for x in range(14, 48, 6):
+        for dx, height, color in [(0, 9, (48, 136, 70, 255)), (2, 13, (84, 184, 88, 255)), (4, 8, (58, 152, 76, 255))]:
+            d.line([x + dx, 64, x + dx + (1 if dx > 2 else -1 if dx < 2 else 0), 64 - height], fill=color, width=1)
+            d.line([x + dx + 1, 64, x + dx + 1, 64 - height + 3], fill=color)
+
+
+def grand_building(wall, roof, light, dark, crest):
+    """A wide hall with columns and a pediment, for gyms and the like."""
+    w, h = 76, 70
+    img = Image.new("RGBA", (w, h), CLEAR)
+    d = ImageDraw.Draw(img)
+    shaded_rect(d, [6, 32, 69, 66], wall, mix(wall, WHITE, 0.5), mix(wall, INK, 0.3))
+    # roof
+    d.polygon([(38, 3), (2, 25), (73, 25)], fill=roof)
+    d.line([38, 3, 2, 25], fill=light, width=2)
+    d.line([38, 3, 73, 25], fill=dark, width=1)
+    # beam, where the gym's type is shown
+    shaded_rect(d, [1, 25, 74, 40], roof, light, dark)
+    # columns
+    for x in (8, 19, 51, 62):
+        shaded_rect(d, [x, 41, x + 5, 64], mix(wall, WHITE, 0.45), WHITE, mix(wall, INK, 0.35))
+    # door
+    d.rectangle([28, 44, 47, 66], fill=INK)
+    d.rectangle([29, 45, 37, 65], fill=mix(roof, INK, 0.35))
+    d.rectangle([39, 45, 46, 65], fill=mix(roof, INK, 0.45))
+    d.point([(36, 56), (40, 56)], fill=(250, 206, 84, 255))
+    # steps
+    d.rectangle([3, 65, 72, 67], fill=mix(wall, INK, 0.2))
+    d.line([3, 65, 72, 65], fill=mix(wall, WHITE, 0.4))
+    crest(d)
+    return outline(img, INK, diagonal=False)
+
+
+def crest_badge(d):
+    d.polygon([(38, 9), (44, 15), (38, 22), (32, 15)], fill=INK)
+    d.polygon([(38, 11), (42, 15), (38, 20), (34, 15)], fill=(250, 206, 84, 255))
+    d.line([36, 15, 38, 13], fill=(255, 246, 200, 255))
+
+
+def crest_skull(d):
+    d.ellipse([33, 10, 43, 19], fill=(214, 206, 224, 255))
+    d.rectangle([35, 18, 41, 21], fill=(214, 206, 224, 255))
+    d.rectangle([35, 14, 36, 16], fill=INK)
+    d.rectangle([40, 14, 41, 16], fill=INK)
+    d.point([(37, 21), (39, 21)], fill=INK)
+    for x in (12, 63):
+        d.rectangle([x - 1, 28, x + 1, 36], fill=(196, 52, 84, 255))
+
+
+def crest_crown(d):
+    gold, shine = (250, 206, 84, 255), (255, 246, 200, 255)
+    d.polygon([(31, 21), (30, 11), (34, 15), (38, 8), (42, 15), (46, 11), (45, 21)], fill=gold)
+    d.line([31, 19, 45, 19], fill=(190, 136, 40, 255))
+    d.point([(30, 11), (38, 8), (46, 11)], fill=shine)
+    for x in (12, 24, 38, 52, 64):
+        d.ellipse([x - 2, 30, x + 2, 34], fill=gold)
 
 
 def bag():
@@ -287,6 +349,15 @@ def main():
     building((66, 128, 226, 255), (134, 186, 250, 255), (36, 74, 160, 255), sign_mart).save(OUT / "mart.png")
     building((138, 98, 206, 255), (188, 152, 240, 255), (88, 56, 148, 255), sign_pc).save(OUT / "pc.png")
     gate().save(OUT / "gate.png")
+    grand_building(
+        (226, 214, 190, 255), (206, 132, 52, 255), (250, 190, 104, 255), (140, 78, 34, 255), crest_badge
+    ).save(OUT / "gym.png")
+    grand_building(
+        (104, 98, 122, 255), (66, 56, 88, 255), (118, 100, 150, 255), (36, 28, 52, 255), crest_skull
+    ).save(OUT / "hideout.png")
+    grand_building(
+        (232, 234, 244, 255), (74, 82, 176, 255), (142, 152, 236, 255), (42, 44, 110, 255), crest_crown
+    ).save(OUT / "league.png")
     bag().save(OUT / "bag.png")
     memorial().save(OUT / "memorial.png")
     town()

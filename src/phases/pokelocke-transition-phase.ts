@@ -2,12 +2,12 @@ import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
+import { getBattleFind } from "#pokelocke/content/battle-finds";
 import { getBiomeLabel } from "#pokelocke/content/biome-route-pools";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
-import { canUseMedicine, getMedicineEntries } from "#pokelocke/items/medicine";
 import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
@@ -21,6 +21,7 @@ import {
 } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { TOWN_UPGRADES, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
+import { FieldKitScreen } from "#pokelocke/ui/field-kit-screen";
 import { choose, getTypeName, say } from "#pokelocke/ui/menu";
 import { announceUnlocks } from "#pokelocke/ui/unlocks";
 
@@ -69,10 +70,15 @@ export class PokelockeTransitionPhase extends Phase {
     }
 
     const next = peekNextPokelockeBattle(session)!;
-    if (next.step === next.node.steps[0]) {
+    const startsNode = next.step === next.node.steps[0];
+    if (!(startsNode && next.node.townBefore)) {
+      // Items cannot be used in battle, so this is the chance to patch up when there is no town in between.
+      const kit = new FieldKitScreen(session, `Next: ${next.node.label}`);
+      await kit.ask();
+      kit.close();
+    }
+    if (startsNode) {
       await this.enterNode(next.node);
-    } else {
-      this.offerMedicine(session);
     }
 
     phaseManager.pushNew("NewBattlePhase", true);
@@ -91,6 +97,13 @@ export class PokelockeTransitionPhase extends Phase {
 
     if (isWildStep(battle)) {
       await this.claimRouteItem(session, battle.node);
+    }
+    const find = getBattleFind(session, battle);
+    if (find) {
+      addPokelockeBagItem(session, find.itemId, find.quantity);
+      const label = getPokelockeItemLabel(find.itemId);
+      globalScene.playSound("item_fanfare");
+      await say(`Prize for winning: ${label}${find.quantity > 1 ? ` x${find.quantity}` : ""}!`);
     }
 
     const system = globalScene.gameData.pokelocke;
@@ -168,14 +181,6 @@ export class PokelockeTransitionPhase extends Phase {
       // Nothing is on screen yet, so the arena can simply be swapped.
       globalScene.newArena(biome);
       globalScene.arena.init();
-    }
-  }
-
-  /** Items cannot be used in battle, so this is the only chance to patch up during a gauntlet. */
-  private offerMedicine(session: PokelockeSessionData): void {
-    const party = globalScene.getPlayerParty();
-    if (getMedicineEntries(session).some(entry => party.some(pokemon => canUseMedicine(entry.itemId, pokemon)))) {
-      globalScene.phaseManager.unshiftNew("PokelockeMedicinePhase");
     }
   }
 

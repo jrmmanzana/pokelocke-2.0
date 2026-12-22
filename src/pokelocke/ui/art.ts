@@ -7,6 +7,9 @@
 // `no-inline` keeps these as files: the asset loader would mangle a data URI.
 import bagUrl from "../assets/bag.png?no-inline";
 import gateUrl from "../assets/gate.png?no-inline";
+import gymUrl from "../assets/gym.png?no-inline";
+import hideoutUrl from "../assets/hideout.png?no-inline";
+import leagueUrl from "../assets/league.png?no-inline";
 import logoUrl from "../assets/logo.png?no-inline";
 import martUrl from "../assets/mart.png?no-inline";
 import memorialUrl from "../assets/memorial.png?no-inline";
@@ -22,6 +25,9 @@ const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_mart: martUrl,
   pokelocke_pc: pcUrl,
   pokelocke_gate: gateUrl,
+  pokelocke_gym: gymUrl,
+  pokelocke_hideout: hideoutUrl,
+  pokelocke_league: leagueUrl,
   pokelocke_bag: bagUrl,
   pokelocke_memorial: memorialUrl,
 };
