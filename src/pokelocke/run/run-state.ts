@@ -7,6 +7,7 @@
 import type { MoveId } from "#enums/move-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
+import type { RoadMap } from "#pokelocke/run/roads";
 import type { PokelockeNodePlan } from "#pokelocke/run/run-node";
 import type { PokemonData } from "#system/pokemon-data";
 
@@ -67,6 +68,8 @@ export interface PokelockeGeneratedRunPlan {
   eliteFourTypes: PokemonType[];
   evilTeamName: string;
   nodes: PokelockeNodePlan[];
+  /** How the places on the region map are connected. Missing in older runs. */
+  roadMap?: RoadMap;
   /** TMs on sale, in the order they come into stock. */
   tmStock: PokelockeTmOffer[];
 }

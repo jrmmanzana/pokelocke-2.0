@@ -9,12 +9,11 @@ import { SpeciesId } from "#enums/species-id";
 import { TrainerSlot } from "#enums/trainer-slot";
 import { Arena } from "#field/arena";
 import { EnemyPokemon } from "#field/pokemon";
-import { getRouteBiomePool } from "#pokelocke/content/biome-route-pools";
 import { isLegendary } from "#pokelocke/content/legendaries";
-import { getCommonTypes, getWildTypeOdds, isVariedChoice, WILD_TIER_ODDS } from "#pokelocke/content/wild-odds";
+import { getWildTypeOdds, WILD_TIER_ODDS } from "#pokelocke/content/wild-odds";
 import { getReminderLevel } from "#pokelocke/rules/move-levels";
 import { getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
-import { createInitialPokelockeSessionData, generatePokelockeRunPlan } from "#pokelocke/run/run-generator";
+import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
@@ -25,34 +24,6 @@ let game: GameManager;
 beforeAll(() => {
   game = new GameManager(new Phaser.Game({ type: Phaser.HEADLESS }));
   game.scene.gameMode = getGameMode(GameModes.NUZLOCKE_ROGUELITE);
-});
-
-describe("Pokelocke route choices", () => {
-  it("never offer the same kind of place three times", () => {
-    for (let seed = 0; seed < 40; seed++) {
-      for (const { biomeChoices } of generatePokelockeRunPlan(`varied-${seed}`).nodes) {
-        if (!biomeChoices) {
-          continue;
-        }
-        expect(new Set(biomeChoices).size).toBe(3);
-        expect(isVariedChoice(biomeChoices)).toBe(true);
-        const watery = biomeChoices.filter(biome => getCommonTypes(biome)[0] === PokemonType.WATER);
-        expect(watery.length).toBeLessThanOrEqual(1);
-      }
-    }
-  });
-
-  it("still let every place come up", () => {
-    const offered = new Set<BiomeId>();
-    for (let seed = 0; seed < 150; seed++) {
-      for (const { biomeChoices = [] } of generatePokelockeRunPlan(`all-${seed}`).nodes) {
-        biomeChoices.forEach(biome => offered.add(biome));
-      }
-    }
-    for (let badges = 0; badges < 8; badges++) {
-      expect(getRouteBiomePool(badges).filter(biome => !offered.has(biome))).toEqual([]);
-    }
-  });
 });
 
 describe("Pokelocke wild odds", () => {

@@ -93,11 +93,21 @@ export function getCommonTypes(biome: BiomeId): PokemonType[] {
   return types;
 }
 
-/** Whether places are different enough to be a real choice: no main type twice, and no type common in all of them. */
+/**
+ * Whether places are different enough to be a real choice:
+ * at least three kinds of place, never the same kind three times, and no type that is common in all of them.
+ */
 export function isVariedChoice(biomes: readonly BiomeId[]): boolean {
   const types = biomes.map(getCommonTypes);
   return (
-    new Set(types.map(([main]) => main)).size === biomes.length
+    new Set(types.map(([main]) => main)).size >= 3
+    && isMixed(biomes)
     && !types[0].some(type => types.every(others => others.includes(type)))
   );
+}
+
+/** Whether no kind of place comes up more than twice. */
+export function isMixed(biomes: readonly BiomeId[]): boolean {
+  const mains = biomes.map(biome => getCommonTypes(biome)[0]);
+  return mains.every(type => mains.filter(other => other === type).length <= 2);
 }

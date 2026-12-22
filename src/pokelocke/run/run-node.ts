@@ -67,6 +67,7 @@ export interface PokelockeNodePlan {
   steps: PokelockeStepPlan[];
   /** Fixed arena. Routes use {@linkcode selectedBiome} instead. */
   biome?: BiomeId;
+  /** Only in runs from before there were roads between the places. */
   biomeChoices?: BiomeId[];
   selectedBiome?: BiomeId;
   itemRewardId?: string;

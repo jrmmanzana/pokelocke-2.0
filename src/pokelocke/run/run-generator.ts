@@ -9,7 +9,6 @@ import { BiomeId } from "#enums/biome-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import { TrainerType } from "#enums/trainer-type";
-import { getRouteBiomePool } from "#pokelocke/content/biome-route-pools";
 import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import {
   ELITE_FOUR_LEVEL_CAP,
@@ -35,7 +34,7 @@ import {
   ROUTE_TRAINERS,
   VETERAN_TRAINERS,
 } from "#pokelocke/content/trainer-plan";
-import { isVariedChoice } from "#pokelocke/content/wild-odds";
+import { generateRoadMap } from "#pokelocke/run/roads";
 import {
   PokelockeNodeKind,
   type PokelockeNodePlan,
@@ -105,6 +104,7 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
     eliteFourTypes,
     evilTeamName: evilTeam.name,
     nodes,
+    roadMap: generateRoadMap(seed),
     tmStock: generateTmStock(picker),
   };
 }
@@ -151,15 +151,6 @@ export function getWildLevel(routeNumber: number): number {
   return OPENING_WILD_LEVELS[routeNumber - 1] ?? POKELOCKE_GYM_LEVEL_CAPS[badges] - 7;
 }
 
-/** Three places that each stand for something else, so that a route is never the same type three times. */
-function pickRouteBiomes(picker: SeededPicker, badges: number): BiomeId[] {
-  const pool = getRouteBiomePool(badges);
-  const choices = pool.flatMap((a, i) =>
-    pool.slice(i + 1).flatMap((b, j) => pool.slice(i + j + 2).map(c => [a, b, c])),
-  );
-  return picker.pickUnique(picker.pick(choices.filter(isVariedChoice)), 3);
-}
-
 function createRoute(
   picker: SeededPicker,
   badges: number,
@@ -203,7 +194,6 @@ function createRoute(
     label: `Route ${routeNumber}`,
     levelCap,
     townBefore,
-    biomeChoices: pickRouteBiomes(picker, badges),
     itemRewardId: `${id}-item-${picker.nextInt(getRouteItemRewardPoolSize(badges)) + 1}`,
     steps: [
       { id: `${id}-catch`, kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: getWildLevel(routeNumber) },

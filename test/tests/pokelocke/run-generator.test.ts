@@ -60,7 +60,6 @@ describe("Pokelocke run generator", () => {
         }
       }
       if (node.kind === PokelockeNodeKind.ROUTE) {
-        expect(new Set(node.biomeChoices).size).toBe(3);
         const reward = getPokelockeRouteItemReward(node.itemRewardId!);
         expect(getPokelockeItemDefinition(reward!.itemId), node.itemRewardId).not.toBeNull();
       }

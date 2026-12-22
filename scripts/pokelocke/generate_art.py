@@ -386,32 +386,32 @@ def town():
 
 # Where each biome is: keep in step with MAP_SPOTS in route-screen.ts. The color is that of the land around it.
 MAP_SPOTS = {
-    "snowy_forest": (40, 48, (226, 238, 246)),
-    "ice_cave": (76, 40, (196, 226, 244)),
-    "mountain": (112, 50, (160, 150, 130)),
-    "cave": (146, 42, (150, 122, 98)),
-    "ruins": (182, 50, (198, 184, 134)),
-    "graveyard": (216, 42, (126, 128, 120)),
-    "abyss": (250, 51, (86, 74, 106)),
-    "wasteland": (284, 43, (146, 98, 100)),
-    "forest": (32, 78, (72, 144, 82)),
-    "lake": (65, 71, (118, 192, 112)),
-    "grass": (98, 81, (132, 206, 110)),
-    "plains": (131, 73, (162, 216, 122)),
-    "tall_grass": (164, 82, (98, 180, 88)),
-    "construction_site": (197, 74, (204, 176, 122)),
-    "factory": (229, 83, (164, 164, 168)),
-    "power_plant": (260, 75, (188, 188, 150)),
-    "volcano": (291, 78, (128, 82, 74)),
-    "jungle": (34, 109, (50, 126, 70)),
-    "swamp": (66, 102, (120, 134, 88)),
-    "meadow": (98, 112, (160, 222, 132)),
-    "fairy_cave": (131, 104, (220, 178, 212)),
-    "beach": (163, 113, (244, 226, 164)),
-    "sea": (197, 122, None),
-    "badlands": (231, 111, (204, 130, 92)),
-    "desert": (262, 105, (236, 206, 136)),
-    "seabed": (294, 122, None),
+    "snowy_forest": (64, 48, (226, 238, 246)),
+    "ice_cave": (97, 40, (196, 226, 244)),
+    "mountain": (130, 50, (160, 150, 130)),
+    "cave": (161, 42, (150, 122, 98)),
+    "ruins": (194, 50, (198, 184, 134)),
+    "graveyard": (225, 42, (126, 128, 120)),
+    "abyss": (256, 51, (86, 74, 106)),
+    "wasteland": (286, 43, (146, 98, 100)),
+    "forest": (57, 78, (72, 144, 82)),
+    "lake": (87, 71, (118, 192, 112)),
+    "grass": (117, 81, (132, 206, 110)),
+    "plains": (147, 73, (162, 216, 122)),
+    "tall_grass": (177, 82, (98, 180, 88)),
+    "construction_site": (207, 74, (204, 176, 122)),
+    "factory": (236, 83, (164, 164, 168)),
+    "power_plant": (265, 75, (188, 188, 150)),
+    "volcano": (293, 78, (128, 82, 74)),
+    "jungle": (59, 109, (50, 126, 70)),
+    "swamp": (88, 102, (120, 134, 88)),
+    "meadow": (117, 112, (160, 222, 132)),
+    "fairy_cave": (147, 104, (220, 178, 212)),
+    "beach": (176, 113, (244, 226, 164)),
+    "sea": (207, 122, None),
+    "badlands": (238, 111, (204, 130, 92)),
+    "desert": (266, 105, (236, 206, 136)),
+    "seabed": (296, 122, None),
 }
 
 
@@ -565,7 +565,7 @@ def region_map():
         for x in range(w):
             wx, wy = x + noise(x, y, 0) * 12, y + noise(x, y, 2) * 9
             name = min(MAP_SPOTS, key=lambda n: (MAP_SPOTS[n][0] - wx) ** 2 + ((MAP_SPOTS[n][1] - 4 - wy) * 1.15) ** 2)
-            edge = min(x - 9, w - 10 - x, y - 24, 130 - y) + noise(x, y, 4) * 9
+            edge = min(x - 34, w - 10 - x, y - 24, 130 - y) + noise(x, y, 4) * 9
             ground[x, y] = name if edge > 0 and MAP_SPOTS[name][2] else None
     img = Image.new("RGBA", (w, h))
     px = img.load()

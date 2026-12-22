@@ -5,12 +5,14 @@
  */
 
 import { globalScene } from "#app/global-scene";
-import { BiomeId } from "#enums/biome-id";
+import type { BiomeId } from "#enums/biome-id";
 import { Button } from "#enums/buttons";
 import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
 import { Arena } from "#field/arena";
+import { MAP_SPOTS, type Point } from "#pokelocke/content/region-map";
 import { getWildTypeOdds, type TypeOdds } from "#pokelocke/content/wild-odds";
+import { getRoads, getRouteChoices, getWhereabouts } from "#pokelocke/run/roads";
 import type { PokelockeNodePlan } from "#pokelocke/run/run-node";
 import { getNextChallenge, getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -18,45 +20,11 @@ import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { getTypeName } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { TeamColumn } from "#pokelocke/ui/team-column";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
 import { getBiomeName, getLocalizedSpriteKey } from "#utils/common";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-/** Where each biome is on the map. The landmarks are drawn there by `region_map` in `generate_art.py`. */
-export const MAP_SPOTS: Partial<Record<BiomeId, Point>> = {
-  [BiomeId.SNOWY_FOREST]: { x: 40, y: 48 },
-  [BiomeId.ICE_CAVE]: { x: 76, y: 40 },
-  [BiomeId.MOUNTAIN]: { x: 112, y: 50 },
-  [BiomeId.CAVE]: { x: 146, y: 42 },
-  [BiomeId.RUINS]: { x: 182, y: 50 },
-  [BiomeId.GRAVEYARD]: { x: 216, y: 42 },
-  [BiomeId.ABYSS]: { x: 250, y: 51 },
-  [BiomeId.WASTELAND]: { x: 284, y: 43 },
-  [BiomeId.FOREST]: { x: 32, y: 78 },
-  [BiomeId.LAKE]: { x: 65, y: 71 },
-  [BiomeId.GRASS]: { x: 98, y: 81 },
-  [BiomeId.PLAINS]: { x: 131, y: 73 },
-  [BiomeId.TALL_GRASS]: { x: 164, y: 82 },
-  [BiomeId.CONSTRUCTION_SITE]: { x: 197, y: 74 },
-  [BiomeId.FACTORY]: { x: 229, y: 83 },
-  [BiomeId.POWER_PLANT]: { x: 260, y: 75 },
-  [BiomeId.VOLCANO]: { x: 291, y: 78 },
-  [BiomeId.JUNGLE]: { x: 34, y: 109 },
-  [BiomeId.SWAMP]: { x: 66, y: 102 },
-  [BiomeId.MEADOW]: { x: 98, y: 112 },
-  [BiomeId.FAIRY_CAVE]: { x: 131, y: 104 },
-  [BiomeId.BEACH]: { x: 163, y: 113 },
-  [BiomeId.SEA]: { x: 197, y: 122 },
-  [BiomeId.BADLANDS]: { x: 231, y: 111 },
-  [BiomeId.DESERT]: { x: 262, y: 105 },
-  [BiomeId.SEABED]: { x: 294, y: 122 },
-};
 
 const PIN = { width: 17, height: 22 };
 const TAG_HEIGHT = 10;
@@ -65,6 +33,17 @@ const ODDS_WIDTH = 33.5;
 /** Pins float above their landmark, but stay clear of the title bar. */
 const PIN_LIFT = 10;
 const HIGHEST_PIN = 41;
+/** The team is listed to the left of the map. */
+const MAP_LEFT = 31;
+const ROAD_DOT_SPACING = 5;
+/** Roads start at the middle of a landmark rather than at its foot. */
+const ROAD_LIFT = 4;
+
+/** Ways to move a name tag, smallest first. */
+const NUDGES: readonly Point[] = Array.from({ length: 21 * 25 }, (_, index) => ({
+  x: ((index % 21) - 10) * 6,
+  y: (Math.floor(index / 21) - 12) * 4,
+})).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
 
 interface Place extends Point {
   biome: BiomeId;
@@ -90,9 +69,10 @@ function getOdds(session: PokelockeSessionData, node: PokelockeNodePlan, biome: 
   return odds;
 }
 
-/** The region map: each place the next route can lead to has a pin to click on. */
+/** The region map: each place at the end of a road from here has a pin to click on. */
 export class RouteScreen extends PokelockeScreen<BiomeId> {
   private cursor = 0;
+  private readonly whereabouts: BiomeId | undefined;
   private readonly places: readonly Place[];
   /** What can be caught at each of the places. */
   private readonly odds: readonly TypeOdds[][];
@@ -103,7 +83,12 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
   ) {
     super("route");
     this.root.add(globalScene.add.image(0, 0, "pokelocke_map").setOrigin(0));
-    this.places = placeTags(node.biomeChoices ?? []);
+    this.whereabouts = getWhereabouts(session);
+    this.places = placeTags(getRouteChoices(session, node), this.whereabouts);
+    this.drawRoads();
+    const team = new TeamColumn(3, 34);
+    team.sync(session.progress.nextBattleIndex);
+    this.root.add(team);
     this.odds = this.places.map(({ biome }) => getOdds(session, node, biome));
   }
 
@@ -117,12 +102,15 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
       this.text(312, 4, `Up ahead: ${challenge.label}${type}`, 54).setOrigin(1, 0);
     }
 
+    const place = this.places[this.cursor];
+    if (this.hasRoads) {
+      this.add(this.createRoad(MAP_SPOTS[this.whereabouts!]!, place, 0xf8d030, 2.5));
+    }
     this.drawWhereabouts();
-    this.places.forEach((place, index) => this.drawPlace(place, index === this.cursor));
+    this.places.forEach((other, index) => this.drawPlace(other, index === this.cursor));
 
-    const { name } = this.places[this.cursor];
     this.add(addWindow(2, 139, 316, 39));
-    this.text(10, 144, name, 66, TextStyle.SUMMARY_GOLD);
+    this.text(10, 144, place.name, 66, TextStyle.SUMMARY_GOLD);
     this.text(310, 145, "One catch here. Chance of each type:", 50).setOrigin(1, 0);
     this.drawOdds(this.odds[this.cursor]);
   }
@@ -150,9 +138,41 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
       .setShadowColor(isSelected ? "#d0a838" : "#d0d8c8");
   }
 
-  /** The first party member stands at the last route the player took. */
+  private get hasRoads(): boolean {
+    return !this.node.biomeChoices && this.whereabouts !== undefined;
+  }
+
+  /** Every open road, with the ones that start here standing out. */
+  private drawRoads(): void {
+    const { roadMap } = this.session.generatedPlan;
+    if (!this.hasRoads || !roadMap) {
+      return;
+    }
+    for (const road of getRoads(roadMap, this.session.badges)) {
+      const isNear = road.includes(this.whereabouts!);
+      const [from, to] = road.map(biome => MAP_SPOTS[biome]!);
+      this.root.add(this.createRoad(from, to, isNear ? 0xffffff : 0xfff4d0, isNear ? 2 : 1).setAlpha(isNear ? 1 : 0.7));
+    }
+  }
+
+  private createRoad(from: Point, to: Point, color: number, size: number): Phaser.GameObjects.Container {
+    const road = globalScene.add.container(0, 0);
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+    const steps = Math.max(Math.round(length / ROAD_DOT_SPACING), 2);
+    for (let i = 1; i < steps; i++) {
+      const x = from.x + ((to.x - from.x) * i) / steps;
+      const y = from.y - ROAD_LIFT + ((to.y - from.y) * i) / steps;
+      if (size >= 2) {
+        road.add(globalScene.add.rectangle(x, y, size + 1, size + 1, 0x303048));
+      }
+      road.add(globalScene.add.rectangle(x, y, size, size, color));
+    }
+    return road;
+  }
+
+  /** The first party member stands where the player is now. */
   private drawWhereabouts(): void {
-    const biome = this.session.generatedPlan.nodes.findLast(node => node.selectedBiome !== undefined)?.selectedBiome;
+    const biome = this.whereabouts;
     const spot = biome === undefined ? undefined : MAP_SPOTS[biome];
     const lead = globalScene.getPlayerParty().at(0);
     if (!spot || !lead || this.places.some(place => place.biome === biome)) {
@@ -212,7 +232,7 @@ function overlaps(a: Box, b: Box): boolean {
 }
 
 /** Lay out the places from left to right, with name tags that cover neither each other nor another pin. */
-export function placeTags(biomes: readonly BiomeId[]): Place[] {
+export function placeTags(biomes: readonly BiomeId[], whereabouts?: BiomeId): Place[] {
   const spots = biomes
     .map(biome => ({ biome, name: getBiomeName(biome), ...(MAP_SPOTS[biome] ?? { x: 160, y: 78 }) }))
     .sort((a, b) => a.x - b.x)
@@ -223,9 +243,13 @@ export function placeTags(biomes: readonly BiomeId[]): Place[] {
     width: PIN.width,
     height: PIN.height,
   }));
+  const standing = whereabouts === undefined ? undefined : MAP_SPOTS[whereabouts];
+  if (standing) {
+    taken.push({ x: standing.x - 9, y: standing.y - 14, width: 18, height: 16 });
+  }
   return spots.map(spot => {
     const width = spot.name.length * 4 + 8;
-    const x = Math.min(Math.max(spot.x - width / 2, 3), 317 - width);
+    const x = Math.min(Math.max(spot.x - width / 2, MAP_LEFT), 317 - width);
     const beside = spot.x + PIN.width / 2 + 2;
     const candidates: Point[] = [
       { x, y: spot.y + 3 },
@@ -233,11 +257,9 @@ export function placeTags(biomes: readonly BiomeId[]): Place[] {
       { x: beside, y: spot.pinY - 16 },
       { x: spot.x - PIN.width / 2 - 2 - width, y: spot.pinY - 16 },
       { x, y: spot.y + 14 },
-      // In a crowd, it slides aside.
-      ...[3, 14, 25].flatMap(drop =>
-        [0, -10, 10, -20, 20, -30, 30, -40, 40].map(shift => ({ x: x + shift, y: spot.y + drop })),
-      ),
-    ].filter(tag => tag.x >= 2 && tag.x + width <= 318 && tag.y >= 18 && tag.y + TAG_HEIGHT <= 138);
+      // In a crowd, it goes to the nearest spot that is free.
+      ...NUDGES.map(nudge => ({ x: x + nudge.x, y: spot.y + 3 + nudge.y })),
+    ].filter(tag => tag.x >= MAP_LEFT && tag.x + width <= 318 && tag.y >= 18 && tag.y + TAG_HEIGHT <= 138);
     const isFree = (tag: Point) =>
       !taken.some(box => overlaps({ x: tag.x - 1, y: tag.y - 1, width: width + 2, height: TAG_HEIGHT + 2 }, box));
     const tag = candidates.find(isFree) ?? candidates[0];

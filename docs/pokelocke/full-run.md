@@ -123,9 +123,10 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, a held item the player does
   not have yet, or a rare held item from leaders and bosses.
 - Every shop buys items for half their price, including what the party is holding. Only the Master Ball cannot be sold.
-- The three places of a route never share a main type, and no type is common in all of them. The region map shows the
-  real chance of each type, worked out from the biome's pool, the time of day, the level and what the player already has
-  (`content/wild-odds.ts`).
+- Every run has a road network of its own (`run/roads.ts`). A route leads down any road from the last place, so there are
+  three to five choices, never three of the same kind. Badges open new places, and long roads then make way for shorter
+  ones. The region map shows the real chance of each type, worked out from the biome's pool, the time of day, the level
+  and what the player already has (`content/wild-odds.ts`).
 - The move reminder only sells a move once the Pokemon has reached the level where its family, or else the average
   learner, gets it (`rules/move-levels.ts`). The same goes for strong moves that evolved species list at level 1, and
   for opponents. Later moves cost more.
