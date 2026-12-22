@@ -46,8 +46,8 @@ function describeStarter(system: PokelockeSystemData, speciesId: SpeciesId): Pok
   if (system.permanentStarterUnlocks.includes(speciesId)) {
     return { speciesId, source: "unlocked", note: achievement?.description ?? "Hatched from an egg" };
   }
-  if (getCarryOver(system) === speciesId) {
-    return { speciesId, source: "legacy", note: "Carried over from your last run" };
+  if (system.previousRunLegacyStarterOptions.includes(speciesId)) {
+    return { speciesId, source: "legacy", note: "Caught in your last run. Available until your next run ends" };
   }
   if (achievement) {
     const progress = achievement.goal > 1 ? ` (${getProgress(system, achievement.counter)}/${achievement.goal})` : "";
@@ -56,24 +56,11 @@ function describeStarter(system: PokelockeSystemData, speciesId: SpeciesId): Pok
   return { speciesId, source: "locked", note: `Hatches from an egg: one for every ${CATCHES_PER_EGG} catches` };
 }
 
-/** The Pokemon coming along from the last run, once the player has settled on one. */
-export function getCarryOver(system: PokelockeSystemData): SpeciesId | null {
-  return isCarryOverUndecided(system) ? null : (system.previousRunLegacyStarterOptions[0] ?? null);
-}
-
-export function isCarryOverUndecided(system: PokelockeSystemData): boolean {
-  return system.previousRunLegacyStarterOptions.length > 1;
-}
-
-export function chooseCarryOver(system: PokelockeSystemData, speciesId: SpeciesId): void {
-  system.previousRunLegacyStarterOptions = [speciesId];
-}
-
 /** Record which Pokemon a finished run offers to the next one. */
 export function recordFinishedRun(system: PokelockeSystemData, session: PokelockeSessionData): void {
   const families = session.routeCatchLedger.filter(entry => entry.caught).map(entry => entry.familyId);
 
-  // Replacing the lists is what makes older carry-overs expire.
+  // Replacing the lists is what makes older catches expire.
   system.previousRunCaughtFamilies = [...families];
   system.previousRunLegacyStarterOptions = [...new Set(families.map(getStarterForm))].filter(
     speciesId =>

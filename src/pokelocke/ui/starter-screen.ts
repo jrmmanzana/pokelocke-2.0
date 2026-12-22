@@ -42,7 +42,7 @@ const SOURCE_COLORS: Readonly<Record<StarterSource, number>> = {
 };
 const SOURCE_NAMES: Readonly<Record<StarterSource, string>> = {
   base: "Regular starter",
-  legacy: "Carry-over",
+  legacy: "Temporarily unlocked",
   unlocked: "Unlocked",
   locked: "Locked",
 };
@@ -94,7 +94,7 @@ export function filterStarters(
   } else if (sort === "stats") {
     matches.sort((a, b) => getPokemonSpecies(b.speciesId).baseTotal - getPokemonSpecies(a.speciesId).baseTotal);
   }
-  // Whatever came along from the last run should be hard to miss.
+  // Whatever the last run unlocked for a while should be hard to miss.
   return [...matches.filter(o => o.source === "legacy"), ...matches.filter(o => o.source !== "legacy")];
 }
 

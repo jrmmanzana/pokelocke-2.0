@@ -4,9 +4,7 @@ import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers"
 import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { PokemonMove } from "#moves/pokemon-move";
-import { chooseCarryOver, isCarryOverUndecided } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import { ListScreen } from "#pokelocke/ui/list-screen";
 import { StarterScreen } from "#pokelocke/ui/starter-screen";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -26,7 +24,6 @@ export class PokelockeStarterPhase extends Phase {
   }
 
   private async run(): Promise<void> {
-    await this.settleCarryOver();
     const screen = new StarterScreen(globalScene.gameData.pokelocke);
     const speciesId = await screen.pick();
     screen.close();
@@ -41,42 +38,6 @@ export class PokelockeStarterPhase extends Phase {
       globalScene.sessionSlotId = slotId;
       void this.beginRun(speciesId);
     });
-  }
-
-  /** Only one Pokemon comes along from the last run, so the player has to choose. */
-  private async settleCarryOver(): Promise<void> {
-    const system = globalScene.gameData.pokelocke;
-    if (!isCarryOverUndecided(system)) {
-      return;
-    }
-    const picker = new ListScreen<SpeciesId>({
-      name: "carry-over",
-      title: "Last run's catches",
-      colors: { page: 0x389078, stripe: 0x449c84, panel: 0x185848 },
-      tabs: [
-        {
-          name: "Pick one",
-          icon: "pb",
-          empty: "",
-          entries: () =>
-            system.previousRunLegacyStarterOptions.map(speciesId => ({
-              label: getPokemonSpecies(speciesId).name,
-              value: speciesId,
-              description: "Only one of these joins your starter list for the next run. Which one should it be?",
-              species: { id: speciesId },
-            })),
-        },
-      ],
-    });
-    while (isCarryOverUndecided(system)) {
-      const speciesId = await picker.ask();
-      if (speciesId === null) {
-        // The choice stays open until the next new game.
-        break;
-      }
-      chooseCarryOver(system, speciesId);
-    }
-    picker.close();
   }
 
   private returnToTitle(): void {

@@ -197,11 +197,7 @@ export class GameOverPhase extends BattlePhase {
     const candidates = system.previousRunLegacyStarterOptions.map(speciesId => getPokemonSpecies(speciesId).getName());
     if (candidates.length > 0) {
       const names = candidates.join(", ");
-      await show(
-        candidates.length === 1
-          ? `${names} can start your next run with you.`
-          : `One of your catches can start your next run with you: ${names}.`,
-      );
+      await show(`Temporarily unlocked as starters for your next run: ${names}.`);
     }
     this.finishGameOver();
   }

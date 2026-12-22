@@ -97,8 +97,8 @@ listed down the left side (`team-column.ts`): everyone keeps their place there w
 
 ## Unlocks
 
-- One Pokemon caught in the last run can be a starter in the next. With several to choose from, the player picks one
-  before the starter list opens. It is replaced after every run.
+- Everything caught in the last run is temporarily unlocked as a starter, in its first form. The starter list shows these
+  first, in orange. The catches of the next finished run replace them.
 - Achievements unlock starters for good. Every legendary has one, and each takes a win in a run where the player caught
   a legendary, under a condition of its own: the starter's type, the types on the winning team, few losses or several
   wins. The stronger the legendary, the harder the condition.

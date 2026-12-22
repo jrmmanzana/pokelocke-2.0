@@ -2,14 +2,7 @@ import { defaultStarterSpecies } from "#app/constants";
 import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
 import { POKELOCKE_ACHIEVEMENTS } from "#pokelocke/rules/achievements";
-import {
-  chooseCarryOver,
-  getCarryOver,
-  getStarterForm,
-  getStarterOptions,
-  isCarryOverUndecided,
-  recordFinishedRun,
-} from "#pokelocke/rules/legacy-starters";
+import { getStarterForm, getStarterOptions, recordFinishedRun } from "#pokelocke/rules/legacy-starters";
 import {
   CATCHES_PER_EGG,
   getAllStarterSpecies,
@@ -190,26 +183,23 @@ describe("Pokelocke eggs", () => {
   });
 });
 
-describe("Pokelocke carry-over", () => {
+describe("Pokelocke catches of the last run", () => {
   it("regresses evolved catches to their first form", () => {
     expect(getStarterForm(SpeciesId.SALAMENCE)).toBe(SpeciesId.BAGON);
     expect(getStarterForm(SpeciesId.GYARADOS)).toBe(SpeciesId.MAGIKARP);
   });
 
-  it("brings along the one Pokemon the player picks, for one run", () => {
+  it("temporarily unlocks every catch of the last run", () => {
     const system = createSystem();
     recordFinishedRun(system, createSession("run", SpeciesId.GYARADOS, SpeciesId.PIDGEY, SpeciesId.BULBASAUR));
-    expect(system.previousRunLegacyStarterOptions).toEqual([SpeciesId.MAGIKARP, SpeciesId.PIDGEY]);
-    expect(isCarryOverUndecided(system)).toBe(true);
-    expect(getSource(system, SpeciesId.MAGIKARP)).toBe("locked");
-
-    chooseCarryOver(system, SpeciesId.MAGIKARP);
-    expect(getCarryOver(system)).toBe(SpeciesId.MAGIKARP);
     expect(getSource(system, SpeciesId.MAGIKARP)).toBe("legacy");
-    expect(getSource(system, SpeciesId.PIDGEY)).toBe("locked");
+    expect(getSource(system, SpeciesId.PIDGEY)).toBe("legacy");
+    expect(getSource(system, SpeciesId.BULBASAUR)).toBe("base");
+    expect(system.permanentStarterUnlocks).toEqual([]);
 
-    recordFinishedRun(system, createSession("next"));
-    expect(getCarryOver(system)).toBeNull();
+    recordFinishedRun(system, createSession("next", SpeciesId.SHINX));
+    expect(getSource(system, SpeciesId.MAGIKARP)).toBe("locked");
+    expect(getSource(system, SpeciesId.SHINX)).toBe("legacy");
   });
 });
 
@@ -224,9 +214,9 @@ describe("Pokelocke starter list", () => {
     expect(filterStarters(options, { ...filters, show: "all" })).toHaveLength(getAllStarterSpecies().length);
   });
 
-  it("filters by generation, type and name, with the carry-over first", () => {
+  it("filters by generation, type and name, with the last catches first", () => {
     const system = createSystem();
-    chooseCarryOver(system, SpeciesId.VULPIX);
+    system.previousRunLegacyStarterOptions = [SpeciesId.VULPIX];
     const options = getStarterOptions(system);
     const names = (changes: Partial<StarterFilters>) =>
       filterStarters(options, { ...filters, ...changes }).map(option => getPokemonSpecies(option.speciesId).name);
