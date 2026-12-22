@@ -47,7 +47,7 @@ import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { generateTmStock } from "#pokelocke/town/tm-stock";
 
 /** Bump when the plan's shape changes, so that older sessions get a fresh plan instead of crashing. */
-export const POKELOCKE_PLAN_VERSION = 2;
+export const POKELOCKE_PLAN_VERSION = 3;
 
 const ROUTES_PER_GYM = 2;
 const STARTING_POKE_BALLS = 5;
@@ -331,7 +331,7 @@ function bossLevels(aceLevel: number, size: number): number[] {
 }
 
 function trainerStep(trainer: PokelockeTrainerPlan): PokelockeStepPlan {
-  return { id: trainer.id, kind: PokelockeStepKind.TRAINER_BATTLE, trainer };
+  return { id: trainer.id, kind: PokelockeStepKind.TRAINER_BATTLE, opponent: trainer };
 }
 
 function createTrainer(picker: SeededPicker, options: TrainerOptions): PokelockeTrainerPlan {

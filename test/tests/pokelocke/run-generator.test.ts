@@ -40,7 +40,7 @@ describe("Pokelocke run generator", () => {
     expect(new Set(plan.gymTypes).size).toBe(8);
     expect(new Set(plan.eliteFourTypes).size).toBe(4);
     for (const node of plan.nodes) {
-      for (const { trainer } of node.steps) {
+      for (const { opponent: trainer } of node.steps) {
         if (!trainer) {
           continue;
         }
@@ -66,7 +66,7 @@ describe("Pokelocke run generator", () => {
 
   it("puts each gym leader's ace at the level cap", () => {
     const gyms = generatePokelockeRunPlan("aces").nodes.filter(node => node.kind === PokelockeNodeKind.GYM);
-    expect(gyms.map(gym => gym.steps.at(-1)!.trainer!.team.at(-1)!.level)).toEqual([...POKELOCKE_GYM_LEVEL_CAPS]);
+    expect(gyms.map(gym => gym.steps.at(-1)!.opponent!.team.at(-1)!.level)).toEqual([...POKELOCKE_GYM_LEVEL_CAPS]);
   });
 
   it("never sends powerful species against an early team", () => {

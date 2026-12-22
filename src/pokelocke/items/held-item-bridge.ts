@@ -76,6 +76,8 @@ export function createHeldItemModifier(itemId: string, pokemon: Pokemon): Pokemo
     return null;
   }
 
+  // Saved modifiers are looked up by this id when the session is loaded
+  modifierType.withIdFromFunc(modifierTypes[definition.modifierTypeKey]);
   const modifier = modifierType.newModifier(pokemon);
   if (!(modifier instanceof PokemonHeldItemModifier)) {
     return null;

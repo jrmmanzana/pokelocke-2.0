@@ -45,7 +45,8 @@ export interface PokelockeTrainerPlan {
 export interface PokelockeStepPlan {
   id: string;
   kind: PokelockeStepKind;
-  trainer?: PokelockeTrainerPlan;
+  /** Not called `trainer`, because loading a session converts every field with that name. */
+  opponent?: PokelockeTrainerPlan;
   wildLevel?: number;
   /** Fully heal the party once this battle is won. */
   healAfter?: boolean;

@@ -34,16 +34,16 @@ export function createPlannedTrainer(plan: PokelockeTrainerPlan): Trainer {
 }
 
 export function getPlannedEnemyLevels({ step }: PokelockeBattlePlan): number[] {
-  return step.trainer ? step.trainer.team.map(member => member.level) : [step.wildLevel ?? 5];
+  return step.opponent ? step.opponent.team.map(member => member.level) : [step.wildLevel ?? 5];
 }
 
 export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): EnemyPokemon {
-  const { trainer } = battle.step;
+  const { opponent } = battle.step;
   let enemy: EnemyPokemon;
   globalScene.executeWithSeedOffset(
     () => {
-      if (trainer) {
-        const { speciesId, level } = trainer.team[index];
+      if (opponent) {
+        const { speciesId, level } = opponent.team[index];
         const species = getPokemonSpecies(getPokemonSpecies(speciesId).getTrainerSpeciesForLevel(level, true));
         enemy = globalScene.addEnemyPokemon(species, level, TrainerSlot.TRAINER);
       } else {
@@ -70,7 +70,7 @@ function createWildPokemon(waveIndex: number, level: number): EnemyPokemon {
 
 /** Give planned enemies their held items. Wild Pokemon never carry any. */
 export function addPlannedEnemyItems(): void {
-  const team = getCurrentPokelockeBattle()?.step.trainer?.team ?? [];
+  const team = getCurrentPokelockeBattle()?.step.opponent?.team ?? [];
   team.forEach((member, index) => {
     const enemy = globalScene.getEnemyParty()[index];
     const modifier = member.heldItemId && enemy ? createHeldItemModifier(member.heldItemId, enemy) : null;

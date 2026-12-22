@@ -39,6 +39,7 @@ import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
 // biome-ignore lint/performance/noNamespaceImport: Something weird is going on here and I don't want to touch it
 import * as Modifier from "#modifiers/modifier";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
+import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
 import { upgradePokelockeSession } from "#pokelocke/run/run-generator";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import type { Variant } from "#sprites/variant";
@@ -1060,6 +1061,10 @@ export class GameData {
       if (modifier) {
         globalScene.addModifier(modifier, true);
       }
+    }
+    if (globalScene.gameMode.isNuzlockeRoguelite) {
+      // The equipment slots are what counts, and starting the battle may already have applied them once
+      syncPokelockeHeldItemModifiers(globalScene);
     }
     globalScene.updateModifiers(true);
 

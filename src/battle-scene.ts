@@ -1525,10 +1525,10 @@ export class BattleScene extends SceneBase {
     resolved.waveIndex = battlePlan.waveIndex;
     resolved.double = false;
 
-    const { trainer } = battlePlan.step;
-    resolved.battleType = trainer ? BattleType.TRAINER : BattleType.WILD;
-    if (trainer) {
-      resolved.trainer = createPlannedTrainer(trainer);
+    const { opponent } = battlePlan.step;
+    resolved.battleType = opponent ? BattleType.TRAINER : BattleType.WILD;
+    if (opponent) {
+      resolved.trainer = createPlannedTrainer(opponent);
       this.field.add(resolved.trainer);
     }
   }
@@ -2173,7 +2173,7 @@ export class BattleScene extends SceneBase {
     const isInTown = this.pokelocke?.progress.inPrep;
     const pokelockeBattle = isInTown ? null : getCurrentPokelockeBattle();
     const isBoss = pokelockeBattle
-      ? pokelockeBattle.step.trainer?.threatBand === "boss"
+      ? pokelockeBattle.step.opponent?.threatBand === "boss"
       : !(this.currentBattle.waveIndex % 10);
     const biomeString: string = getBiomeName(this.arena.biomeId);
     this.fieldUI.moveAbove(this.biomeWaveText, this.luckText);

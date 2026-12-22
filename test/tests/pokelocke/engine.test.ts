@@ -3,9 +3,13 @@ import { BattleType } from "#enums/battle-type";
 import { BiomeId } from "#enums/biome-id";
 import { GameModes } from "#enums/game-modes";
 import { SpeciesId } from "#enums/species-id";
+import * as Modifier from "#modifiers/modifier";
+import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
+import { POKELOCKE_ITEM_CATALOG } from "#pokelocke/items/item-catalog";
 import { createPlannedEnemy, getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
+import { ModifierData as PersistentModifierData } from "#system/modifier-data";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
@@ -37,7 +41,7 @@ describe("Pokelocke engine hooks", () => {
     expect(wild.enemyLevels).toEqual([sequence[0].step.wildLevel]);
 
     const trainer = scene.newBattle();
-    const plan = sequence[1].step.trainer!;
+    const plan = sequence[1].step.opponent!;
     expect(trainer.battleType).toBe(BattleType.TRAINER);
     expect(trainer.double).toBe(false);
     expect(trainer.trainer?.config.trainerType).toBe(plan.trainerType);
@@ -77,6 +81,27 @@ describe("Pokelocke engine hooks", () => {
     expect(data.pokelocke?.progress.inPrep).toBe(true);
     expect(data.enemyParty).toEqual([]);
     expect(data.trainer).toBeNull();
+  });
+
+  it.each(
+    Object.keys(POKELOCKE_ITEM_CATALOG).filter(id => POKELOCKE_ITEM_CATALOG[id].category === "heldItem"),
+  )("keeps %s through saving and loading", itemId => {
+    const pokemon = game.scene.addPlayerPokemon(getPokemonSpecies(SpeciesId.EEVEE), 20);
+    game.scene.getPlayerParty().push(pokemon);
+    const modifier = createHeldItemModifier(itemId, pokemon)!;
+
+    const saved = JSON.parse(JSON.stringify(new PersistentModifierData(modifier, true)));
+    const loaded = new PersistentModifierData(saved, true).toModifier(Modifier[saved.className]);
+    expect(loaded).not.toBeNull();
+    expect(loaded!.match(modifier)).toBe(true);
+  });
+
+  it("gets the whole run back from a saved session", () => {
+    const { scene } = game;
+    scene.newBattle();
+    const data = scene.gameData.getSessionSaveData();
+    const json = JSON.stringify(data, (_, value) => (typeof value === "bigint" ? value.toString() : value));
+    expect(scene.gameData.parseSessionData(json).pokelocke).toEqual(scene.pokelocke);
   });
 
   it("leaves other modes alone", () => {
