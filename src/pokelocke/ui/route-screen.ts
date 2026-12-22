@@ -7,10 +7,12 @@
 import { globalScene } from "#app/global-scene";
 import { BiomeId } from "#enums/biome-id";
 import { Button } from "#enums/buttons";
+import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
-import { BIOME_THEMES } from "#pokelocke/content/biome-route-pools";
+import { Arena } from "#field/arena";
+import { getWildTypeOdds, type TypeOdds } from "#pokelocke/content/wild-odds";
 import type { PokelockeNodePlan } from "#pokelocke/run/run-node";
-import { getNextChallenge } from "#pokelocke/run/run-progress";
+import { getNextChallenge, getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
@@ -18,7 +20,8 @@ import { getTypeName } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
-import { getBiomeName } from "#utils/common";
+import { getBiomeName, getLocalizedSpriteKey } from "#utils/common";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 interface Point {
   x: number;
@@ -57,6 +60,8 @@ export const MAP_SPOTS: Partial<Record<BiomeId, Point>> = {
 
 const PIN = { width: 17, height: 22 };
 const TAG_HEIGHT = 10;
+const ODDS_PER_ROW = 9;
+const ODDS_WIDTH = 33.5;
 /** Pins float above their landmark, but stay clear of the title bar. */
 const PIN_LIFT = 10;
 const HIGHEST_PIN = 41;
@@ -70,10 +75,27 @@ interface Place extends Point {
   tag: Point & { width: number };
 }
 
+/** The chances for the wild Pokemon of a route, as it will be when the player gets there. */
+function getOdds(session: PokelockeSessionData, node: PokelockeNodePlan, biome: BiomeId): TypeOdds[] {
+  const battle = getPokelockeBattleSequence(session.generatedPlan).find(({ node: { id } }) => id === node.id)!;
+  const level = battle.step.wildLevel ?? 5;
+  let odds: TypeOdds[] = [];
+  // Whether something has evolved by now is partly random, so it is tried out without touching the battle's own luck.
+  globalScene.executeWithSeedOffset(() => {
+    odds = getWildTypeOdds(biome, new Arena(biome).getTimeOfDay(battle.waveIndex), {
+      owned: session.caughtFamilies,
+      evolve: id => getPokemonSpecies(id).getWildSpeciesForLevel(level, true, false, globalScene.gameMode),
+    });
+  }, battle.waveIndex);
+  return odds;
+}
+
 /** The region map: each place the next route can lead to has a pin to click on. */
 export class RouteScreen extends PokelockeScreen<BiomeId> {
   private cursor = 0;
   private readonly places: readonly Place[];
+  /** What can be caught at each of the places. */
+  private readonly odds: readonly TypeOdds[][];
 
   constructor(
     private readonly session: PokelockeSessionData,
@@ -82,6 +104,7 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
     super("route");
     this.root.add(globalScene.add.image(0, 0, "pokelocke_map").setOrigin(0));
     this.places = placeTags(node.biomeChoices ?? []);
+    this.odds = this.places.map(({ biome }) => getOdds(session, node, biome));
   }
 
   protected draw(): void {
@@ -97,11 +120,21 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
     this.drawWhereabouts();
     this.places.forEach((place, index) => this.drawPlace(place, index === this.cursor));
 
-    const { biome, name } = this.places[this.cursor];
+    const { name } = this.places[this.cursor];
     this.add(addWindow(2, 139, 316, 39));
     this.text(10, 144, name, 66, TextStyle.SUMMARY_GOLD);
-    const theme = BIOME_THEMES[biome];
-    this.text(10, 157, `${theme ? `Wild types: ${theme}. ` : ""}Each route has one catch.`, 56);
+    this.text(310, 145, "One catch here. Chance of each type:", 50).setOrigin(1, 0);
+    this.drawOdds(this.odds[this.cursor]);
+  }
+
+  private drawOdds(odds: readonly TypeOdds[]): void {
+    odds.slice(0, ODDS_PER_ROW * 2).forEach(({ type, chance }, index) => {
+      const x = 10 + (index % ODDS_PER_ROW) * ODDS_WIDTH;
+      const y = 156 + Math.floor(index / ODDS_PER_ROW) * 10;
+      this.image(x, y, getLocalizedSpriteKey("types"), PokemonType[type].toLowerCase()).setOrigin(0).setScale(0.55);
+      const percent = Math.round(chance * 100);
+      this.text(x + 19, y, percent < 1 ? "<1%" : `${percent}%`, 48);
+    });
   }
 
   private drawPlace({ x, pinY, name, tag }: Place, isSelected: boolean): void {

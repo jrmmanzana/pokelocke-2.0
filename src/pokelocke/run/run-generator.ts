@@ -35,6 +35,7 @@ import {
   ROUTE_TRAINERS,
   VETERAN_TRAINERS,
 } from "#pokelocke/content/trainer-plan";
+import { isVariedChoice } from "#pokelocke/content/wild-odds";
 import {
   PokelockeNodeKind,
   type PokelockeNodePlan,
@@ -150,6 +151,15 @@ export function getWildLevel(routeNumber: number): number {
   return OPENING_WILD_LEVELS[routeNumber - 1] ?? POKELOCKE_GYM_LEVEL_CAPS[badges] - 7;
 }
 
+/** Three places that each stand for something else, so that a route is never the same type three times. */
+function pickRouteBiomes(picker: SeededPicker, badges: number): BiomeId[] {
+  const pool = getRouteBiomePool(badges);
+  const choices = pool.flatMap((a, i) =>
+    pool.slice(i + 1).flatMap((b, j) => pool.slice(i + j + 2).map(c => [a, b, c])),
+  );
+  return picker.pickUnique(picker.pick(choices.filter(isVariedChoice)), 3);
+}
+
 function createRoute(
   picker: SeededPicker,
   badges: number,
@@ -193,7 +203,7 @@ function createRoute(
     label: `Route ${routeNumber}`,
     levelCap,
     townBefore,
-    biomeChoices: picker.pickUnique(getRouteBiomePool(badges), 3),
+    biomeChoices: pickRouteBiomes(picker, badges),
     itemRewardId: `${id}-item-${picker.nextInt(getRouteItemRewardPoolSize(badges)) + 1}`,
     steps: [
       { id: `${id}-catch`, kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: getWildLevel(routeNumber) },

@@ -66,6 +66,8 @@ function createWildPokemon(battle: PokelockeBattlePlan, level: number): EnemyPok
     return globalScene.addEnemyPokemon(legendary, level, TrainerSlot.NONE);
   }
   const owned = new Set(globalScene.pokelocke?.caughtFamilies);
+  // The region map promised odds for this time of day.
+  globalScene.arena.updatePoolsForTimeOfDay();
   let species = globalScene.arena.randomSpecies(waveIndex, level);
   for (let i = 0; i < MAX_ENCOUNTER_REROLLS; i++) {
     if (!isLegendary(species) && !owned.has(species.getRootSpeciesId(true))) {

@@ -25,33 +25,3 @@ export function getRouteBiomePool(badges: number): BiomeId[] {
   // Later routes lean on the newer biomes so the run keeps showing new Pokemon.
   return unlocked.slice(-12);
 }
-
-/** Short hints shown for each biome when choosing a route. */
-export const BIOME_THEMES: Partial<Record<BiomeId, string>> = {
-  [BiomeId.PLAINS]: "Normal, Electric",
-  [BiomeId.GRASS]: "Grass, Normal",
-  [BiomeId.TALL_GRASS]: "Bug, Poison",
-  [BiomeId.FOREST]: "Bug, Grass",
-  [BiomeId.LAKE]: "Water, Bug",
-  [BiomeId.CAVE]: "Rock, Ground",
-  [BiomeId.SWAMP]: "Poison, Water",
-  [BiomeId.BEACH]: "Water, Rock",
-  [BiomeId.MEADOW]: "Fairy, Grass",
-  [BiomeId.BADLANDS]: "Ground, Rock",
-  [BiomeId.SEA]: "Water, Flying",
-  [BiomeId.MOUNTAIN]: "Flying, Rock",
-  [BiomeId.DESERT]: "Ground, Rock",
-  [BiomeId.CONSTRUCTION_SITE]: "Fighting, Steel",
-  [BiomeId.POWER_PLANT]: "Electric",
-  [BiomeId.JUNGLE]: "Grass, Bug",
-  [BiomeId.GRAVEYARD]: "Ghost",
-  [BiomeId.SNOWY_FOREST]: "Ice, Psychic",
-  [BiomeId.VOLCANO]: "Fire",
-  [BiomeId.ICE_CAVE]: "Ice",
-  [BiomeId.RUINS]: "Psychic, Ghost",
-  [BiomeId.FAIRY_CAVE]: "Fairy",
-  [BiomeId.SEABED]: "Water",
-  [BiomeId.FACTORY]: "Steel, Electric",
-  [BiomeId.WASTELAND]: "Dragon",
-  [BiomeId.ABYSS]: "Dark",
-};
