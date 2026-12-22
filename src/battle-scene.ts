@@ -2268,7 +2268,10 @@ export class BattleScene extends SceneBase {
   }
 
   updateUIPositions(): void {
-    const enemyModifierCount = this.enemyModifiers.filter(m => m.isIconVisible()).length;
+    // Opponents keep what they hold to themselves in a Nuzlocke, so there are no icons to make room for.
+    const enemyModifierCount = this.gameMode?.isNuzlockeRoguelite
+      ? 0
+      : this.enemyModifiers.filter(m => m.isIconVisible()).length;
     const biomeWaveTextHeight = this.biomeWaveText.getBottomLeft().y - this.biomeWaveText.getTopLeft().y;
     this.biomeWaveText.setY(
       -this.scaledCanvas.height
@@ -3259,7 +3262,11 @@ export class BattleScene extends SceneBase {
     }
 
     this.updatePartyForModifiers(player ? this.getPlayerParty() : this.getEnemyParty(), instant);
-    (player ? this.modifierBar : this.enemyModifierBar).updateModifiers(modifiers);
+    if (player) {
+      this.modifierBar.updateModifiers(modifiers);
+    } else {
+      this.enemyModifierBar.updateModifiers(modifiers, this.gameMode?.isNuzlockeRoguelite);
+    }
     if (!player) {
       this.updateUIPositions();
     }
