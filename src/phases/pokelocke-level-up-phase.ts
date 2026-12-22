@@ -1,11 +1,17 @@
 import { globalScene } from "#app/global-scene";
+import { initMoveAnim, loadMoveAnimAssets } from "#data/battle-anims";
+import { allMoves } from "#data/data-lists";
 import { getLevelTotalExp } from "#data/exp";
+import type { MoveId } from "#enums/move-id";
 import type { SpeciesId } from "#enums/species-id";
 import { PlayerPartyMemberPokemonPhase } from "#phases/player-party-member-pokemon-phase";
+import { noteNewMove } from "#pokelocke/rules/move-pool";
 import { say } from "#pokelocke/ui/menu";
 
+const MAX_MOVES = 4;
+
 /**
- * Trains one party member straight to a level in town, learning moves and evolving on the way.
+ * Trains one party member straight to a level in town, evolving on the way.
  * Queues itself again after an evolution, because a single training session can span two of them.
  */
 export class PokelockeLevelUpPhase extends PlayerPartyMemberPokemonPhase {
@@ -37,10 +43,10 @@ export class PokelockeLevelUpPhase extends PlayerPartyMemberPokemonPhase {
       pokemon.calculateStats();
       await pokemon.updateInfo(true);
       globalScene.playSound("level_up_fanfare");
-      await say(`${pokemon.getNameToRender()} trained up to Lv. ${this.targetLevel}!`);
-      for (const [, moveId] of pokemon.getLevelMoves(previousLevel + 1)) {
-        phaseManager.unshiftNew("LearnMovePhase", this.partyMemberIndex, moveId);
-      }
+      const { learned, available } = this.collectMoves(pokemon.getLevelMoves(previousLevel + 1).map(([, id]) => id));
+      const learnedText = learned.length > 0 ? `$It learned ${learned.join(", ")}!` : "";
+      const availableText = available.length > 0 ? `$New moves available: ${available.join(", ")}.` : "";
+      await say(`${pokemon.getNameToRender()} grew to Lv. ${this.targetLevel}!${learnedText}${availableText}`);
     }
 
     // The player cancelled the last evolution if the species did not change.
@@ -50,5 +56,26 @@ export class PokelockeLevelUpPhase extends PlayerPartyMemberPokemonPhase {
       phaseManager.unshiftNew("PokelockeLevelUpPhase", this.partyMemberIndex, this.targetLevel, speciesId);
     }
     this.end();
+  }
+
+  /** Fill empty move slots, and note the other moves so that they can be swapped in at the PC. */
+  private collectMoves(moveIds: readonly MoveId[]): { learned: string[]; available: string[] } {
+    const pokemon = this.getPlayerPokemon();
+    const learned: string[] = [];
+    const available: string[] = [];
+    for (const moveId of new Set(moveIds)) {
+      if (pokemon.moveset.some(move => move.moveId === moveId)) {
+        continue;
+      }
+      if (pokemon.moveset.length < MAX_MOVES) {
+        pokemon.setMove(pokemon.moveset.length, moveId);
+        void initMoveAnim(moveId).then(() => loadMoveAnimAssets([moveId], true));
+        learned.push(allMoves[moveId].name);
+      } else {
+        noteNewMove(globalScene.pokelocke!, pokemon.id, moveId);
+        available.push(allMoves[moveId].name);
+      }
+    }
+    return { learned, available };
   }
 }

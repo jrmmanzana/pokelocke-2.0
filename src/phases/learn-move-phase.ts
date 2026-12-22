@@ -10,6 +10,7 @@ import { UiMode } from "#enums/ui-mode";
 import type { Pokemon } from "#field/pokemon";
 import type { Move } from "#moves/move";
 import { PlayerPartyMemberPokemonPhase } from "#phases/player-party-member-pokemon-phase";
+import { noteNewMove } from "#pokelocke/rules/move-pool";
 import { EvolutionSceneUiHandler } from "#ui/evolution-scene-ui-handler";
 import { SummaryUiMode } from "#ui/summary-ui-handler";
 import i18next from "i18next";
@@ -53,6 +54,16 @@ export class LearnMovePhase extends PlayerPartyMemberPokemonPhase {
     // If it has 4 moves, the phase then checks if the player wants to replace the move itself.
     if (currentMoveset.length < 4) {
       this.learnMove(currentMoveset.length, move, pokemon);
+    } else if (globalScene.pokelocke && globalScene.gameMode.isNuzlockeRoguelite) {
+      // Moves are swapped at the PC, so there is nothing to decide now.
+      noteNewMove(globalScene.pokelocke, pokemon.id, this.moveId);
+      globalScene.ui.showText(
+        `${getPokemonNameWithAffix(pokemon)} can now use ${move.name}. Swap it in at the PC.`,
+        null,
+        () => this.end(),
+        null,
+        true,
+      );
     } else {
       this.replaceMoveCheck(move, pokemon);
     }

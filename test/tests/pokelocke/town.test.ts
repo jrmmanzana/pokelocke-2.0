@@ -1,11 +1,8 @@
-import { SpeciesId } from "#enums/species-id";
 import { getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
-import { getStarterForm, getStarterOptions, recordFinishedRun } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
-import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
+import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { buyPokelockeItem, getHeldItemStock, getMartStock } from "#pokelocke/town/shop-inventory";
 import { getTmsOnSale } from "#pokelocke/town/tm-stock";
 import { hasTownUpgrade, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
@@ -19,12 +16,6 @@ function createSystem(): PokelockeSystemData {
     townUpgradeUnlocks: [],
     achievementProgress: {},
   };
-}
-
-function recordCatches(session: PokelockeSessionData, ...families: SpeciesId[]): void {
-  families.forEach((familyId, index) => {
-    session.routeCatchLedger.push({ routeNodeId: `route-${index + 1}`, familyId, speciesId: familyId, caught: true });
-  });
 }
 
 function createPatient(hp: number, maxHp = 100) {
@@ -90,46 +81,5 @@ describe("Pokelocke town upgrades", () => {
     expect(unlockTownUpgradeForNode(system, "gym-1")).toBe("move-relearner");
     expect(unlockTownUpgradeForNode(system, "gym-1")).toBeNull();
     expect(hasTownUpgrade(system, "move-relearner")).toBe(true);
-  });
-});
-
-describe("Pokelocke legacy starters", () => {
-  it("regresses evolved catches to their first form", () => {
-    expect(getStarterForm(SpeciesId.SALAMENCE)).toBe(SpeciesId.BAGON);
-    expect(getStarterForm(SpeciesId.GYARADOS)).toBe(SpeciesId.MAGIKARP);
-  });
-
-  it("offers last run's catches for one run only", () => {
-    const system = createSystem();
-    const first = createInitialPokelockeSessionData("first");
-    recordCatches(first, SpeciesId.MAGIKARP);
-    recordFinishedRun(system, first);
-    expect(getStarterOptions(system)).toContainEqual({ speciesId: SpeciesId.MAGIKARP, source: "legacy" });
-    expect(getStarterOptions(system)).toContainEqual({ speciesId: SpeciesId.BULBASAUR, source: "base" });
-
-    recordFinishedRun(system, createInitialPokelockeSessionData("second"));
-    expect(getStarterOptions(system).some(option => option.speciesId === SpeciesId.MAGIKARP)).toBe(false);
-  });
-
-  it("counts catches by type across runs towards permanent unlocks", () => {
-    const system = createSystem();
-    const first = createInitialPokelockeSessionData("water-1");
-    recordCatches(first, SpeciesId.MAGIKARP, SpeciesId.TENTACOOL);
-    expect(recordFinishedRun(system, first)).toEqual([]);
-
-    const second = createInitialPokelockeSessionData("water-2");
-    recordCatches(second, SpeciesId.STARYU);
-    expect(recordFinishedRun(system, second)).toEqual([SpeciesId.POLIWAG]);
-    expect(recordFinishedRun(system, second)).toEqual([]);
-  });
-
-  it("unlocks milestone starters only for what was actually cleared", () => {
-    const system = createSystem();
-    const session = createInitialPokelockeSessionData("milestones");
-    session.progress.settledBattleIndex = 27;
-    expect(recordFinishedRun(system, session)).toEqual([SpeciesId.RIOLU]);
-
-    session.progress.settledBattleIndex = getPokelockeBattleSequence(session.generatedPlan).length;
-    expect(recordFinishedRun(system, session)).toEqual([SpeciesId.LARVITAR, SpeciesId.DRATINI, SpeciesId.BELDUM]);
   });
 });

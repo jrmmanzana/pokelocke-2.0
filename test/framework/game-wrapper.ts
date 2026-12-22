@@ -198,6 +198,8 @@ export class GameWrapper {
     this.scene.sys.updateList = new UpdateList(this.scene);
     this.scene["systems"] = this.scene.sys;
     this.scene.input = this.game.input as any;
+    // The input manager stands in for the scene plugin, which would receive the pointer events
+    this.scene.input.on = () => this.scene.input;
     this.scene.scene = this.scene as any; // TODO: This seems wacky
     this.scene.input.keyboard = new KeyboardPlugin(this.scene as any);
     this.scene.input.gamepad = new GamepadPlugin(this.scene as any);

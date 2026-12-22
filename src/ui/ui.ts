@@ -1,11 +1,11 @@
 import { globalScene } from "#app/global-scene";
-import type { Button } from "#enums/buttons";
+import { Button } from "#enums/buttons";
 import { Device } from "#enums/devices";
 import { PlayerGender } from "#enums/player-gender";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
+import { AchievementsUiHandler } from "#ui/achievements-ui-handler";
 import { AchvBar } from "#ui/achv-bar";
-import { AchvsUiHandler } from "#ui/achvs-ui-handler";
 import { AutoCompleteUiHandler } from "#ui/autocomplete-ui-handler";
 import { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { BallUiHandler } from "#ui/ball-ui-handler";
@@ -37,6 +37,7 @@ import { PartyUiHandler } from "#ui/party-ui-handler";
 import { PokedexPageUiHandler } from "#ui/pokedex-page-ui-handler";
 import { PokedexScanUiHandler } from "#ui/pokedex-scan-ui-handler";
 import { PokedexUiHandler } from "#ui/pokedex-ui-handler";
+import { PokelockeScreenUiHandler } from "#ui/pokelocke-screen-ui-handler";
 import { RegistrationFormUiHandler } from "#ui/registration-form-ui-handler";
 import { RenameFormUiHandler } from "#ui/rename-form-ui-handler";
 import { RunHistoryUiHandler } from "#ui/run-history-ui-handler";
@@ -107,6 +108,7 @@ const noTransitionModes = [
   UiMode.MYSTERY_ENCOUNTER,
   UiMode.RUN_INFO,
   UiMode.CHANGE_PASSWORD_FORM,
+  UiMode.POKELOCKE_SCREEN,
 ];
 
 // biome-ignore lint/style/useNamingConvention: a unique case (only 2 letters)
@@ -158,7 +160,7 @@ export class UI extends Phaser.GameObjects.Container {
       new GamepadBindingUiHandler(),
       new SettingsKeyboardUiHandler(),
       new KeyboardBindingUiHandler(),
-      new AchvsUiHandler(),
+      new AchievementsUiHandler(),
       new GameStatsUiHandler(),
       new EggListUiHandler(),
       new EggGachaUiHandler(),
@@ -181,6 +183,7 @@ export class UI extends Phaser.GameObjects.Container {
       new AdminUiHandler(),
       new MysteryEncounterUiHandler(),
       new ChangePasswordFormUiHandler(),
+      new PokelockeScreenUiHandler(),
     ];
   }
 
@@ -269,6 +272,18 @@ export class UI extends Phaser.GameObjects.Container {
     }
 
     return handler.processInput(button);
+  }
+
+  /** Deliver a click, in 320x180 screen coordinates, to the current UI handler. */
+  processClick(x: number, y: number): boolean {
+    if (this.overlayActive) {
+      return false;
+    }
+    const handler = this.getHandler();
+    if (handler instanceof AwaitableUiHandler && handler.tutorialActive) {
+      return handler.processTutorialInput(Button.ACTION);
+    }
+    return handler.processClick(x, y);
   }
 
   showTextPromise(text: string, callbackDelay = 0, prompt = true, promptDelay?: number | null): Promise<void> {

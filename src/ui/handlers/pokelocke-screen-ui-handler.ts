@@ -1,0 +1,48 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import type { Button } from "#enums/buttons";
+import { UiMode } from "#enums/ui-mode";
+import type { PokelockeScreen } from "#pokelocke/ui/screen";
+import { UiHandler } from "#ui/ui-handler";
+import type { Hotspot } from "#ui/utils/hotspots";
+
+/** Passes input on to whichever Pokelocke screen is open. */
+export class PokelockeScreenUiHandler extends UiHandler {
+  public screen: PokelockeScreen<any> | null = null;
+
+  constructor() {
+    super(UiMode.POKELOCKE_SCREEN);
+  }
+
+  public override setup(): void {}
+
+  public override show(args: any[]): boolean {
+    super.show(args);
+    const messageHandler = this.getUi().getMessageHandler();
+    messageHandler.clearText();
+    messageHandler.bg.setVisible(false);
+    messageHandler.commandWindow.setVisible(false);
+    return true;
+  }
+
+  public override clear(): void {
+    super.clear();
+    this.getUi().getMessageHandler().bg.setVisible(true);
+  }
+
+  public override processInput(button: Button): boolean {
+    const success = this.screen?.processInput(button) ?? false;
+    if (success) {
+      this.getUi().playSelect();
+    }
+    return success;
+  }
+
+  public override getHotspots(): Hotspot[] {
+    return this.screen?.isWaiting ? this.screen.getHotspots() : [];
+  }
+}

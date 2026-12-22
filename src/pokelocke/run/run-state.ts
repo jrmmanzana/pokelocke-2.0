@@ -35,6 +35,11 @@ export interface PokelockeHeldItemSlot {
   itemId: string;
 }
 
+export interface PokelockeNewMove {
+  pokemonId: number;
+  moveId: MoveId;
+}
+
 export interface PokelockeRunProgress {
   /** Index of the next battle to start. */
   nextBattleIndex: number;
@@ -43,6 +48,8 @@ export interface PokelockeRunProgress {
   claimedRouteItemRewardIds: string[];
   /** Nodes whose town visit has been completed. */
   visitedTownNodeIds: string[];
+  /** Routes whose catch has been counted towards achievements and eggs. */
+  countedCatchRouteIds?: string[];
   /** Whether the run was last saved between battles rather than in one. */
   inPrep: boolean;
 }
@@ -75,6 +82,8 @@ export interface PokelockeSessionData {
   livingBox: PokemonData[];
   bag: PokelockeBagEntry[];
   heldItemSlots: PokelockeHeldItemSlot[];
+  /** Moves that became available since the player last looked at a Pokemon's moves. */
+  newMoves?: PokelockeNewMove[];
   generatedPlan: PokelockeGeneratedRunPlan;
   progress: PokelockeRunProgress;
 }

@@ -47,4 +47,6 @@ export enum UiMode {
   ADMIN,
   MYSTERY_ENCOUNTER,
   CHANGE_PASSWORD_FORM,
+  /** Any of the full-screen Pokelocke menus. */
+  POKELOCKE_SCREEN,
 }

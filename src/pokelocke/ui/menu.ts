@@ -6,10 +6,7 @@
 
 import { globalScene } from "#app/global-scene";
 import { PokemonType } from "#enums/pokemon-type";
-import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
-import { addTextObject } from "#ui/text";
-import { addWindow } from "#ui/ui-theme";
 import { fixedInt } from "#utils/common";
 import { toCamelCase } from "#utils/strings";
 import i18next from "i18next";
@@ -24,15 +21,18 @@ export interface MenuOption<T> {
 }
 
 /**
- * Switch to the message box once any screen fade is over.
+ * Wait for any screen fade to finish.
  * Mode changes requested during a fade can overtake the one that started it, which would then close our menu.
  */
-async function openMessageMode(): Promise<void> {
-  const { ui } = globalScene;
-  while (ui.isTransitioning()) {
+export async function waitForFade(): Promise<void> {
+  while (globalScene.ui.isTransitioning()) {
     await new Promise<void>(resolve => globalScene.time.delayedCall(fixedInt(20), resolve));
   }
-  await ui.setMode(UiMode.MESSAGE);
+}
+
+async function openMessageMode(): Promise<void> {
+  await waitForFade();
+  await globalScene.ui.setMode(UiMode.MESSAGE);
 }
 
 /** Show a message and wait for the player to dismiss it. */
@@ -71,28 +71,6 @@ export function confirmChoice(prompt: string, yes = "Yes", no = "No"): Promise<b
     { label: yes, value: true },
     { label: no, value: false },
   ]);
-}
-
-/** A small read-only window in the top-left corner of the screen. */
-export class InfoPanel {
-  private readonly container: Phaser.GameObjects.Container;
-
-  constructor(lines: readonly string[], width = 170) {
-    const { ui, scaledCanvas } = globalScene;
-    const height = 12 + lines.length * 11;
-    this.container = globalScene.add.container(1, -scaledCanvas.height + 1);
-    this.container.setName("pokelocke-info-panel");
-    this.container.add(addWindow(0, 0, width, height));
-    lines.forEach((line, index) => {
-      const style = index === 0 ? TextStyle.SUMMARY_GOLD : TextStyle.WINDOW;
-      this.container.add(addTextObject(8, 5 + index * 11, line, style, { fontSize: "66px" }));
-    });
-    ui.add(this.container);
-  }
-
-  destroy(): void {
-    this.container.destroy(true);
-  }
 }
 
 export function getTypeName(type: PokemonType): string {

@@ -22,7 +22,13 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/run/battle-setup.ts` | Turns a planned battle into real enemies |
 | `src/pokelocke/content/` | Level caps, gym leaders, biomes, route items, species strength limits |
 | `src/pokelocke/town/` | Shop stock, TMs, upgrades |
-| `src/pokelocke/rules/legacy-starters.ts` | Legacy starters and permanent unlocks |
+| `src/pokelocke/town/*-visit.ts` | What each place in town does |
+| `src/pokelocke/rules/legacy-starters.ts` | The starter list and the one Pokemon carried over from the last run |
+| `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
+| `src/pokelocke/rules/unlocks.ts` | Counting catches and wins, granting achievements and eggs |
+| `src/pokelocke/rules/move-pool.ts` | Which moves can be swapped in |
+| `src/pokelocke/ui/` | The screens: town, bag and mart (`list-screen.ts`), box, moves, starters |
+| `src/pokelocke/assets/` | Logo and town art, drawn by `scripts/pokelocke/generate_art.py` |
 | `src/phases/pokelocke-*.ts` | Everything the player sees between battles |
 
 ## Changing Balance
@@ -31,7 +37,23 @@ Level caps are in `gym-plan.ts`. Trainer levels, team sizes and strength limits 
 Changing the shape of the generated plan requires raising `POKELOCKE_PLAN_VERSION`; saves with an older plan restart from
 the first town.
 
+## Screens And Mouse
+
+A screen extends `PokelockeScreen`. `ask()` shows it and resolves with the player's choice; it stays on display behind
+messages and menus until `close()`. Every screen and UI handler lists its clickable areas in `getHotspots()`: the first
+click moves the cursor there, a click on the selected area confirms. A right click goes back.
+
+## Unlocks
+
+- One Pokemon caught in the last run can be a starter in the next. With several to choose from, the player picks one
+  before the starter list opens. It is replaced after every run.
+- Achievements unlock starters for good. Every legendary has one.
+- Every fifth catch (`CATCHES_PER_EGG`) is an egg that unlocks a random other starter for good.
+- Progress adds up across runs. A route's catch counts once, even if the save is reloaded.
+
 ## Rules Worth Knowing
+
+- Levelling up never asks about moves. Moves fill empty slots, and the rest wait in the PC's move screen.
 
 - Two routes run back to back without a town visit, so wild Pokemon appear close to the level cap.
 - Town upgrades are kept between runs. They add services, not power.

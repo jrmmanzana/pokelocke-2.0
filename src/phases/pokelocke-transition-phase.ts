@@ -8,6 +8,7 @@ import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { canUseMedicine, getMedicineEntries } from "#pokelocke/items/medicine";
+import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
 import {
@@ -21,6 +22,7 @@ import {
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { TOWN_UPGRADES, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
 import { choose, getTypeName, say } from "#pokelocke/ui/menu";
+import { announceUnlocks } from "#pokelocke/ui/unlocks";
 
 /**
  * Runs between Pokelocke battles: settles the last one, then leads the player
@@ -61,7 +63,7 @@ export class PokelockeTransitionPhase extends Phase {
 
     if (isTownDue(session)) {
       this.recallParty();
-      phaseManager.unshiftNew("PokelockeTownPhase", true);
+      phaseManager.unshiftNew("PokelockeTownPhase", "arrive");
       phaseManager.unshiftNew("PokelockeTransitionPhase");
       return this.end();
     }
@@ -91,6 +93,8 @@ export class PokelockeTransitionPhase extends Phase {
       await this.claimRouteItem(session, battle.node);
     }
 
+    const system = globalScene.gameData.pokelocke;
+    await announceUnlocks(recordCatches(system, session));
     if (!battle.endsNode) {
       return;
     }
@@ -100,10 +104,11 @@ export class PokelockeTransitionPhase extends Phase {
       await say(`${session.generatedPlan.evilTeamName} has been driven out!`);
     }
 
-    const upgrade = unlockTownUpgradeForNode(globalScene.gameData.pokelocke, battle.node.id);
+    const upgrade = unlockTownUpgradeForNode(system, battle.node.id);
     if (upgrade) {
       await say(`New in town, for this run and every run after: ${TOWN_UPGRADES[upgrade].label}!`);
     }
+    await announceUnlocks(recordClearedNode(system, session, battle));
   }
 
   private async claimRouteItem(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {

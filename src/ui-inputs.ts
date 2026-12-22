@@ -30,6 +30,7 @@ export class UiInputs {
   init(): void {
     this.events = this.inputsController.events;
     this.listenInputs();
+    this.listenPointer();
   }
 
   detectInputMethod(evt): void {
@@ -70,6 +71,28 @@ export class UiInputs {
         actions[event.button]();
       },
       this,
+    );
+  }
+
+  /** Left click selects and confirms, right click goes back, and the wheel moves the cursor. */
+  private listenPointer(): void {
+    const { input } = globalScene;
+    input.mouse?.disableContextMenu();
+    input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (pointer.rightButtonDown()) {
+        this.buttonAb(Button.CANCEL);
+        return;
+      }
+      const { scale } = globalScene.uiContainer;
+      globalScene.ui.processClick(pointer.x / scale, pointer.y / scale);
+    });
+    input.on(
+      Phaser.Input.Events.POINTER_WHEEL,
+      (_pointer: unknown, _over: unknown, _deltaX: number, deltaY: number) => {
+        if (deltaY !== 0) {
+          this.buttonDirection(deltaY > 0 ? Button.DOWN : Button.UP);
+        }
+      },
     );
   }
 
@@ -194,6 +217,7 @@ export class UiInputs {
       case UiMode.COMMAND:
       case UiMode.MODIFIER_SELECT:
       case UiMode.MYSTERY_ENCOUNTER:
+      case UiMode.POKELOCKE_SCREEN:
         globalScene.ui.setOverlayMode(UiMode.MENU);
         break;
       case UiMode.STARTER_SELECT:

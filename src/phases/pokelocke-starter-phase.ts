@@ -4,26 +4,19 @@ import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers"
 import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { PokemonMove } from "#moves/pokemon-move";
-import { getStarterOptions, type PokelockeStarterOption, STARTER_UNLOCKS } from "#pokelocke/rules/legacy-starters";
+import { chooseCarryOver, isCarryOverUndecided } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import { choose, confirmChoice, getTypeName, InfoPanel } from "#pokelocke/ui/menu";
+import { ListScreen } from "#pokelocke/ui/list-screen";
+import { confirmChoice } from "#pokelocke/ui/menu";
+import { StarterScreen } from "#pokelocke/ui/starter-screen";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
-
-const SOURCE_NOTES: Record<PokelockeStarterOption["source"], string> = {
-  legacy: "Carried over from your last run",
-  unlocked: "Permanently unlocked",
-  base: "Always available",
-};
 
 const MAX_MOVES = 4;
 
 /** Starter selection for a new Pokelocke run. */
 export class PokelockeStarterPhase extends Phase {
   public readonly phaseName = "PokelockeStarterPhase";
-  private sprite: Phaser.GameObjects.Sprite | null = null;
-  private panel: InfoPanel | null = null;
-  private previewed: SpeciesId | null = null;
 
   public override start(): void {
     super.start();
@@ -34,8 +27,10 @@ export class PokelockeStarterPhase extends Phase {
   }
 
   private async run(): Promise<void> {
-    const speciesId = await this.chooseStarter();
-    this.clearPreview();
+    await this.settleCarryOver();
+    const screen = new StarterScreen(globalScene.gameData.pokelocke);
+    const speciesId = await screen.pick();
+    screen.close();
     if (speciesId === null) {
       return this.returnToTitle();
     }
@@ -49,57 +44,42 @@ export class PokelockeStarterPhase extends Phase {
     });
   }
 
-  private async chooseStarter(): Promise<SpeciesId | null> {
+  /** Only one Pokemon comes along from the last run, so the player has to choose. */
+  private async settleCarryOver(): Promise<void> {
     const system = globalScene.gameData.pokelocke;
-    while (true) {
-      const speciesId = await choose<SpeciesId | null>("Choose your partner for this run.", [
-        ...getStarterOptions(system).map(option => ({
-          label: `${getPokemonSpecies(option.speciesId).getName()}${option.source === "base" ? "" : " *"}`,
-          value: option.speciesId,
-          onHover: () => void this.preview(option),
-        })),
-        { label: "Back", value: null, onHover: () => this.clearPreview() },
-      ]);
-      if (speciesId === null || (await confirmChoice(`Begin with ${getPokemonSpecies(speciesId).getName()}?`))) {
-        return speciesId;
-      }
-    }
-  }
-
-  private async preview({ speciesId, source }: PokelockeStarterOption): Promise<void> {
-    this.clearPreview();
-    this.previewed = speciesId;
-    const species = getPokemonSpecies(speciesId);
-    const remaining = STARTER_UNLOCKS.filter(
-      unlock => !globalScene.gameData.pokelocke.permanentStarterUnlocks.includes(unlock.speciesId),
-    );
-    this.panel = new InfoPanel([
-      species.getName(),
-      [species.type1, species.type2]
-        .filter(type => type !== null)
-        .map(getTypeName)
-        .join(" / "),
-      SOURCE_NOTES[source],
-      ...(remaining.length > 0
-        ? [`Next unlock: ${getPokemonSpecies(remaining[0].speciesId).getName()}`, `  ${remaining[0].description}`]
-        : []),
-    ]);
-
-    await species.loadAssets(false, 0, false, 0, true);
-    if (this.previewed !== speciesId) {
+    if (!isCarryOverUndecided(system)) {
       return;
     }
-    this.sprite = globalScene.add.sprite(90, -56, species.getSpriteKey(false, 0, false, 0)).setOrigin(0.5, 1);
-    globalScene.ui.add(this.sprite);
-    this.sprite.play(species.getSpriteKey(false, 0, false, 0));
-  }
-
-  private clearPreview(): void {
-    this.previewed = null;
-    this.panel?.destroy();
-    this.panel = null;
-    this.sprite?.destroy();
-    this.sprite = null;
+    const picker = new ListScreen<SpeciesId>({
+      name: "carry-over",
+      title: "Last run's catches",
+      colors: { page: 0x389078, stripe: 0x449c84, panel: 0x185848 },
+      tabs: [
+        {
+          name: "Pick one",
+          icon: "pb",
+          empty: "",
+          entries: () =>
+            system.previousRunLegacyStarterOptions.map(speciesId => ({
+              label: getPokemonSpecies(speciesId).name,
+              value: speciesId,
+              description: "Only one of these joins your starter list for the next run. Which one should it be?",
+              species: { id: speciesId },
+            })),
+        },
+      ],
+    });
+    while (isCarryOverUndecided(system)) {
+      const speciesId = await picker.ask();
+      if (speciesId === null) {
+        // The choice stays open until the next new game.
+        break;
+      }
+      if (await confirmChoice(`Bring ${getPokemonSpecies(speciesId).name} along?`)) {
+        chooseCarryOver(system, speciesId);
+      }
+    }
+    picker.close();
   }
 
   private returnToTitle(): void {

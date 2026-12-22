@@ -1,0 +1,153 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { defaultStarterSpecies } from "#app/constants";
+import { speciesStarterCosts } from "#balance/starters";
+import type { SpeciesId } from "#enums/species-id";
+import {
+  getAchievementFor,
+  POKELOCKE_ACHIEVEMENTS,
+  type PokelockeAchievement,
+  WIN_LOSS_LIMITS,
+} from "#pokelocke/rules/achievements";
+import { PokelockeNodeKind } from "#pokelocke/run/run-node";
+import type { PokelockeBattlePlan } from "#pokelocke/run/run-progress";
+import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
+import { SeededPicker } from "#pokelocke/run/seeded-picker";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
+
+/** Catches needed, across every run, for each egg. */
+export const CATCHES_PER_EGG = 5;
+
+/** Base stat total from which even a species without a legendary tag has to be earned. */
+const LEGENDARY_STAT_TOTAL = 550;
+
+export type PokelockeUnlockEvent =
+  | { kind: "achievement"; achievement: PokelockeAchievement }
+  | { kind: "egg"; speciesId: SpeciesId };
+
+/** Whether a species is a legendary, a mythical, an Ultra Beast or a Paradox Pokemon. */
+export function isLegendaryStarter(speciesId: SpeciesId): boolean {
+  const species = getPokemonSpecies(speciesId);
+  return species.legendary || species.subLegendary || species.mythical || species.baseTotal >= LEGENDARY_STAT_TOTAL;
+}
+
+/** Every species that can be a starter at all, in Pokedex order. */
+export function getAllStarterSpecies(): SpeciesId[] {
+  return Object.keys(speciesStarterCosts).map(id => Number(id) as SpeciesId);
+}
+
+/** Species that eggs can still unlock. */
+export function getEggPool(system: PokelockeSystemData): SpeciesId[] {
+  return getAllStarterSpecies().filter(
+    speciesId =>
+      !defaultStarterSpecies.includes(speciesId)
+      && !system.permanentStarterUnlocks.includes(speciesId)
+      && !getAchievementFor(speciesId)
+      && !isLegendaryStarter(speciesId),
+  );
+}
+
+/** Count new catches towards achievements and eggs. Safe to call at any time: each route only counts once. */
+export function recordCatches(system: PokelockeSystemData, session: PokelockeSessionData): PokelockeUnlockEvent[] {
+  session.progress.countedCatchRouteIds ??= [];
+  const { countedCatchRouteIds } = session.progress;
+  const events: PokelockeUnlockEvent[] = [];
+
+  for (const { routeNodeId, familyId, caught } of session.routeCatchLedger) {
+    if (!caught || countedCatchRouteIds.includes(routeNodeId)) {
+      continue;
+    }
+    countedCatchRouteIds.push(routeNodeId);
+    const { type1, type2 } = getPokemonSpecies(familyId);
+    for (const type of new Set([type1, type2])) {
+      if (type !== null) {
+        count(system, `caught-type-${type}`);
+      }
+    }
+    if (count(system, "caught-total") % CATCHES_PER_EGG === 0) {
+      const speciesId = hatchEgg(system, session);
+      if (speciesId !== null) {
+        events.push({ kind: "egg", speciesId });
+      }
+    }
+  }
+  return [...events, ...claimAchievements(system)];
+}
+
+/** Count a cleared stage of the run towards achievements. Call once for each battle that ends a stage. */
+export function recordClearedNode(
+  system: PokelockeSystemData,
+  session: PokelockeSessionData,
+  { node }: PokelockeBattlePlan,
+): PokelockeUnlockEvent[] {
+  const losses = session.deathBox.length;
+  count(system, `clear-${node.id}`);
+
+  // Each Elite Four member is a single battle, so their types are only known from the plan.
+  const types = node.kind === PokelockeNodeKind.ELITE_FOUR ? session.generatedPlan.eliteFourTypes : [node.type];
+  for (const type of types) {
+    if (type !== undefined && node.kind !== PokelockeNodeKind.CHAMPION) {
+      count(system, `beat-type-${type}`);
+    }
+  }
+
+  if (node.badgeNumber && losses === 0) {
+    raise(system, "flawless-badges", node.badgeNumber);
+  }
+  if (node.kind === PokelockeNodeKind.VICTORY_ROAD) {
+    count(system, "reach-elite-four");
+  }
+  if (node.kind === PokelockeNodeKind.CHAMPION) {
+    for (const limit of WIN_LOSS_LIMITS.filter(maximum => losses <= maximum)) {
+      count(system, `win-losing-${limit}`);
+    }
+    // The starter's family is recorded before any catch.
+    const { type1, type2 } = getPokemonSpecies(session.caughtFamilies[0]);
+    for (const type of new Set([type1, type2])) {
+      if (type !== null) {
+        count(system, `win-type-${type}`);
+      }
+    }
+  }
+  return claimAchievements(system);
+}
+
+function claimAchievements(system: PokelockeSystemData): PokelockeUnlockEvent[] {
+  const earned = POKELOCKE_ACHIEVEMENTS.filter(
+    ({ speciesId, counter, goal }) =>
+      !system.permanentStarterUnlocks.includes(speciesId) && getProgress(system, counter) >= goal,
+  );
+  system.permanentStarterUnlocks.push(...earned.map(({ speciesId }) => speciesId));
+  return earned.map(achievement => ({ kind: "achievement", achievement }));
+}
+
+/** The hatchling depends only on the run and the egg, so reloading cannot change it. */
+function hatchEgg(system: PokelockeSystemData, session: PokelockeSessionData): SpeciesId | null {
+  const pool = getEggPool(system);
+  if (pool.length === 0) {
+    return null;
+  }
+  const picker = new SeededPicker(`${session.runId}-egg-${getProgress(system, "caught-total")}`);
+  const speciesId = picker.pick(pool);
+  system.permanentStarterUnlocks.push(speciesId);
+  count(system, "eggs-hatched");
+  return speciesId;
+}
+
+export function getProgress(system: PokelockeSystemData, counter: string): number {
+  return system.achievementProgress[counter] ?? 0;
+}
+
+function count(system: PokelockeSystemData, counter: string): number {
+  const total = getProgress(system, counter) + 1;
+  system.achievementProgress[counter] = total;
+  return total;
+}
+
+function raise(system: PokelockeSystemData, counter: string, value: number): void {
+  system.achievementProgress[counter] = Math.max(getProgress(system, counter), value);
+}

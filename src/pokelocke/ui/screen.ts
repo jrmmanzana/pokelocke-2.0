@@ -1,0 +1,120 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import type { Button } from "#enums/buttons";
+import { TextStyle } from "#enums/text-style";
+import { UiMode } from "#enums/ui-mode";
+import { waitForFade } from "#pokelocke/ui/menu";
+import type { PokelockeScreenUiHandler } from "#ui/pokelocke-screen-ui-handler";
+import { addTextObject } from "#ui/text";
+import type { Hotspot } from "#ui/utils/hotspots";
+
+const NAME_PREFIX = "pokelocke-screen-";
+
+/**
+ * A full-screen Pokelocke menu.
+ * It stays visible behind messages and lists until it is closed, so a screen can be asked again and again:
+ * {@linkcode ask} hands control to the player and resolves with what they picked.
+ */
+export abstract class PokelockeScreen<T> {
+  /** Origin in the top-left corner of the screen. */
+  protected readonly root: Phaser.GameObjects.Container;
+  /** Holds everything that {@linkcode draw} creates, and is emptied before each redraw. */
+  protected readonly layer: Phaser.GameObjects.Container;
+  private resolve: ((value: T) => void) | null = null;
+
+  constructor(name: string) {
+    this.root = globalScene.add.container(0, -globalScene.scaledCanvas.height).setName(`${NAME_PREFIX}${name}`);
+    this.layer = globalScene.add.container(0, 0);
+    // Below every handler, so that messages and lists appear on top, but above screens that are already open.
+    const { ui } = globalScene;
+    ui.addAt(this.root, ui.list.filter(object => object.name.startsWith(NAME_PREFIX)).length);
+  }
+
+  protected abstract draw(): void;
+  public abstract getHotspots(): Hotspot[];
+  /** @returns Whether the button did anything */
+  protected abstract press(button: Button): boolean;
+
+  /** Whether the screen is waiting for the player. */
+  public get isWaiting(): boolean {
+    return this.resolve !== null;
+  }
+
+  /** Redraw everything that depends on game state or on the cursor. */
+  public refresh(): void {
+    this.layer.removeAll(true);
+    this.root.bringToTop(this.layer);
+    this.draw();
+  }
+
+  public async ask(): Promise<T> {
+    const { ui } = globalScene;
+    await waitForFade();
+    this.root.add(this.layer);
+    this.refresh();
+    const handler = ui.handlers[UiMode.POKELOCKE_SCREEN] as PokelockeScreenUiHandler;
+    handler.screen = this;
+    await ui.setMode(UiMode.POKELOCKE_SCREEN);
+    ui.resetModeChain();
+    return new Promise<T>(resolve => {
+      this.resolve = resolve;
+    });
+  }
+
+  /** Open above every other menu, for screens that have a UI handler of their own. */
+  public browse(onDone: () => void): void {
+    this.root.add(this.layer);
+    globalScene.ui.bringToTop(this.root);
+    this.refresh();
+    this.resolve = onDone;
+  }
+
+  public processInput(button: Button): boolean {
+    return this.isWaiting && this.press(button);
+  }
+
+  public close(): void {
+    this.resolve = null;
+    this.root.destroy(true);
+  }
+
+  protected finish(value: T): void {
+    const { resolve } = this;
+    this.resolve = null;
+    resolve?.(value);
+  }
+
+  // #region Drawing helpers
+
+  protected add<O extends Phaser.GameObjects.GameObject>(object: O): O {
+    this.layer.add(object);
+    return object;
+  }
+
+  protected text(x: number, y: number, content: string, size = 60, style: TextStyle = TextStyle.WINDOW) {
+    return this.add(addTextObject(x, y, content, style, { fontSize: `${size}px` }));
+  }
+
+  protected image(x: number, y: number, key: string, frame?: string) {
+    return this.add(globalScene.add.image(x, y, key, frame));
+  }
+
+  /** A flat panel with a darker outline. */
+  protected panel(x: number, y: number, width: number, height: number, fill: number, outline: number) {
+    return this.add(globalScene.add.rectangle(x, y, width, height, fill).setOrigin(0).setStrokeStyle(1, outline));
+  }
+
+  /** A button-like label that lights up while the cursor is on it. */
+  protected button(x: number, y: number, width: number, label: string, selected: boolean) {
+    const panel = this.panel(x, y, width, 14, selected ? 0xf8d858 : 0x404868, selected ? 0xffffff : 0x20243c);
+    this.text(x + width / 2, y + 7, label, 54, selected ? TextStyle.SUMMARY_GOLD : TextStyle.WINDOW).setOrigin(0.5);
+    return panel;
+  }
+
+  // #endregion
+}

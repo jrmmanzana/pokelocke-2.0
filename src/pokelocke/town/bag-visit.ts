@@ -1,0 +1,135 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import type { PlayerPokemon } from "#field/pokemon";
+import { equipPokelockeHeldItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
+import { getPokelockeItemDefinition, type PokelockeItemCategory } from "#pokelocke/items/item-catalog";
+import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { describePokemon } from "#pokelocke/ui/format";
+import { getItemFrame } from "#pokelocke/ui/icons";
+import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
+import { choose, say } from "#pokelocke/ui/menu";
+
+const POCKETS: readonly [name: string, icon: string, category: PokelockeItemCategory][] = [
+  ["Medicine", "potion", "medicine"],
+  ["Poke Balls", "pb", "pokeball"],
+  ["Held items", "leftovers", "heldItem"],
+];
+
+export async function openBag(session: PokelockeSessionData): Promise<void> {
+  const screen = new ListScreen<string>({
+    name: "bag",
+    title: "Bag",
+    art: "pokelocke_bag",
+    colors: { page: 0xd87048, stripe: 0xe08058, panel: 0x983838 },
+    tabs: POCKETS.map(([name, icon, category]) => createPocket(session, name, icon, category)),
+  });
+
+  while (true) {
+    const itemId = await screen.ask();
+    if (itemId === null) {
+      return screen.close();
+    }
+    await useItem(session, itemId);
+  }
+}
+
+function createPocket(
+  session: PokelockeSessionData,
+  name: string,
+  icon: string,
+  category: PokelockeItemCategory,
+): ListTab<string> {
+  return {
+    name,
+    icon,
+    empty: "This pocket is empty.",
+    entries: () =>
+      session.bag.flatMap<ListEntry<string>>(({ itemId, quantity }) => {
+        const item = getPokelockeItemDefinition(itemId);
+        return item?.category === category
+          ? [
+              {
+                label: item.label,
+                value: itemId,
+                description: item.description,
+                detail: `x${quantity}`,
+                icon: getItemFrame(itemId),
+              },
+            ]
+          : [];
+      }),
+  };
+}
+
+async function useItem(session: PokelockeSessionData, itemId: string): Promise<void> {
+  const item = getPokelockeItemDefinition(itemId)!;
+  switch (item.category) {
+    case "pokeball":
+      return say("Poke Balls are thrown in battle, once on every route.");
+    case "medicine": {
+      const patient = await pickPartyMember(
+        `Use the ${item.label} on whom?`,
+        pokemon => canUseMedicine(itemId, pokemon),
+        pokemon => `${pokemon.getNameToRender()} ${pokemon.hp}/${pokemon.getMaxHp()}`,
+      );
+      if (patient === "nobody") {
+        return say("It would not have any effect.");
+      }
+      if (patient && applyMedicine(session, itemId, patient)) {
+        globalScene.playSound("se/restore");
+        await patient.updateInfo(true);
+        await say(`${patient.getNameToRender()} feels better.`);
+      }
+      return;
+    }
+    case "heldItem": {
+      const holder = await pickPartyMember(
+        `Give the ${item.label} to whom?`,
+        () => true,
+        pokemon => {
+          const held = getPokelockeHeldItemSlot(session, pokemon.id);
+          return held
+            ? `${pokemon.getNameToRender()} (${getPokelockeItemDefinition(held.itemId)?.label})`
+            : describePokemon(pokemon);
+        },
+      );
+      if (holder && holder !== "nobody") {
+        await giveItem(session, holder, itemId);
+      }
+    }
+  }
+}
+
+export async function giveItem(session: PokelockeSessionData, pokemon: PlayerPokemon, itemId: string): Promise<void> {
+  const result = equipPokelockeHeldItem(session, pokemon.id, itemId);
+  if (!result.success) {
+    return;
+  }
+  const label = getPokelockeItemDefinition(itemId)!.label;
+  const returned = result.returnedItemId ? getPokelockeItemDefinition(result.returnedItemId)?.label : null;
+  await say(
+    `${pokemon.getNameToRender()} is now holding the ${label}.${returned ? ` The ${returned} went back to the bag.` : ""}`,
+  );
+}
+
+/** @returns The chosen Pokemon, `null` if the player backed out or `"nobody"` if none was eligible */
+export async function pickPartyMember(
+  prompt: string,
+  filter: (pokemon: PlayerPokemon) => boolean = () => true,
+  getLabel: (pokemon: PlayerPokemon) => string = describePokemon,
+): Promise<PlayerPokemon | "nobody" | null> {
+  const candidates = globalScene.getPlayerParty().filter(filter);
+  if (candidates.length === 0) {
+    return "nobody";
+  }
+  return choose<PlayerPokemon | null>(prompt, [
+    ...candidates.map(pokemon => ({ label: getLabel(pokemon), value: pokemon })),
+    { label: "Back", value: null },
+  ]);
+}

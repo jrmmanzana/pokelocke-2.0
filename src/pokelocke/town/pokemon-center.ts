@@ -1,0 +1,35 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import { waitForFade } from "#pokelocke/ui/menu";
+import { fixedInt } from "#utils/common";
+
+/** Fully heal the party. The fallen have already left it by the time the player reaches town. */
+export async function visitPokemonCenter(): Promise<void> {
+  const { ui } = globalScene;
+  await waitForFade();
+  await ui.fadeOut(300);
+  for (const pokemon of globalScene.getPlayerParty()) {
+    if (pokemon.isFainted()) {
+      continue;
+    }
+    pokemon.hp = pokemon.getMaxHp();
+    pokemon.resetStatus(true, false, false, true);
+    for (const move of pokemon.moveset) {
+      move.ppUsed = 0;
+    }
+    void pokemon.updateInfo(true);
+  }
+  globalScene.arena.playerTerasUsed = 0;
+
+  const song = globalScene.playSoundWithoutBgm("heal");
+  if (song) {
+    await new Promise<void>(resolve => globalScene.time.delayedCall(fixedInt(song.totalDuration * 1000), resolve));
+    song.destroy();
+  }
+  await ui.fadeIn(300);
+}

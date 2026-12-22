@@ -1,0 +1,256 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import { type EvolutionItem, pokemonEvolutions } from "#balance/pokemon-evolutions";
+import { allMoves } from "#data/data-lists";
+import type { MoveId } from "#enums/move-id";
+import { PokemonType } from "#enums/pokemon-type";
+import type { PlayerPokemon } from "#field/pokemon";
+import { getPokelockeBagQuantity } from "#pokelocke/items/bag";
+import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
+import { addTaughtMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { pickPartyMember } from "#pokelocke/town/bag-visit";
+import { openMoves } from "#pokelocke/town/pc-visit";
+import { buyPokelockeItem, getHeldItemStock, getMartStock } from "#pokelocke/town/shop-inventory";
+import { getTmsOnSale } from "#pokelocke/town/tm-stock";
+import { hasTownUpgrade, TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
+import type { TownVisitResult } from "#pokelocke/town/town-visit";
+import { describePokemon, formatPrice } from "#pokelocke/ui/format";
+import { getItemFrame } from "#pokelocke/ui/icons";
+import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
+import { choose, confirmChoice, getTypeName, say } from "#pokelocke/ui/menu";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
+
+const REMINDER_PRICE = 500;
+const EVOLUTION_PRICE = 2000;
+
+type Purchase = () => Promise<TownVisitResult>;
+type Evolution = (typeof pokemonEvolutions)[keyof typeof pokemonEvolutions][number];
+
+export async function visitMart(session: PokelockeSessionData): Promise<TownVisitResult> {
+  const screen = new ListScreen<Purchase>({
+    name: "mart",
+    title: "Pokemart",
+    status: () => formatPrice(globalScene.money),
+    art: "pokelocke_mart",
+    colors: { page: 0x4080c8, stripe: 0x4c8cd4, panel: 0x204880 },
+    tabs: [
+      createItemTab(session, "Supplies", "pb", () => getMartStock(session.badges)),
+      whenUnlocked("held-item-shop", createItemTab(session, "Held items", "leftovers", getHeldItems)),
+      whenUnlocked("tm-shop", createTmTab(session)),
+      whenUnlocked("evolution-shop", createEvolutionTab()),
+      whenUnlocked("move-relearner", createReminderTab(session)),
+    ],
+  });
+
+  while (true) {
+    const purchase = await screen.ask();
+    if (!purchase || (await purchase()) === "left") {
+      screen.close();
+      return purchase ? "left" : "stay";
+    }
+  }
+}
+
+function getHeldItems(): string[] {
+  return getHeldItemStock(hasTownUpgrade(globalScene.gameData.pokelocke, "advanced-stock"));
+}
+
+/** Keep a counter closed, but visible, until its milestone has been reached. */
+function whenUnlocked(upgrade: TownUpgradeId, tab: ListTab<Purchase>): ListTab<Purchase> {
+  if (hasTownUpgrade(globalScene.gameData.pokelocke, upgrade)) {
+    return tab;
+  }
+  const { milestone } = TOWN_UPGRADES[upgrade];
+  return { ...tab, entries: () => [], empty: `Closed for now. This counter opens once you ${milestone}.` };
+}
+
+function createItemTab(
+  session: PokelockeSessionData,
+  name: string,
+  icon: string,
+  getStock: () => string[],
+): ListTab<Purchase> {
+  return {
+    name,
+    icon,
+    empty: "Sold out.",
+    entries: () =>
+      getStock().map<ListEntry<Purchase>>(itemId => {
+        const item = getPokelockeItemDefinition(itemId)!;
+        return {
+          label: item.label,
+          detail: formatPrice(item.price),
+          description: `${item.description} You have ${getPokelockeBagQuantity(session, itemId)}.`,
+          icon: getItemFrame(itemId),
+          dimmed: globalScene.money < item.price,
+          value: () => buyItem(session, getStock(), itemId),
+        };
+      }),
+  };
+}
+
+async function buyItem(
+  session: PokelockeSessionData,
+  stock: readonly string[],
+  itemId: string,
+): Promise<TownVisitResult> {
+  const item = getPokelockeItemDefinition(itemId)!;
+  if (!(await canAfford(item.price))) {
+    return "stay";
+  }
+  const affordable = Math.floor(globalScene.money / item.price);
+  const quantity = await choose(`How many ${item.label}s?`, [
+    ...[1, 5, 10]
+      .filter(count => count <= affordable)
+      .map(count => ({ label: `${count} for ${formatPrice(count * item.price)}`, value: count })),
+    { label: "Back", value: 0 },
+  ]);
+  for (let i = 0; i < quantity; i++) {
+    const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
+    if (result.success) {
+      globalScene.money = result.newMoney;
+    }
+  }
+  if (quantity > 0) {
+    globalScene.playSound("se/buy");
+  }
+  return "stay";
+}
+
+function createTmTab(session: PokelockeSessionData): ListTab<Purchase> {
+  return {
+    name: "TMs",
+    icon: "tm_normal",
+    empty: "Sold out.",
+    entries: () =>
+      getTmsOnSale(session.generatedPlan.tmStock, session.badges).map(({ moveId, price }) => {
+        const move = allMoves[moveId];
+        const students = globalScene.getPlayerParty().filter(pokemon => canLearnTm(pokemon, moveId));
+        const names = students.map(pokemon => pokemon.getNameToRender()).join(", ");
+        return {
+          label: move.name,
+          detail: formatPrice(price),
+          description: `${getTypeName(move.type)}, ${move.power > 0 ? `power ${move.power}` : "no damage"}. For: ${names || "nobody in your party"}.`,
+          icon: `tm_${PokemonType[move.type].toLowerCase()}`,
+          dimmed: students.length === 0 || globalScene.money < price,
+          value: () =>
+            teach(session, moveId, price, `Teach ${move.name} to whom?`, pokemon => canLearnTm(pokemon, moveId)),
+        };
+      }),
+  };
+}
+
+function canLearnTm(pokemon: PlayerPokemon, moveId: MoveId): boolean {
+  return (
+    pokemon.compatibleTms.includes(moveId)
+    && !pokemon.moveset.some(move => move.moveId === moveId)
+    && !getSpareMoves(pokemon).includes(moveId)
+  );
+}
+
+async function teach(
+  session: PokelockeSessionData,
+  moveId: MoveId,
+  cost: number,
+  prompt: string,
+  canLearn: (pokemon: PlayerPokemon) => boolean,
+): Promise<TownVisitResult> {
+  if (!(await canAfford(cost))) {
+    return "stay";
+  }
+  const pokemon = await pickPartyMember(prompt, canLearn);
+  if (pokemon === "nobody") {
+    await say(`Nobody in your party can learn ${allMoves[moveId].name}.`);
+  } else if (pokemon) {
+    pay(cost);
+    addTaughtMove(pokemon, moveId);
+    await openMoves(session, pokemon, [moveId]);
+  }
+  return "stay";
+}
+
+function createReminderTab(session: PokelockeSessionData): ListTab<Purchase> {
+  return {
+    name: "Reminder",
+    icon: "big_mushroom",
+    empty: "Nobody in your party has forgotten a move.",
+    entries: () =>
+      globalScene.getPlayerParty().flatMap(pokemon =>
+        getForgottenMoves(pokemon).map(moveId => ({
+          label: `${allMoves[moveId].name} (${pokemon.getNameToRender()})`,
+          detail: formatPrice(REMINDER_PRICE),
+          description: `Remind ${pokemon.getNameToRender()} of a move from before you met. ${allMoves[moveId].effect}`,
+          species: { id: pokemon.species.speciesId, look: { formIndex: pokemon.formIndex } },
+          dimmed: globalScene.money < REMINDER_PRICE,
+          value: async () => {
+            if (await canAfford(REMINDER_PRICE)) {
+              pay(REMINDER_PRICE);
+              addTaughtMove(pokemon, moveId);
+              await openMoves(session, pokemon, [moveId]);
+            }
+            return "stay" as const;
+          },
+        })),
+      ),
+  };
+}
+
+function createEvolutionTab(): ListTab<Purchase> {
+  return {
+    name: "Evolution",
+    icon: "fire_stone",
+    empty: "Nobody in your party can evolve with an item right now.",
+    entries: () =>
+      globalScene.getPlayerParty().flatMap(pokemon =>
+        getItemEvolutions(pokemon).map(evolution => {
+          const target = getPokemonSpecies(evolution.speciesId).getName();
+          return {
+            label: `${pokemon.getNameToRender()} to ${target}`,
+            detail: formatPrice(EVOLUTION_PRICE),
+            description: `Evolve ${describePokemon(pokemon)} into ${target} right away.`,
+            species: { id: evolution.speciesId },
+            dimmed: globalScene.money < EVOLUTION_PRICE,
+            value: () => evolve(pokemon, evolution, target),
+          };
+        }),
+      ),
+  };
+}
+
+function getItemEvolutions(pokemon: PlayerPokemon): Evolution[] {
+  return (pokemonEvolutions[pokemon.species.speciesId] ?? []).filter(
+    evolution => (evolution.evoItem as EvolutionItem) !== 0 && evolution.isValidItemEvolution(pokemon),
+  );
+}
+
+async function evolve(pokemon: PlayerPokemon, evolution: Evolution, target: string): Promise<TownVisitResult> {
+  if (
+    !(await canAfford(EVOLUTION_PRICE))
+    || !(await confirmChoice(`Evolve ${pokemon.getNameToRender()} into ${target}?`))
+  ) {
+    return "stay";
+  }
+  pay(EVOLUTION_PRICE);
+  // It has been paid for, so it cannot be cancelled.
+  globalScene.phaseManager.unshiftNew("EvolutionPhase", pokemon, evolution, pokemon.level, false);
+  return "left";
+}
+
+async function canAfford(cost: number): Promise<boolean> {
+  if (globalScene.money >= cost) {
+    return true;
+  }
+  await say(`That costs ${formatPrice(cost)}, which is more than you have.`);
+  return false;
+}
+
+function pay(cost: number): void {
+  globalScene.money -= cost;
+  globalScene.playSound("se/buy");
+}

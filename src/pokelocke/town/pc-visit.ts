@@ -1,0 +1,202 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
+import { globalScene } from "#app/global-scene";
+import type { MoveId } from "#enums/move-id";
+import { UiMode } from "#enums/ui-mode";
+import type { PlayerPokemon } from "#field/pokemon";
+import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
+import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
+import { clearNewMoves, getNewMoves } from "#pokelocke/rules/move-pool";
+import { depositPokemon, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { giveItem, pickPartyMember } from "#pokelocke/town/bag-visit";
+import type { TownVisitResult } from "#pokelocke/town/town-visit";
+import { BoxScreen } from "#pokelocke/ui/box-screen";
+import { describePokemon, getSavedName } from "#pokelocke/ui/format";
+import { choose, say, waitForFade } from "#pokelocke/ui/menu";
+import { MovesScreen } from "#pokelocke/ui/moves-screen";
+import { SummaryUiMode } from "#ui/summary-ui-handler";
+
+/** Look after the party and the box until the player is done. */
+export async function visitPc(session: PokelockeSessionData): Promise<TownVisitResult> {
+  const screen = new BoxScreen(session);
+  while (true) {
+    const choice = await screen.ask();
+    let result: TownVisitResult = "stay";
+    switch (choice.kind) {
+      case "back":
+        screen.close();
+        return "stay";
+      case "trainAll":
+        result = await trainParty(session);
+        break;
+      case "party":
+        result = await managePartyMember(session, globalScene.getPlayerParty()[choice.index]);
+        break;
+      case "box":
+        await manageBoxed(session, choice.index);
+    }
+    if (result === "left") {
+      screen.close();
+      return "left";
+    }
+  }
+}
+
+async function trainParty(session: PokelockeSessionData): Promise<TownVisitResult> {
+  const cap = session.currentLevelCap;
+  const trainees = globalScene.getPlayerParty().filter(pokemon => pokemon.level < cap);
+  if (trainees.length === 0) {
+    await say(`Everyone is already at the Lv. ${cap} cap.`);
+    return "stay";
+  }
+  for (const pokemon of trainees) {
+    levelUp(pokemon, cap);
+  }
+  return "left";
+}
+
+function levelUp(pokemon: PlayerPokemon, level: number): void {
+  const index = globalScene.getPlayerParty().indexOf(pokemon);
+  globalScene.phaseManager.unshiftNew("PokelockeLevelUpPhase", index, level);
+}
+
+async function giveCandy(session: PokelockeSessionData, pokemon: PlayerPokemon): Promise<TownVisitResult> {
+  const cap = session.currentLevelCap;
+  if (pokemon.level >= cap) {
+    await say(`${pokemon.getNameToRender()} is already at the Lv. ${cap} cap.`);
+    return "stay";
+  }
+  const next = pokemon.level + 1;
+  const level = await choose<number | null>(`${describePokemon(pokemon)}. Up to which level?`, [
+    { label: `Up to Lv. ${cap}`, value: cap },
+    ...(next < cap ? [{ label: `Just one: Lv. ${next}`, value: next }] : []),
+    { label: "Back", value: null },
+  ]);
+  if (level === null) {
+    return "stay";
+  }
+  levelUp(pokemon, level);
+  return "left";
+}
+
+async function managePartyMember(session: PokelockeSessionData, pokemon: PlayerPokemon): Promise<TownVisitResult> {
+  const party = globalScene.getPlayerParty();
+  const newMoves = getNewMoves(session, pokemon.id).length;
+  const action = await choose<"candy" | "moves" | "item" | "summary" | "lead" | "deposit" | "back">(
+    `What about ${pokemon.getNameToRender()}?`,
+    [
+      { label: "Rare Candy", value: "candy" },
+      { label: newMoves > 0 ? `Moves (${newMoves} new)` : "Moves", value: "moves" },
+      { label: "Held item", value: "item" },
+      { label: "Summary", value: "summary" },
+      ...(party.indexOf(pokemon) > 0 ? [{ label: "Make lead", value: "lead" } as const] : []),
+      ...(party.length > 1 ? [{ label: "Send to box", value: "deposit" } as const] : []),
+      { label: "Back", value: "back" },
+    ],
+  );
+
+  switch (action) {
+    case "candy":
+      return giveCandy(session, pokemon);
+    case "moves":
+      await openMoves(session, pokemon);
+      break;
+    case "item":
+      await manageHeldItem(session, pokemon);
+      break;
+    case "summary":
+      await showSummary(pokemon);
+      break;
+    case "lead":
+      party.splice(party.indexOf(pokemon), 1);
+      party.unshift(pokemon);
+      break;
+    case "deposit":
+      deposit(session, pokemon);
+  }
+  return "stay";
+}
+
+/** Its item goes back to the bag, so that it is never stranded in the box. */
+function deposit(session: PokelockeSessionData, pokemon: PlayerPokemon): void {
+  unequipPokelockeHeldItem(session, pokemon.id);
+  depositPokemon(session, pokemon);
+}
+
+async function manageBoxed(session: PokelockeSessionData, index: number): Promise<void> {
+  const isPartyFull = globalScene.getPlayerParty().length >= PLAYER_PARTY_MAX_SIZE;
+  const action = await choose<"withdraw" | "summary" | "back">(
+    `What about ${getSavedName(session.livingBox[index])}?`,
+    [
+      { label: isPartyFull ? "Swap into party" : "Add to party", value: "withdraw" },
+      { label: "Summary", value: "summary" },
+      { label: "Back", value: "back" },
+    ],
+  );
+
+  if (action === "summary") {
+    const pokemon = await loadBoxPokemon(session, index);
+    await showSummary(pokemon);
+    pokemon.destroy();
+  } else if (action === "withdraw") {
+    if (isPartyFull) {
+      const outgoing = await pickPartyMember("Who should go to the box?");
+      if (!outgoing || outgoing === "nobody") {
+        return;
+      }
+      deposit(session, outgoing);
+    }
+    await withdrawPokemon(session, index);
+  }
+}
+
+async function manageHeldItem(session: PokelockeSessionData, pokemon: PlayerPokemon): Promise<void> {
+  const held = getPokelockeHeldItemSlot(session, pokemon.id);
+  const heldLabel = held ? getPokelockeItemLabel(held.itemId) : null;
+  const available = session.bag.filter(entry => getPokelockeItemDefinition(entry.itemId)?.category === "heldItem");
+  if (!held && available.length === 0) {
+    return say("There are no held items in your bag.");
+  }
+
+  const choice = await choose<string | null>(heldLabel ? `Holding the ${heldLabel}.` : "Holding nothing.", [
+    ...available.map(({ itemId }) => ({
+      label: `${getPokelockeItemLabel(itemId)} x${getPokelockeBagQuantity(session, itemId)}`,
+      value: itemId,
+    })),
+    ...(held ? [{ label: "Take item", value: "take" }] : []),
+    { label: "Back", value: null },
+  ]);
+  if (choice === "take") {
+    unequipPokelockeHeldItem(session, pokemon.id);
+    await say(`Took the ${heldLabel} from ${pokemon.getNameToRender()}.`);
+  } else if (choice) {
+    await giveItem(session, pokemon, choice);
+  }
+}
+
+export async function openMoves(
+  session: PokelockeSessionData,
+  pokemon: PlayerPokemon,
+  newMoves: readonly MoveId[] = getNewMoves(session, pokemon.id),
+): Promise<void> {
+  const screen = new MovesScreen(pokemon, newMoves);
+  await screen.ask();
+  clearNewMoves(session, pokemon.id);
+  screen.close();
+}
+
+async function showSummary(pokemon: PlayerPokemon): Promise<void> {
+  const { ui } = globalScene;
+  await waitForFade();
+  await new Promise<void>(resolve => {
+    ui.setMode(UiMode.SUMMARY, pokemon, SummaryUiMode.DEFAULT, 0, () => {
+      ui.setMode(UiMode.MESSAGE).then(resolve);
+    });
+  });
+}
