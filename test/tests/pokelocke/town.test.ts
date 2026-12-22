@@ -112,7 +112,8 @@ describe("Pokelocke malls and specials", () => {
       expect(second?.badges ?? 5).toBeGreaterThanOrEqual(5);
       expect(others).toEqual([]);
       expect(first.shop).toMatchObject({ hasEvolutions: true, hasReminder: true });
-      expect(first.shop.heldItems).toEqual(getHeldItemStock(true));
+      expect(getHeldItemStock(true)).toEqual(expect.arrayContaining(first.shop.heldItems));
+      expect(first.shop.heldItems.length).toBeGreaterThan(25);
       expect(first.shop.tms).toHaveLength(16);
       expect(second?.shop.tms.length ?? 16).toBe(16);
     }

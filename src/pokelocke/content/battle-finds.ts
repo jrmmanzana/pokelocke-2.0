@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { TYPE_BOOSTER_ITEM_IDS } from "#pokelocke/items/item-catalog";
+import { rollItem } from "#pokelocke/content/item-odds";
 import { PokelockeNodeKind, PokelockeStepKind } from "#pokelocke/run/run-node";
 import type { PokelockeBattlePlan } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
+import { getHeldItemStock } from "#pokelocke/town/shop-inventory";
 
 export interface PokelockeFind {
   itemId: string;
@@ -48,47 +49,9 @@ const SUPPLIES: readonly (readonly [itemId: string, quantity: number][])[] = [
   ],
 ];
 
-const COMMON_HELD_ITEMS: readonly string[] = [
-  "sitrus-berry",
-  "lum-berry",
-  "leppa-berry",
-  "enigma-berry",
-  "liechi-berry",
-  "ganlon-berry",
-  "petaya-berry",
-  "apicot-berry",
-  "salac-berry",
-  "lansat-berry",
-  "white-herb",
-  "wide-lens",
-  "quick-claw",
-  "muscle-band",
-  "wise-glasses",
-  "expert-belt",
-  "weakness-policy",
-  ...TYPE_BOOSTER_ITEM_IDS,
-];
-const RARE_HELD_ITEMS: readonly string[] = [
-  "eviolite",
-  "scope-lens",
-  "kings-rock",
-  "shell-bell",
-  "focus-band",
-  "leftovers",
-  "focus-sash",
-  "rocky-helmet",
-  "assault-vest",
-  "life-orb",
-  "choice-band",
-  "choice-specs",
-  "choice-scarf",
-  "flame-orb",
-  "toxic-orb",
-];
-
 /**
  * What winning a trainer battle yields: supplies, or a held item the player does not have yet.
- * Leaders and bosses always give a rare one.
+ * Leaders and bosses always give an item, with better odds of a rare one.
  * The boss of the evil team also gives up a Master Ball, just in time for the legendary.
  * @returns Nothing for some battles; the wild catch of a route has its own reward
  */
@@ -111,9 +74,10 @@ function getBattleFind(
 
   if (isBoss || (isRoute && picker.nextInt(100) < HELD_ITEM_CHANCE)) {
     const owned = new Set([...session.bag, ...session.heldItemSlots].map(({ itemId }) => itemId));
-    const fresh = (isBoss ? RARE_HELD_ITEMS : COMMON_HELD_ITEMS).filter(itemId => !owned.has(itemId));
-    if (fresh.length > 0) {
-      return { itemId: picker.pick(fresh), quantity: 1 };
+    const fresh = getHeldItemStock(true).filter(itemId => !owned.has(itemId));
+    const itemId = rollItem(picker, fresh, isBoss ? "boss" : "trainer", session.badges);
+    if (itemId) {
+      return { itemId, quantity: 1 };
     }
   }
   const [itemId, quantity] = picker.pick(SUPPLIES[session.badges < 2 ? 0 : session.badges < 5 ? 1 : 2]);

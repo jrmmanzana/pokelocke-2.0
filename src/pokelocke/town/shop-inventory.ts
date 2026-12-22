@@ -59,6 +59,7 @@ const HELD_ITEM_STOCK: readonly string[] = [
 ];
 
 const ADVANCED_HELD_ITEM_STOCK: readonly string[] = [
+  "ability-capsule",
   "leftovers",
   "shell-bell",
   "focus-band",
@@ -77,6 +78,7 @@ export function getMartStock(badges: number): string[] {
   return MART_STOCK.filter(([, required]) => badges >= required).map(([itemId]) => itemId);
 }
 
+/** Everything that the held item counter can have. What is there on a given day is rolled in `town-shop.ts`. */
 export function getHeldItemStock(hasAdvancedStock: boolean): string[] {
   return hasAdvancedStock ? [...ADVANCED_HELD_ITEM_STOCK, ...HELD_ITEM_STOCK] : [...HELD_ITEM_STOCK];
 }

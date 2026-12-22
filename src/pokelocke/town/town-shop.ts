@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { rollItem, rollStock } from "#pokelocke/content/item-odds";
 import type { PokelockeNodePlan } from "#pokelocke/run/run-node";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeSystemData, PokelockeTmOffer } from "#pokelocke/run/run-state";
@@ -63,11 +64,12 @@ function countBadges(nodes: readonly PokelockeNodePlan[], node: PokelockeNodePla
 export function getTownShop(session: PokelockeSessionData, system: PokelockeSystemData): TownShop {
   const { badges, generatedPlan } = session;
   const nodeId = peekNextPokelockeBattle(session)?.node.id ?? "";
+  const stockPicker = new SeededPicker(`${session.runSeed}-${nodeId}-stock`);
   if (getMallNodeIds(session).includes(nodeId)) {
     return {
       isMall: true,
       special: null,
-      heldItems: getHeldItemStock(true),
+      heldItems: rollStock(stockPicker, getHeldItemStock(true), "mall", badges),
       tms: getTmsOnSale(generatedPlan.tmStock, badges, 2),
       hasEvolutions: true,
       hasReminder: true,
@@ -78,7 +80,7 @@ export function getTownShop(session: PokelockeSessionData, system: PokelockeSyst
     isMall: false,
     special: null,
     heldItems: hasTownUpgrade(system, "held-item-shop")
-      ? getHeldItemStock(hasTownUpgrade(system, "advanced-stock"))
+      ? rollStock(stockPicker, getHeldItemStock(hasTownUpgrade(system, "advanced-stock")), "mart", badges)
       : [],
     tms: hasTownUpgrade(system, "tm-shop") ? getTmsOnSale(generatedPlan.tmStock, badges) : [],
     hasEvolutions: hasTownUpgrade(system, "evolution-shop"),
@@ -91,13 +93,26 @@ export function getTownShop(session: PokelockeSessionData, system: PokelockeSyst
 
   const missingItems = getHeldItemStock(true).filter(itemId => !shop.heldItems.includes(itemId));
   const isMissing: Record<ShopSpecial, boolean> = {
-    heldItems: missingItems.length > 0,
+    heldItems: !hasTownUpgrade(system, "advanced-stock") || shop.heldItems.length === 0,
     tms: shop.tms.length === 0,
     evolutions: !shop.hasEvolutions,
   };
   shop.special = picker.pickUnique(SPECIALS, SPECIALS.length).find(special => isMissing[special]) ?? null;
   if (shop.special === "heldItems") {
-    shop.heldItems = [...picker.pickUnique(missingItems, SPECIAL_HELD_ITEMS), ...shop.heldItems];
+    const extras: string[] = [];
+    while (extras.length < SPECIAL_HELD_ITEMS) {
+      const itemId = rollItem(
+        picker,
+        missingItems.filter(candidate => !extras.includes(candidate)),
+        "trainer",
+        badges,
+      );
+      if (!itemId) {
+        break;
+      }
+      extras.push(itemId);
+    }
+    shop.heldItems = [...extras, ...shop.heldItems];
   } else if (shop.special === "tms") {
     shop.tms = picker.pickUnique(getTmsOnSale(generatedPlan.tmStock, badges), SPECIAL_TMS);
   } else if (shop.special === "evolutions") {

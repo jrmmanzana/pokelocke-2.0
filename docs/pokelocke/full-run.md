@@ -120,8 +120,12 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - The evil team's boss gives up a Master Ball, and a legendary waits right behind them. From route 11 on, each wild
   Pokemon has a 10% chance of being a lesser legendary (`content/legendaries.ts`). Caught legendaries never carry over as
   a starter.
-- Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, a held item the player does
-  not have yet, or a rare held item from leaders and bosses.
+- Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, or a held item the player does
+  not have yet. Leaders and bosses always give an item.
+- Items are common, uncommon, rare or epic (`content/item-odds.ts`). The odds of each depend on the badges and on the
+  source: a trainer, a boss, a Pokemart or a mall. Before badge 2 no prize is rare, which keeps Choice items and the like
+  out of the early game. Shops roll their held items for every town.
+- The Ability Capsule is the only epic item. It gives a Pokemon its hidden ability.
 - Every shop buys items for half their price, including what the party is holding. Only the Master Ball cannot be sold.
 - Every run has a road network of its own (`run/roads.ts`). A route leads down any road from the last place, so there are
   three to five choices, never three of the same kind. Badges open new places, and long roads then make way for shorter

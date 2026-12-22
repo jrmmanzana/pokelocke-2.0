@@ -9,7 +9,7 @@ import { PokemonType } from "#enums/pokemon-type";
 import { StatusEffect } from "#enums/status-effect";
 import type { ModifierTypeKeys } from "#modifiers/modifier-type";
 
-export type PokelockeItemCategory = "pokeball" | "medicine" | "heldItem";
+export type PokelockeItemCategory = "pokeball" | "medicine" | "heldItem" | "special";
 
 export interface PokelockeMedicineEffect {
   /** HP restored; `"full"` restores everything. */
@@ -128,6 +128,8 @@ const ITEMS: readonly PokelockeItemDefinition[] = [
     medicine: { heal: "full", cures: ANY_STATUS },
   }),
   item("elixir", "Elixir", "medicine", 600, "Restores the PP of every move.", { medicine: { restoresPp: true } }),
+
+  item("ability-capsule", "Ability Capsule", "special", 6000, "Gives a Pokemon its hidden ability. Works once."),
 
   item("sitrus-berry", "Sitrus Berry", "heldItem", 400, "Heals a quarter of the HP once, at half HP.", {
     modifierTypeKey: "BERRY",

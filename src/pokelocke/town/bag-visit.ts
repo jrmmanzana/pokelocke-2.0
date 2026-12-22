@@ -5,7 +5,9 @@
  */
 
 import { globalScene } from "#app/global-scene";
+import { allAbilities } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
+import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/ability-capsule";
 import { equipPokelockeHeldItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, type PokelockeItemCategory } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
@@ -13,12 +15,13 @@ import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { describePokemon } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
-import { choose, say } from "#pokelocke/ui/menu";
+import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
 
 const POCKETS: readonly [name: string, icon: string, category: PokelockeItemCategory][] = [
   ["Medicine", "potion", "medicine"],
   ["Poke Balls", "pb", "pokeball"],
   ["Held items", "leftovers", "heldItem"],
+  ["Special", "ability_capsule", "special"],
 ];
 
 export async function openBag(session: PokelockeSessionData): Promise<void> {
@@ -88,6 +91,8 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
       }
       return;
     }
+    case "special":
+      return openCapsule(session);
     case "heldItem": {
       const holder = await pickPartyMember(
         `Give the ${item.label} to whom?`,
@@ -103,6 +108,25 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
         await giveItem(session, holder, itemId);
       }
     }
+  }
+}
+
+async function openCapsule(session: PokelockeSessionData): Promise<void> {
+  const patient = await pickPartyMember("Who should get their hidden ability?", canUseAbilityCapsule);
+  if (patient === "nobody") {
+    return say("Nobody in your party has a hidden ability left to unlock.");
+  }
+  if (!patient) {
+    return;
+  }
+  const name = patient.getNameToRender();
+  const hidden = allAbilities[patient.getSpeciesForm().abilityHidden];
+  const isSure = await confirmChoice(
+    `${name} has ${patient.getAbility().name}: ${patient.getAbility().description}$${hidden.name}: ${hidden.description}$Change ${patient.getAbility().name} to ${hidden.name}?`,
+  );
+  if (isSure && useAbilityCapsule(session, patient)) {
+    globalScene.playSound("se/restore");
+    await say(`${name} now has ${hidden.name}!`);
   }
 }
 
