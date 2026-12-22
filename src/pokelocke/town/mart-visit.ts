@@ -12,7 +12,7 @@ import { PokemonType } from "#enums/pokemon-type";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
-import { addTaughtMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
+import { addTaughtMove, type ForgottenMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeTmOffer } from "#pokelocke/run/run-state";
 import { pickPartyMember } from "#pokelocke/town/bag-visit";
@@ -256,36 +256,93 @@ async function teach(
   return "stay";
 }
 
+/** The party, with the moves of whoever was clicked listed below them. */
 function createReminderTab(session: PokelockeSessionData): ListTab<Purchase> {
+  const expanded = new Set<number>();
   return {
     name: "Reminder",
     icon: "big_mushroom",
     empty: "Nobody in your party has forgotten a move.",
     entries: () =>
-      globalScene.getPlayerParty().flatMap(pokemon =>
-        getForgottenMoves(pokemon).map(({ moveId, level }) => {
-          const price = getReminderPrice(level);
-          const name = pokemon.getNameToRender();
-          const isReady = pokemon.level >= level;
-          return {
-            label: `${allMoves[moveId].name} (${name})`,
-            detail: isReady ? formatPrice(price) : `Lv. ${level}`,
-            description: `${isReady ? `Remind ${name} of a move from before you met.` : `${name} can have this from Lv. ${level}.`} ${allMoves[moveId].effect}`,
-            species: { id: pokemon.species.speciesId, look: { formIndex: pokemon.formIndex } },
-            dimmed: !isReady || globalScene.money < price,
-            value: async () => {
-              if (!isReady) {
-                await say(`${name} has to reach Lv. ${level} before it can handle ${allMoves[moveId].name}.`);
-              } else if (await canAfford(price)) {
-                pay(price);
-                addTaughtMove(pokemon, moveId);
-                await openMoves(session, pokemon, [moveId]);
-              }
-              return "stay" as const;
-            },
-          };
-        }),
-      ),
+      globalScene.getPlayerParty().flatMap(pokemon => {
+        const moves = getForgottenMoves(pokemon);
+        const isExpanded = moves.length > 0 && expanded.has(pokemon.id);
+        return [
+          createReminderHeading(pokemon, moves, isExpanded, () => {
+            if (!expanded.delete(pokemon.id)) {
+              expanded.add(pokemon.id);
+            }
+          }),
+          ...(isExpanded ? moves.map(move => createReminderOffer(session, pokemon, move)) : []),
+        ];
+      }),
+  };
+}
+
+function getReminderSpecies(pokemon: PlayerPokemon): NonNullable<ListEntry<Purchase>["species"]> {
+  const { species, formIndex, shiny, variant } = pokemon;
+  return { id: species.speciesId, look: { formIndex, shiny, variant } };
+}
+
+/** Greyed out while there is nothing that the Pokemon can be reminded of. */
+function createReminderHeading(
+  pokemon: PlayerPokemon,
+  moves: readonly ForgottenMove[],
+  isExpanded: boolean,
+  toggle: () => void,
+): ListEntry<Purchase> {
+  const name = pokemon.getNameToRender();
+  const ready = moves.filter(({ level }) => pokemon.level >= level).length;
+  const hint = isExpanded ? "Click to close the list." : "Click to see them.";
+  const locked = `The first move for ${name} comes at Lv. ${moves[0]?.level}. ${hint}`;
+  return {
+    label: name,
+    detail:
+      ready > 0 ? `${ready} ${ready === 1 ? "move" : "moves"}` : moves.length > 0 ? `Lv. ${moves[0].level}` : "None",
+    description:
+      moves.length === 0
+        ? `${name} has no forgotten moves.`
+        : ready > 0
+          ? `${name} can be reminded of ${ready} ${ready === 1 ? "move" : "moves"}. ${hint}`
+          : locked,
+    species: getReminderSpecies(pokemon),
+    dimmed: ready === 0,
+    ...(moves.length > 0 ? { isExpanded } : {}),
+    value: async () => {
+      if (moves.length > 0) {
+        toggle();
+      }
+      return "stay";
+    },
+  };
+}
+
+function createReminderOffer(
+  session: PokelockeSessionData,
+  pokemon: PlayerPokemon,
+  { moveId, level }: ForgottenMove,
+): ListEntry<Purchase> {
+  const price = getReminderPrice(level);
+  const name = pokemon.getNameToRender();
+  const move = allMoves[moveId];
+  const isReady = pokemon.level >= level;
+  return {
+    label: move.name,
+    detail: isReady ? formatPrice(price) : `Lv. ${level}`,
+    description: `${isReady ? `Remind ${name} of a move from before you met.` : `${name} can have this from Lv. ${level}.`} ${move.effect}`,
+    species: getReminderSpecies(pokemon),
+    isNested: true,
+    dimmed: !isReady || globalScene.money < price,
+    value: async () => {
+      if (!isReady) {
+        await say(`${name} has to reach Lv. ${level} before it can handle ${move.name}.`);
+      } else if (await canAfford(price)) {
+        pay(price);
+        addTaughtMove(pokemon, moveId);
+        await openMoves(session, pokemon, [moveId]);
+      }
+      return "stay";
+    },
   };
 }
 

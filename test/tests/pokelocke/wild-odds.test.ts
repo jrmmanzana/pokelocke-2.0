@@ -126,6 +126,12 @@ describe("Pokelocke move levels", () => {
     }
   });
 
+  it("never offer a move that does nothing", () => {
+    const moves = getForgottenMoves(create(SpeciesId.SHIFTRY, 60)).map(({ moveId }) => moveId);
+    expect(moves).toContain(MoveId.EXTRASENSORY);
+    expect(moves).not.toContain(MoveId.BIDE);
+  });
+
   it("never let a stone evolution skip ahead, but keep basic moves", () => {
     const arcanine = getSpareMoves(create(SpeciesId.ARCANINE, 14));
     expect(arcanine).not.toContain(MoveId.FLARE_BLITZ);

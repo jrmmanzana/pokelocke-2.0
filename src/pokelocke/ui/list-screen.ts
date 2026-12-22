@@ -25,6 +25,10 @@ export interface ListEntry<V> {
   species?: { id: SpeciesId; look?: IconLook };
   /** Greyed out, but still selectable so that its description can be read. */
   dimmed?: boolean;
+  /** Set for an entry that others belong to: whether they are listed below it. */
+  isExpanded?: boolean;
+  /** Belongs to the entry above, so it is indented and has no icon in the list. */
+  isNested?: boolean;
 }
 
 export interface ListTab<V> {
@@ -154,7 +158,9 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
       }
       const isSelected = this.scroll + row === this.cursor;
       const alpha = entry.dimmed ? (isSelected ? 0.8 : 0.5) : 1;
-      if (entry.species) {
+      if (entry.isNested) {
+        this.add(globalScene.add.rectangle(LIST.x + 27, y + 7, 2, 2, isSelected ? 0xf8f8f8 : 0x787888)).setAlpha(alpha);
+      } else if (entry.species) {
         this.add(addSpeciesIcon(LIST.x + 13, y + 6, entry.species.id, entry.species.look).setScale(0.5)).setAlpha(
           alpha,
         );
@@ -164,9 +170,26 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
           .setAlpha(alpha);
       }
       const style = isSelected ? TextStyle.MESSAGE : TextStyle.WINDOW_ALT;
-      this.darken(this.text(LIST.x + 25, y + 2, entry.label, 60, style), isSelected).setAlpha(alpha);
+      this.darken(this.text(LIST.x + (entry.isNested ? 32 : 25), y + 2, entry.label, 60, style), isSelected).setAlpha(
+        alpha,
+      );
+      const hasArrow = entry.isExpanded !== undefined;
+      if (hasArrow) {
+        const arrow = globalScene.add.triangle(
+          LIST.x + LIST.width - 11,
+          y + 7,
+          0,
+          0,
+          0,
+          6,
+          4,
+          3,
+          isSelected ? 0xf8f8f8 : 0x383848,
+        );
+        this.add(arrow.setAngle(entry.isExpanded ? 90 : 0)).setAlpha(alpha);
+      }
       if (entry.detail) {
-        this.darken(this.text(LIST.x + LIST.width - 8, y + 2, entry.detail, 60, style), isSelected)
+        this.darken(this.text(LIST.x + LIST.width - (hasArrow ? 17 : 8), y + 2, entry.detail, 60, style), isSelected)
           .setOrigin(1, 0)
           .setAlpha(alpha);
       }

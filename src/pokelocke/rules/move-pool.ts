@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { allMoves } from "#data/data-lists";
 import type { MoveId } from "#enums/move-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getReminderLevel } from "#pokelocke/rules/move-levels";
@@ -32,10 +33,13 @@ export interface ForgottenMove {
 export function getForgottenMoves(pokemon: PlayerPokemon): ForgottenMove[] {
   const available = new Set([...pokemon.moveset.map(move => move.moveId), ...getSpareMoves(pokemon)]);
   const everyMove = pokemon.getLevelMoves(1, true, false, true).map(([, moveId]) => moveId);
-  return [...new Set(everyMove)]
-    .filter(moveId => !available.has(moveId))
-    .map(moveId => ({ moveId, level: getReminderLevel(pokemon, moveId) }))
-    .sort((a, b) => a.level - b.level);
+  return (
+    [...new Set(everyMove)]
+      // Moves marked with an N do nothing in this engine.
+      .filter(moveId => !available.has(moveId) && !allMoves[moveId].name.endsWith(" (N)"))
+      .map(moveId => ({ moveId, level: getReminderLevel(pokemon, moveId) }))
+      .sort((a, b) => a.level - b.level)
+  );
 }
 
 /** Teach a move without making the player choose what to forget. It joins the spare moves instead. */
