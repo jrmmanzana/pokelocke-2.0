@@ -8,7 +8,6 @@ import { globalScene } from "#app/global-scene";
 import { allMoves } from "#data/data-lists";
 import { ArenaTagType } from "#enums/arena-tag-type";
 import { MoveCategory } from "#enums/move-category";
-import { MoveId } from "#enums/move-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import { type EffectiveStat, type PermanentStat, Stat } from "#enums/stat";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
@@ -132,9 +131,7 @@ interface LikelyAttack {
 
 /** The attacks the opponent has shown, and while it may hide more, a solid one of each of its types. */
 function getLikelyAttacks(opponent: Pokemon): LikelyAttack[] {
-  const shown = new Set(opponent.getMoveHistory().map(({ move }) => move));
-  shown.delete(MoveId.NONE);
-  shown.delete(MoveId.STRUGGLE);
+  const shown = opponent.waveData.movesShown;
   const attacks = [...shown]
     .map(moveId => allMoves[moveId])
     .filter(move => move.category !== MoveCategory.STATUS)

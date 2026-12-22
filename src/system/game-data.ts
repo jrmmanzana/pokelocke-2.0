@@ -40,6 +40,7 @@ import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
 import * as Modifier from "#modifiers/modifier";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
 import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
+import { isPractice } from "#pokelocke/practice";
 import { upgradePokelockeSession } from "#pokelocke/run/run-generator";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import type { Variant } from "#sprites/variant";
@@ -234,6 +235,9 @@ export class GameData {
   }
 
   public async saveSystem(): Promise<boolean> {
+    if (isPractice()) {
+      return true;
+    }
     globalScene.ui.savingIcon.show();
     const data = this.getSystemSaveData();
 
@@ -476,6 +480,9 @@ export class GameData {
    */
   // TODO: save run history data to server?
   async saveRunHistory(runEntry: SessionSaveData, isVictory: boolean): Promise<boolean> {
+    if (isPractice()) {
+      return true;
+    }
     const runHistoryData = await this.getRunHistoryData();
     // runHistoryData should always return run history or {} empty object
     let timestamps = Object.keys(runHistoryData).map(Number);
@@ -1145,6 +1152,9 @@ export class GameData {
    * To delete an unfinished run instead, use {@linkcode deleteSession}
    */
   async tryClearSession(slotId: number): Promise<[success: boolean, newClear: boolean]> {
+    if (isPractice()) {
+      return [true, false];
+    }
     const [success] = await updateUserInfo();
     if (!success) {
       return [false, false];
@@ -1266,6 +1276,9 @@ export class GameData {
     useCachedSession = false,
     useCachedSystem = false,
   ): Promise<boolean> {
+    if (isPractice()) {
+      return true;
+    }
     if (!skipVerification) {
       const [success] = await updateUserInfo();
       if (!success) {

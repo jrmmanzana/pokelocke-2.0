@@ -311,6 +311,8 @@ export class PokemonWaveData {
   /** Whether the pokemon's ability has been revealed or not */
   // TODO: this doesn't account for passives
   public abilityRevealed = false;
+  /** The moves of its own that this Pokemon has used, which opponents remember even after it switches out */
+  public movesShown: Set<MoveId> = new Set<MoveId>();
 }
 
 /**

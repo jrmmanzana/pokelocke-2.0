@@ -15,6 +15,7 @@ import { Unlockables } from "#enums/unlockables";
 import type { Pokemon } from "#field/pokemon";
 import { BattlePhase } from "#phases/battle-phase";
 import type { EndCardPhase } from "#phases/end-card-phase";
+import { finishPractice, isPractice } from "#pokelocke/practice";
 import { recordFinishedRun } from "#pokelocke/rules/legacy-starters";
 import { recordCatches } from "#pokelocke/rules/unlocks";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -170,6 +171,10 @@ export class GameOverPhase extends BattlePhase {
   }
 
   handleGameOver(): void {
+    if (isPractice()) {
+      void finishPractice(this.isVictory);
+      return;
+    }
     if (globalScene.gameMode.isNuzlockeRoguelite && globalScene.pokelocke) {
       this.recordPokelockeRun(globalScene.pokelocke);
       return;

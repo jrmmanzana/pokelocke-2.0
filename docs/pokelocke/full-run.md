@@ -47,9 +47,17 @@ and the free entry after a sacrifice) against switching (the hit on the way in, 
 Close calls are random. Only a newcomer that can take the hit is considered. Each boss has a temper, bold, balanced
 or careful, that follows from its type (`getBossTemper`) and decides how much its own HP counts. Bosses never switch twice in a row.
 
+Bosses remember every move a Pokemon has used in the battle, even after it switches out (`waveData.movesShown`).
+
 Opponents never cheat. Every decision they take runs inside `withVisibleInfo` (`run/visible-info.ts`), which hides what a
 human opponent could not know: exact stats, held items, unrevealed abilities, moves not used yet and the action the player
 just picked. They never look at the rest of the player's party.
+
+### Practice
+
+On a development server, the title menu has a Practice entry that starts in the town before gym 8 or the Elite Four with a
+random team (`practice.ts`). `?practice=gym8` or `?practice=elite4` in the address does the same, and `&seed=` repeats a
+team. Practice runs are never saved, and end with a page reload.
 
 ### Length
 

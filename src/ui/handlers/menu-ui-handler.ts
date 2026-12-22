@@ -7,6 +7,7 @@ import { Button } from "#enums/buttons";
 import { GameDataType } from "#enums/game-data-type";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
+import { isPractice } from "#pokelocke/practice";
 import type { OptionSelectConfig } from "#ui/abstract-option-select-ui-handler";
 import type { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { BgmBar } from "#ui/bgm-bar";
@@ -483,6 +484,9 @@ export class MenuUiHandler extends MessageUiHandler {
               buttonActions: [],
               fadeOut: () =>
                 globalScene.gameData.saveAll(true, true, true, true).then(() => {
+                  if (isPractice()) {
+                    return window.location.reload();
+                  }
                   globalScene.reset(true);
                 }),
             });

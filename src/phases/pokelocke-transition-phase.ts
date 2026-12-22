@@ -8,6 +8,7 @@ import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewar
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
+import { isPractice } from "#pokelocke/practice";
 import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
@@ -107,7 +108,9 @@ export class PokelockeTransitionPhase extends Phase {
     }
 
     const system = globalScene.gameData.pokelocke;
-    await announceUnlocks(recordCatches(system, session));
+    if (!isPractice()) {
+      await announceUnlocks(recordCatches(system, session));
+    }
     if (!battle.endsNode) {
       return;
     }
@@ -115,6 +118,10 @@ export class PokelockeTransitionPhase extends Phase {
       await say(`Badge ${battle.node.badgeNumber} of 8 earned!`);
     } else if (battle.node.kind === PokelockeNodeKind.EVIL_TEAM) {
       await say(`${session.generatedPlan.evilTeamName} has been driven out!`);
+    }
+
+    if (isPractice()) {
+      return;
     }
 
     const upgrade = unlockTownUpgradeForNode(system, battle.node.id);

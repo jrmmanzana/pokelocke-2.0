@@ -92,6 +92,7 @@ import { LearnMoveSituation } from "#enums/learn-move-situation";
 import { MoveCategory } from "#enums/move-category";
 import { MoveFlags } from "#enums/move-flags";
 import { MoveId } from "#enums/move-id";
+import { MoveResult } from "#enums/move-result";
 import { MoveTarget } from "#enums/move-target";
 import { isIgnorePP, isVirtual, MoveUseMode } from "#enums/move-use-mode";
 import { Nature } from "#enums/nature";
@@ -4521,6 +4522,10 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
       return;
     }
     this.getMoveHistory().push(turnMove);
+    // Moves that never got off the ground were not seen, and called moves say nothing about the moveset
+    if (turnMove.result !== MoveResult.FAIL && this.getMoveset().some(move => move.moveId === turnMove.move)) {
+      this.waveData.movesShown.add(turnMove.move);
+    }
   }
 
   /**

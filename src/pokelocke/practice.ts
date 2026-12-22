@@ -1,0 +1,199 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import { isDev } from "#constants/app-constants";
+import type { PlayerPokemon } from "#field/pokemon";
+import { pickEnemyItem } from "#pokelocke/content/enemy-items";
+import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
+import { addPokelockeBagItem } from "#pokelocke/items/bag";
+import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
+import { addTaughtMove } from "#pokelocke/rules/move-pool";
+import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
+import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
+import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
+import { SeededPicker } from "#pokelocke/run/seeded-picker";
+import { choose, say } from "#pokelocke/ui/menu";
+import { PokemonData } from "#system/pokemon-data";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
+
+/**
+ * Practice runs jump straight to a late challenge with a random team, for trying out its difficulty.
+ * They only exist in development, are never saved, and leave through a page reload,
+ * so that nothing they change in memory can end up in a real save.
+ */
+
+export type PracticeGoal = "gym8" | "elite4";
+
+interface PracticeSetup {
+  label: string;
+  badges: number;
+  money: number;
+  isTarget: (node: PokelockeNodePlan) => boolean;
+  bag: readonly [itemId: string, quantity: number][];
+}
+
+const SETUPS: Readonly<Record<PracticeGoal, PracticeSetup>> = {
+  gym8: {
+    label: "Gym 8",
+    badges: 7,
+    money: 8000,
+    isTarget: node => node.badgeNumber === 8,
+    bag: [
+      ["super-potion", 5],
+      ["hyper-potion", 4],
+      ["full-restore", 1],
+      ["full-heal", 3],
+      ["elixir", 2],
+    ],
+  },
+  elite4: {
+    label: "Elite Four",
+    badges: 8,
+    money: 12000,
+    isTarget: node => node.kind === PokelockeNodeKind.ELITE_FOUR,
+    bag: [
+      ["hyper-potion", 6],
+      ["full-restore", 3],
+      ["full-heal", 4],
+      ["elixir", 3],
+    ],
+  },
+};
+
+/** Held items to swap in, besides those the team already holds. */
+const SPARE_ITEMS = ["leftovers", "choice-band", "choice-specs", "choice-scarf", "scope-lens", "lum-berry"];
+const PARTY_SIZE = 6;
+const BOX_SIZE = 4;
+
+let activeGoal: PracticeGoal | null = null;
+
+export function isPractice(): boolean {
+  return activeGoal !== null;
+}
+
+/** The practice run that the page address asks for. It is only reported once, so that a reload leads to the title. */
+export function takePracticeRequest(): { goal: PracticeGoal; seed: string } | null {
+  if (!isDev) {
+    return null;
+  }
+  const url = new URL(window.location.href);
+  const goal = url.searchParams.get("practice");
+  const seed = url.searchParams.get("seed") || Math.random().toString(36).slice(2, 10);
+  if (goal !== "gym8" && goal !== "elite4") {
+    return null;
+  }
+  url.search = "";
+  window.history.replaceState(null, "", url);
+  return { goal, seed };
+}
+
+function openPractice(goal: PracticeGoal, seed = ""): void {
+  const url = new URL(window.location.href);
+  url.search = new URLSearchParams({ practice: goal, ...(seed ? { seed } : {}) }).toString();
+  window.location.assign(url);
+}
+
+export async function choosePractice(): Promise<boolean> {
+  const goal = await choose<PracticeGoal | null>("Practice with a random team? Nothing in practice is saved.", [
+    { label: SETUPS.gym8.label, value: "gym8" },
+    { label: SETUPS.elite4.label, value: "elite4" },
+    { label: "Back", value: null },
+  ]);
+  if (goal) {
+    openPractice(goal);
+  }
+  return goal !== null;
+}
+
+/** Fill the scene with a practice run that is about to arrive in the town before its challenge. */
+export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<void> {
+  activeGoal = goal;
+  const setup = SETUPS[goal];
+  globalScene.setSeed(seed);
+  globalScene.resetSeed();
+
+  const session = createInitialPokelockeSessionData(seed);
+  const battles = getPokelockeBattleSequence(session.generatedPlan);
+  const start = battles.findIndex(({ node }) => setup.isTarget(node));
+  const { node } = battles[start];
+  session.progress.nextBattleIndex = start;
+  session.progress.settledBattleIndex = start;
+  session.badges = setup.badges;
+  session.currentLevelCap = node.levelCap;
+  globalScene.pokelocke = session;
+  globalScene.money = setup.money;
+
+  const picker = new SeededPicker(`${seed}-practice`);
+  const families = picker.pickUnique(getTrainerSpeciesPool([], 7, 480), PARTY_SIZE + BOX_SIZE);
+  session.caughtFamilies.push(...families);
+  const team = families.map((speciesId, index) => createMember(speciesId, node.levelCap, index));
+  await Promise.all(team.map(pokemon => pokemon.loadAssets(false)));
+
+  const taken = new Set<string>();
+  team.forEach((pokemon, index) => {
+    if (index >= PARTY_SIZE) {
+      session.livingBox.push(new PokemonData(pokemon));
+      pokemon.destroy();
+      return;
+    }
+    globalScene.getPlayerParty().push(pokemon);
+    const itemId = pickEnemyItem(picker, families[index], setup.badges, taken);
+    taken.add(itemId);
+    session.heldItemSlots.push({ pokemonId: pokemon.id, itemId });
+  });
+  for (const itemId of SPARE_ITEMS) {
+    if (!taken.has(itemId)) {
+      addPokelockeBagItem(session, itemId, 1);
+    }
+  }
+  for (const [itemId, quantity] of setup.bag) {
+    addPokelockeBagItem(session, itemId, quantity);
+  }
+  syncPokelockeHeldItemModifiers(globalScene);
+}
+
+function createMember(speciesId: number, level: number, index: number): PlayerPokemon {
+  let pokemon: PlayerPokemon;
+  globalScene.executeWithSeedOffset(() => {
+    const species = getPokemonSpecies(getPokemonSpecies(speciesId).getTrainerSpeciesForLevel(level, true));
+    pokemon = globalScene.addPlayerPokemon(species, level);
+    pokemon.setVisible(false);
+    pokemon.generateAndPopulateMoveset();
+  }, index + 1);
+  const levelMoves = new Set(pokemon!.getLevelMoves(1, true).map(([, moveId]) => moveId));
+  for (const { moveId } of pokemon!.moveset) {
+    if (!levelMoves.has(moveId)) {
+      // Keeps the move available after it is swapped out.
+      addTaughtMove(pokemon!, moveId);
+    }
+  }
+  return pokemon!;
+}
+
+/** Report how a practice run went, then leave for another one or the title screen. */
+export async function finishPractice(isVictory: boolean): Promise<void> {
+  const { pokelocke: session } = globalScene;
+  if (!session || !activeGoal) {
+    return window.location.reload();
+  }
+  const fallen = session.deathBox.length;
+  await say(
+    isVictory
+      ? `You beat the Champion! Pokemon lost: ${fallen}.`
+      : `Your party has fallen. Pokemon lost: ${fallen}. Badges: ${session.badges}.`,
+  );
+  const next = await choose<"same" | "new" | "title">("Practice again?", [
+    { label: "Same team", value: "same" },
+    { label: "New team", value: "new" },
+    { label: "Title", value: "title" },
+  ]);
+  if (next === "title") {
+    window.location.reload();
+  } else {
+    openPractice(activeGoal, next === "same" ? session.runSeed : "");
+  }
+}

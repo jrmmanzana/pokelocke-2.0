@@ -5,7 +5,7 @@ import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
 import { Phase } from "#app/phase";
-import { bypassLogin } from "#constants/app-constants";
+import { bypassLogin, isDev } from "#constants/app-constants";
 import { getDailyRunStarters, startDailyEventChallenges } from "#data/daily-seed/daily-run";
 import { modifierTypes } from "#data/data-lists";
 import { Gender } from "#data/gender";
@@ -16,6 +16,7 @@ import { UiMode } from "#enums/ui-mode";
 import { getBiomeKey } from "#field/arena";
 import type { Modifier } from "#modifiers/modifier";
 import { getDailyRunStarterModifiers, regenerateModifierPoolThresholds } from "#modifiers/modifier-type";
+import { choosePractice, type PracticeGoal, setUpPractice, takePracticeRequest } from "#pokelocke/practice";
 import { vouchers } from "#system/voucher";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
@@ -42,6 +43,11 @@ export class TitlePhase extends Phase {
       globalScene.playBgm("winter_title", true);
     } else {
       globalScene.playBgm("title", true);
+    }
+
+    const practice = takePracticeRequest();
+    if (practice) {
+      return this.startPractice(practice.goal, practice.seed);
     }
 
     const lastSlot = await this.checkLastSaveSlot();
@@ -74,6 +80,18 @@ export class TitlePhase extends Phase {
       console.error(err);
       return NO_SAVE_SLOT;
     }
+  }
+
+  private async startPractice(goal: PracticeGoal, seed: string): Promise<void> {
+    await globalScene.ui.setMode(UiMode.MESSAGE);
+    globalScene.gameMode = getGameMode(GameModes.NUZLOCKE_ROGUELITE);
+    globalScene.newArena(globalScene.gameMode.getStartingBiome());
+    await setUpPractice(goal, seed);
+    globalScene.startPokelockePrep();
+    globalScene.arena.init();
+    globalScene.playBgm();
+    globalScene.phaseManager.pushNew("PokelockeTransitionPhase");
+    super.end();
   }
 
   private async showOptions(lastSessionSlot: number): Promise<void> {
@@ -137,6 +155,19 @@ export class TitlePhase extends Phase {
         keepOpen: true,
       },
     );
+    if (isDev) {
+      options.splice(-1, 0, {
+        label: "Practice",
+        handler: () => {
+          void choosePractice().then(isLeaving => {
+            if (!isLeaving) {
+              void this.showOptions(lastSessionSlot);
+            }
+          });
+          return true;
+        },
+      });
+    }
     const config: OptionSelectConfig = {
       options,
       noCancel: true,

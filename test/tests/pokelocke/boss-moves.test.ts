@@ -221,6 +221,20 @@ describe("Pokelocke bosses", () => {
       expect(thresholds[2] ?? 101).toBeLessThan(thresholds[0] ?? 101);
     });
 
+    it("remembers the moves it has seen after a switch", async () => {
+      const [enemy, player] = await start(SpeciesId.SNORLAX, [MoveId.BODY_SLAM], SpeciesId.MILOTIC);
+      vi.spyOn(player, "getMoveset").mockReturnValue([new PokemonMove(MoveId.FOCUS_BLAST)]);
+      const danger = () => withVisibleInfo(() => getDanger(enemy, player)).share;
+      const before = danger();
+      player.pushMoveHistory({ move: MoveId.FOCUS_BLAST, targets: [], useMode: MoveUseMode.NORMAL });
+      const after = danger();
+      expect(after).toBeGreaterThan(before);
+      player.resetSummonData();
+      expect(danger()).toBe(after);
+      player.resetWaveData();
+      expect(danger()).toBe(before);
+    });
+
     it("stays in an even fight", async () => {
       const [enemy] = await start(SpeciesId.SNORLAX, [MoveId.BODY_SLAM], SpeciesId.MILOTIC);
       addToBench(SpeciesId.VENUSAUR, [MoveId.GIGA_DRAIN]);
