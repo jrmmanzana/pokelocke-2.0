@@ -5,7 +5,6 @@
  */
 
 import { BiomeId } from "#enums/biome-id";
-import { getBiomeName } from "#utils/common";
 
 /**
  * Biomes offered on routes, grouped by how far into the run they start to appear.
@@ -27,7 +26,7 @@ export function getRouteBiomePool(badges: number): BiomeId[] {
   return unlocked.slice(-12);
 }
 
-/** Short hints shown next to each biome when choosing a route. */
+/** Short hints shown for each biome when choosing a route. */
 export const BIOME_THEMES: Partial<Record<BiomeId, string>> = {
   [BiomeId.PLAINS]: "Normal, Electric",
   [BiomeId.GRASS]: "Grass, Normal",
@@ -56,8 +55,3 @@ export const BIOME_THEMES: Partial<Record<BiomeId, string>> = {
   [BiomeId.WASTELAND]: "Dragon",
   [BiomeId.ABYSS]: "Dark",
 };
-
-export function getBiomeLabel(biome: BiomeId): string {
-  const theme = BIOME_THEMES[biome];
-  return theme ? `${getBiomeName(biome)} (${theme})` : getBiomeName(biome);
-}

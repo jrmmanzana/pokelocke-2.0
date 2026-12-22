@@ -9,7 +9,7 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 1. settles the last battle (used-up held items, deaths, route item, badge, town upgrade)
 2. ends the run after the Champion
 3. opens town if one is due
-4. asks for a biome at the start of a route, or commits to a gym
+4. shows the region map to pick the next place at the start of a route, or commits to a gym
 5. opens the field kit (party and bag side by side) when there is no town in between, since items cannot be used in battle
 6. starts the next battle
 
@@ -27,8 +27,8 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
 | `src/pokelocke/rules/unlocks.ts` | Counting catches and wins, granting achievements and eggs |
 | `src/pokelocke/rules/move-pool.ts` | Which moves can be swapped in |
-| `src/pokelocke/ui/` | The screens: town, bag and mart (`list-screen.ts`), box, moves, starters |
-| `src/pokelocke/assets/` | Logo and town art, drawn by `scripts/pokelocke/generate_art.py` |
+| `src/pokelocke/ui/` | The screens: town, region map (`route-screen.ts`), bag and mart (`list-screen.ts`), box, moves, starters |
+| `src/pokelocke/assets/` | Logo and town art and the region map, drawn by `scripts/pokelocke/generate_art.py` |
 | `src/phases/pokelocke-*.ts` | Everything the player sees between battles |
 
 ## Changing Balance

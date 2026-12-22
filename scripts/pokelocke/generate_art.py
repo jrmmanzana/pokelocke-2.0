@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Draws Pokelocke's own pixel art. Run from the repository root; needs Pillow."""
 
+import math
 import random
 from pathlib import Path
 
@@ -383,6 +384,230 @@ def town():
     img.save(OUT / "town.png")
 
 
+# Where each biome is: keep in step with MAP_SPOTS in route-screen.ts. The color is that of the land around it.
+MAP_SPOTS = {
+    "snowy_forest": (40, 48, (226, 238, 246)),
+    "ice_cave": (76, 40, (196, 226, 244)),
+    "mountain": (112, 50, (160, 150, 130)),
+    "cave": (146, 42, (150, 122, 98)),
+    "ruins": (182, 50, (198, 184, 134)),
+    "graveyard": (216, 42, (126, 128, 120)),
+    "abyss": (250, 51, (86, 74, 106)),
+    "wasteland": (284, 43, (146, 98, 100)),
+    "forest": (32, 78, (72, 144, 82)),
+    "lake": (65, 71, (118, 192, 112)),
+    "grass": (98, 81, (132, 206, 110)),
+    "plains": (131, 73, (162, 216, 122)),
+    "tall_grass": (164, 82, (98, 180, 88)),
+    "construction_site": (197, 74, (204, 176, 122)),
+    "factory": (229, 83, (164, 164, 168)),
+    "power_plant": (260, 75, (188, 188, 150)),
+    "volcano": (291, 78, (128, 82, 74)),
+    "jungle": (34, 109, (50, 126, 70)),
+    "swamp": (66, 102, (120, 134, 88)),
+    "meadow": (98, 112, (160, 222, 132)),
+    "fairy_cave": (131, 104, (220, 178, 212)),
+    "beach": (163, 113, (244, 226, 164)),
+    "sea": (197, 122, None),
+    "badlands": (231, 111, (204, 130, 92)),
+    "desert": (262, 105, (236, 206, 136)),
+    "seabed": (294, 122, None),
+}
+
+
+def landmark(d, name, x, y):
+    """A small picture standing on (x, y)."""
+
+    def tree(tx, ty, color, snow=False):
+        d.rectangle([tx - 1, ty - 2, tx, ty], fill=(112, 76, 48))
+        d.polygon([(tx - 5, ty - 3), (tx, ty - 13), (tx + 4, ty - 3)], fill=INK)
+        d.polygon([(tx - 4, ty - 4), (tx, ty - 11), (tx + 3, ty - 4)], fill=color)
+        if snow:
+            d.polygon([(tx - 2, ty - 8), (tx, ty - 11), (tx + 1, ty - 8)], fill=WHITE)
+
+    def peak(px, py, w, h, color, cap=None):
+        d.polygon([(px - w - 1, py), (px, py - h - 2), (px + w + 1, py)], fill=INK)
+        d.polygon([(px - w + 1, py - 1), (px, py - h), (px + w - 1, py - 1)], fill=color)
+        d.polygon([(px, py - h), (px + w - 1, py - 1), (px + 1, py - 1)], fill=mix(color, INK, 0.25))
+        if cap:
+            d.polygon([(px - w // 3, py - h * 2 // 3), (px, py - h), (px + w // 3, py - h * 2 // 3)], fill=cap)
+
+    def cavern(color, hole):
+        d.pieslice([x - 11, y - 11, x + 10, y + 11], 180, 360, fill=INK)
+        d.pieslice([x - 10, y - 10, x + 9, y + 10], 180, 360, fill=color)
+        d.pieslice([x - 4, y - 6, x + 4, y + 6], 180, 360, fill=hole)
+
+    def tufts(color, height, spots):
+        for tx, ty in spots:
+            for dx in (-2, 0, 2):
+                d.line([x + tx, y + ty, x + tx + dx, y + ty - height], fill=color)
+
+    def box(x0, y0, x1, y1, color):
+        d.rectangle([x + x0 - 1, y + y0 - 1, x + x1 + 1, y + y1 + 1], fill=INK)
+        d.rectangle([x + x0, y + y0, x + x1, y + y1], fill=color)
+
+    def waves(color):
+        for wx, wy in ((-9, -6), (1, -8), (-3, -2), (6, -1)):
+            d.arc([x + wx, y + wy, x + wx + 4, y + wy + 3], 180, 360, fill=color)
+            d.arc([x + wx + 4, y + wy, x + wx + 8, y + wy + 3], 180, 360, fill=color)
+
+    if name in ("forest", "jungle", "snowy_forest"):
+        color = {"forest": (46, 124, 66), "jungle": (24, 100, 60), "snowy_forest": (86, 140, 130)}[name]
+        for tx, ty in ((-7, -3), (6, -3), (0, 1)):
+            tree(x + tx, y + ty, color, name == "snowy_forest")
+    elif name == "mountain":
+        peak(x - 6, y - 1, 7, 10, (140, 128, 112))
+        peak(x + 3, y + 1, 9, 15, (156, 144, 124), WHITE)
+    elif name == "volcano":
+        peak(x, y + 1, 12, 15, (112, 66, 62), (250, 120, 50))
+        d.line([x, y - 12, x - 3, y - 4], fill=(250, 120, 50))
+        d.ellipse([x + 1, y - 20, x + 7, y - 15], fill=(120, 112, 118))
+    elif name == "cave":
+        cavern((166, 136, 108), INK)
+    elif name == "ice_cave":
+        cavern((168, 214, 240), (44, 84, 138))
+        d.line([x - 6, y - 5, x - 3, y - 8], fill=WHITE)
+    elif name == "fairy_cave":
+        cavern((236, 156, 206), (120, 50, 120))
+        for sx, sy in ((-9, -12), (8, -13), (0, -13)):
+            d.line([x + sx - 1, y + sy, x + sx + 1, y + sy], fill=WHITE)
+            d.line([x + sx, y + sy - 1, x + sx, y + sy + 1], fill=WHITE)
+    elif name == "abyss":
+        d.ellipse([x - 11, y - 9, x + 11, y + 1], fill=INK)
+        d.ellipse([x - 8, y - 7, x + 8, y - 1], fill=(92, 52, 140))
+        d.ellipse([x - 4, y - 5, x + 4, y - 2], fill=(16, 8, 28))
+    elif name == "ruins":
+        for px, top in ((-8, -10), (-1, -7), (6, -11)):
+            box(px, top, px + 3, 0, (222, 212, 172))
+        box(-9, 0, 10, 1, (190, 176, 130))
+    elif name == "graveyard":
+        for px, py in ((-7, -2), (5, -2), (-1, 1)):
+            box(px - 2, py - 7, px + 2, py, (176, 182, 190))
+            d.line([x + px, y + py - 6, x + px, y + py - 3], fill=INK)
+            d.line([x + px - 1, y + py - 5, x + px + 1, y + py - 5], fill=INK)
+    elif name == "wasteland":
+        for px, h in ((-7, 9), (0, 14), (7, 8)):
+            d.polygon([(x + px - 4, y + 1), (x + px + 1, y - h - 1), (x + px + 4, y + 1)], fill=INK)
+            d.polygon([(x + px - 2, y), (x + px + 1, y - h + 2), (x + px + 2, y)], fill=(178, 90, 96))
+    elif name == "lake":
+        d.ellipse([x - 12, y - 9, x + 12, y + 2], fill=(56, 120, 170))
+        d.ellipse([x - 11, y - 8, x + 11, y + 1], fill=(96, 178, 232))
+        d.line([x - 5, y - 5, x + 1, y - 5], fill=(206, 238, 255))
+        d.line([x, y - 2, x + 6, y - 2], fill=(206, 238, 255))
+    elif name == "swamp":
+        d.ellipse([x - 12, y - 7, x + 11, y + 2], fill=(74, 96, 78))
+        d.ellipse([x - 9, y - 5, x + 8, y], fill=(104, 126, 100))
+        for rx in (-7, 0, 6):
+            d.line([x + rx, y - 1, x + rx, y - 9], fill=(52, 74, 44))
+            d.rectangle([x + rx - 1, y - 11, x + rx, y - 8], fill=(124, 80, 48))
+    elif name == "plains":
+        tufts((104, 170, 78), 3, ((-8, -3), (1, -7), (8, -1), (-2, 0)))
+    elif name == "grass":
+        tufts((66, 146, 64), 5, ((-8, -4), (-1, -7), (7, -4), (-4, 1), (4, 1)))
+    elif name == "tall_grass":
+        tufts((36, 112, 52), 9, ((-8, -1), (-4, 0), (0, -1), (4, 0), (8, -1)))
+    elif name == "meadow":
+        for fx, fy, c in ((-8, -5, (250, 120, 160)), (0, -8, WHITE), (7, -4, (255, 220, 90)), (-3, 0, (255, 220, 90)), (4, 1, (250, 120, 160))):
+            d.point([(x + fx - 1, y + fy), (x + fx + 1, y + fy), (x + fx, y + fy - 1), (x + fx, y + fy + 1)], fill=c)
+            d.point((x + fx, y + fy), fill=(210, 140, 40))
+    elif name == "construction_site":
+        box(-3, -2, 8, 1, (188, 116, 66))
+        d.line([x - 7, y + 1, x - 7, y - 15], fill=INK, width=3)
+        d.line([x - 7, y, x - 7, y - 14], fill=(250, 190, 50))
+        d.line([x - 10, y - 14, x + 9, y - 14], fill=INK, width=3)
+        d.line([x - 9, y - 14, x + 8, y - 14], fill=(250, 190, 50))
+        d.line([x + 6, y - 12, x + 6, y - 6], fill=INK)
+    elif name == "factory":
+        for cx in (-7, -1):
+            box(cx, -13, cx + 2, -5, (200, 104, 84))
+        box(-9, -6, 9, 1, (150, 158, 176))
+        for wx in (-7, -2, 3):
+            d.rectangle([x + wx, y - 4, x + wx + 2, y - 2], fill=(255, 226, 120))
+    elif name == "power_plant":
+        box(-9, -7, 9, 1, (116, 126, 150))
+        d.polygon([(x + 2, y - 15), (x - 5, y - 5), (x, y - 5), (x - 2, y + 2), (x + 6, y - 8), (x + 1, y - 8)], fill=INK)
+        d.polygon([(x + 1, y - 13), (x - 3, y - 6), (x + 1, y - 6), (x - 1, y), (x + 4, y - 7), (x, y - 7)], fill=(255, 224, 70))
+    elif name == "beach":
+        d.line([x - 4, y, x - 1, y - 11], fill=(132, 90, 56), width=2)
+        for ex, ey in ((-9, -9), (-7, -14), (4, -14), (7, -9)):
+            d.line([x - 1, y - 12, x + ex, y + ey], fill=(42, 130, 70), width=2)
+        d.ellipse([x + 4, y - 3, x + 8, y + 1], fill=(240, 90, 90))
+    elif name == "sea":
+        waves((226, 246, 255))
+    elif name == "badlands":
+        for px, w, h in ((-6, 4, 8), (4, 5, 12)):
+            box(px - w, -h, px + w, 1, (206, 122, 82))
+            d.line([x + px - w, y - h + 3, x + px + w, y - h + 3], fill=(240, 176, 122))
+            d.line([x + px - w, y - h + 6, x + px + w, y - h + 6], fill=(166, 86, 62))
+    elif name == "desert":
+        d.pieslice([x - 13, y - 5, x + 3, y + 7], 180, 360, fill=(214, 178, 104))
+        d.line([x + 5, y + 1, x + 5, y - 11], fill=(54, 130, 74), width=3)
+        d.line([x + 1, y - 7, x + 1, y - 4, x + 5, y - 4], fill=(54, 130, 74), width=2)
+        d.line([x + 9, y - 9, x + 9, y - 6, x + 5, y - 6], fill=(54, 130, 74), width=2)
+    elif name == "seabed":
+        d.ellipse([x - 12, y - 9, x + 12, y + 3], fill=(26, 74, 142))
+        for cx, c in ((-6, (250, 120, 140)), (1, (250, 176, 90)), (7, (220, 110, 200))):
+            d.line([x + cx, y, x + cx, y - 6], fill=c)
+            d.line([x + cx - 2, y - 5, x + cx, y - 2, x + cx + 2, y - 5], fill=c)
+
+
+def region_map():
+    """The whole region from above. Every pixel of land belongs to the nearest biome."""
+    rng = random.Random(11)
+    w, h = 320, 180
+    waves = [(rng.uniform(0.03, 0.16), rng.uniform(0.03, 0.16), rng.uniform(0, 6.3)) for _ in range(7)]
+
+    def noise(x, y, shift):
+        return sum(math.sin(x * a + y * b + c + shift) for a, b, c in waves) / len(waves)
+
+    ground = {}
+    for y in range(h):
+        for x in range(w):
+            wx, wy = x + noise(x, y, 0) * 12, y + noise(x, y, 2) * 9
+            name = min(MAP_SPOTS, key=lambda n: (MAP_SPOTS[n][0] - wx) ** 2 + ((MAP_SPOTS[n][1] - 4 - wy) * 1.15) ** 2)
+            edge = min(x - 9, w - 10 - x, y - 24, 130 - y) + noise(x, y, 4) * 9
+            ground[x, y] = name if edge > 0 and MAP_SPOTS[name][2] else None
+    img = Image.new("RGBA", (w, h))
+    px = img.load()
+    for (x, y), name in ground.items():
+        shore = min(
+            (abs(dx) + abs(dy) for dx in range(-4, 5) for dy in range(-4, 5) if bool(ground.get((x + dx, y + dy))) != bool(name)),
+            default=9,
+        )
+        if name:
+            color = MAP_SPOTS[name][2]
+            if shore <= 2:
+                color = (246, 230, 176)
+            elif ground.get((x + 1, y)) != name or ground.get((x, y + 1)) != name:
+                color = mix(color, INK, 0.12)[:3]
+            elif rng.random() < 0.06:
+                color = mix(color, WHITE if rng.random() < 0.5 else INK, 0.12)[:3]
+        else:
+            color = (150, 214, 244) if shore <= 2 else (108, 184, 234) if shore <= 4 else (76, 152, 216)
+            if shore > 4 and (x // 3 + y * 5) % 23 == 0 and y % 4 == 0:
+                color = (98, 172, 228)
+        px[x, y] = (*color, 255)
+    d = ImageDraw.Draw(img)
+    for name, (x, y, _) in sorted(MAP_SPOTS.items(), key=lambda spot: spot[1][1]):
+        landmark(d, name, x, y)
+    img.save(OUT / "map.png")
+
+
+def pin():
+    """A location pin, with its tip at the bottom center."""
+    img = Image.new("RGBA", (17, 22), CLEAR)
+    d = ImageDraw.Draw(img)
+    red, light, dark = (232, 56, 60, 255), (255, 146, 136, 255), (164, 28, 48, 255)
+    d.ellipse([1, 1, 15, 15], fill=red)
+    d.polygon([(2, 11), (14, 11), (8, 20)], fill=red)
+    d.line([(14, 11), (9, 19)], fill=dark)
+    d.arc([1, 1, 15, 15], 290, 60, fill=dark)
+    d.arc([2, 2, 14, 14], 180, 270, fill=light)
+    d.ellipse([5, 5, 11, 11], fill=dark)
+    d.ellipse([5, 5, 10, 10], fill=WHITE)
+    outline(img, INK).save(OUT / "pin.png")
+
+
 def item_icons():
     """Icons for held items that the item atlas lacks, as a strip of 32x32 frames."""
     strip = Image.new("RGBA", (128, 32), CLEAR)
@@ -443,6 +668,8 @@ def main():
     bag().save(OUT / "bag.png")
     memorial().save(OUT / "memorial.png")
     town()
+    region_map()
+    pin()
     item_icons()
 
 

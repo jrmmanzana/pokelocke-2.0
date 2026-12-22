@@ -3,7 +3,6 @@ import { Phase } from "#app/phase";
 import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
-import { getBiomeLabel } from "#pokelocke/content/biome-route-pools";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
@@ -23,7 +22,8 @@ import {
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { TOWN_UPGRADES, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
 import { FieldKitScreen } from "#pokelocke/ui/field-kit-screen";
-import { choose, getTypeName, say } from "#pokelocke/ui/menu";
+import { getTypeName, say } from "#pokelocke/ui/menu";
+import { RouteScreen } from "#pokelocke/ui/route-screen";
 import { announceUnlocks } from "#pokelocke/ui/unlocks";
 
 /**
@@ -79,7 +79,7 @@ export class PokelockeTransitionPhase extends Phase {
       kit.close();
     }
     if (startsNode) {
-      await this.enterNode(next.node);
+      await this.enterNode(session, next.node);
     }
 
     phaseManager.pushNew("NewBattlePhase", true);
@@ -151,9 +151,9 @@ export class PokelockeTransitionPhase extends Phase {
     await say(fallen === 0 ? "Not a single Pokemon was lost along the way." : `${fallen} Pokemon fell along the way.`);
   }
 
-  private async enterNode(node: PokelockeNodePlan): Promise<void> {
+  private async enterNode(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {
     if (node.kind === PokelockeNodeKind.ROUTE) {
-      node.selectedBiome ??= await this.chooseBiome(node);
+      node.selectedBiome ??= await this.chooseBiome(session, node);
       this.travelTo(node.selectedBiome);
       return;
     }
@@ -173,11 +173,11 @@ export class PokelockeTransitionPhase extends Phase {
     }
   }
 
-  private chooseBiome(node: PokelockeNodePlan): Promise<BiomeId> {
-    return choose(
-      `${node.label}: where will you go? Each route has one catch.`,
-      (node.biomeChoices ?? []).map(biome => ({ label: getBiomeLabel(biome), value: biome })),
-    );
+  private async chooseBiome(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<BiomeId> {
+    const map = new RouteScreen(session, node);
+    const biome = await map.ask();
+    map.close();
+    return biome;
   }
 
   private travelTo(biome: BiomeId): void {
