@@ -223,6 +223,7 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
       height: 19,
       selected: false,
       select: () => this.openTab(index).refresh(),
+      direct: true,
     }));
     return [...rows, ...tabs, this.getBackHotspot()];
   }

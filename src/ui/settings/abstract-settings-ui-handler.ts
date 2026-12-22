@@ -389,6 +389,7 @@ export class AbstractSettingsUiHandler extends MessageUiHandler {
           this.setCursor(row);
           this.setOptionCursor(index, option, true);
         },
+        direct: true,
       }));
       return [
         {

@@ -286,6 +286,15 @@ export class UI extends Phaser.GameObjects.Container {
     return handler.processClick(x, y);
   }
 
+  /** Point the mouse at a spot, in 320x180 screen coordinates. */
+  processHover(x: number, y: number): void {
+    const handler = this.getHandler();
+    if (this.overlayActive || (handler instanceof AwaitableUiHandler && handler.tutorialActive)) {
+      return;
+    }
+    handler.processHover(x, y);
+  }
+
   showTextPromise(text: string, callbackDelay = 0, prompt = true, promptDelay?: number | null): Promise<void> {
     return new Promise<void>(resolve => {
       this.showText(text ?? "", null, () => resolve(), callbackDelay, prompt, promptDelay);

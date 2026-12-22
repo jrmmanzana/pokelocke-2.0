@@ -12,12 +12,14 @@ export interface Hotspot {
   y: number;
   width: number;
   height: number;
-  /** Whether the cursor is already here, in which case a click confirms. */
+  /** Whether the cursor is already here. */
   selected: boolean;
   /** Move the cursor here. */
   select: () => void;
-  /** What a click on the selected spot does, if not the same as the action button. */
+  /** What a click does once the cursor is here, if not the same as the action button. */
   confirm?: () => void;
+  /** Whether {@linkcode select} is all there is to it, e.g. for tabs and arrows. Pointing there does nothing. */
+  direct?: boolean;
 }
 
 type Bounded = Phaser.GameObjects.GameObject & { getBounds: () => Phaser.Geom.Rectangle };
@@ -35,6 +37,10 @@ export function getScreenArea(object: Bounded, padding = 0): Pick<Hotspot, "x" |
 }
 
 /** @returns The topmost hotspot under a point; later entries are on top. */
-export function findHotspot(hotspots: readonly Hotspot[], x: number, y: number): Hotspot | null {
+export function findHotspot<H extends Pick<Hotspot, "x" | "y" | "width" | "height">>(
+  hotspots: readonly H[],
+  x: number,
+  y: number,
+): H | null {
   return hotspots.findLast(s => x >= s.x && x < s.x + s.width && y >= s.y && y < s.y + s.height) ?? null;
 }

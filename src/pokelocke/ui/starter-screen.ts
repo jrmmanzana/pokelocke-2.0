@@ -20,7 +20,7 @@ import {
 import { isLegendaryStarter } from "#pokelocke/rules/unlocks";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
-import { choose, confirmChoice, getTypeName, type MenuOption } from "#pokelocke/ui/menu";
+import { choose, getTypeName, type MenuOption } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { FilterTextRow } from "#ui/filter-text";
 import type { Hotspot } from "#ui/utils/hotspots";
@@ -137,10 +137,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
         await this.changeFilter(choice.id);
         continue;
       }
-      const { speciesId } = choice.option;
-      if (await confirmChoice(`Begin this run with ${getPokemonSpecies(speciesId).name}?`)) {
-        return speciesId;
-      }
+      return choice.option.speciesId;
     }
   }
 
@@ -407,6 +404,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
         this.filterCursor = index;
         this.finish({ kind: "filter", id });
       },
+      direct: true,
     }));
     const goBack = () => this.finish({ kind: "back" });
     return [

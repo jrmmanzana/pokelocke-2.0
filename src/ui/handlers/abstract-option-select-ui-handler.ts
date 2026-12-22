@@ -304,7 +304,7 @@ export abstract class AbstractOptionSelectUiHandler extends UiHandler {
       const area = { x, y: y + 9 + row * 16, width, height: 16 };
       if (isScrollUp || isScrollDown) {
         const select = () => this.moveTo(this.fullCursor + (isScrollUp ? -1 : 1));
-        return { ...area, selected: false, select };
+        return { ...area, selected: false, select, direct: true };
       }
       const optionIndex = row + this.scrollCursor - (isScrolled && this.scrollCursor > 0 ? 1 : 0);
       const cursor = this.unskippedIndices.indexOf(optionIndex);

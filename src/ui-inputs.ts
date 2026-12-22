@@ -74,7 +74,7 @@ export class UiInputs {
     );
   }
 
-  /** Left click selects and confirms, right click goes back, and the wheel moves the cursor. */
+  /** Pointing moves the cursor, a left click confirms, a right click goes back, and the wheel moves the cursor. */
   private listenPointer(): void {
     const { input } = globalScene;
     input.mouse?.disableContextMenu();
@@ -85,6 +85,13 @@ export class UiInputs {
       }
       const { scale } = globalScene.uiContainer;
       globalScene.ui.processClick(pointer.x / scale, pointer.y / scale);
+    });
+    input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
+      // Fingers do not point before they tap
+      if (!pointer.wasTouch) {
+        const { scale } = globalScene.uiContainer;
+        globalScene.ui.processHover(pointer.x / scale, pointer.y / scale);
+      }
     });
     input.on(
       Phaser.Input.Events.POINTER_WHEEL,

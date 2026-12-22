@@ -7,7 +7,6 @@ import { PokemonMove } from "#moves/pokemon-move";
 import { chooseCarryOver, isCarryOverUndecided } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { ListScreen } from "#pokelocke/ui/list-screen";
-import { confirmChoice } from "#pokelocke/ui/menu";
 import { StarterScreen } from "#pokelocke/ui/starter-screen";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -75,9 +74,7 @@ export class PokelockeStarterPhase extends Phase {
         // The choice stays open until the next new game.
         break;
       }
-      if (await confirmChoice(`Bring ${getPokemonSpecies(speciesId).name} along?`)) {
-        chooseCarryOver(system, speciesId);
-      }
+      chooseCarryOver(system, speciesId);
     }
     picker.close();
   }

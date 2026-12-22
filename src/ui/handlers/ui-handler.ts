@@ -33,22 +33,39 @@ export abstract class UiHandler {
     return [];
   }
 
+  /** Move the cursor to whatever the mouse points at. */
+  processHover(x: number, y: number): void {
+    const hotspot = findHotspot(this.getHotspots(), x, y);
+    if (hotspot && !hotspot.selected && !hotspot.direct) {
+      hotspot.select();
+    }
+  }
+
   /**
-   * Handle a click: the first one moves the cursor there, and another one on the same spot confirms.
+   * Handle a click, which moves the cursor there and confirms in one go.
    * @returns Whether there was anything to click
    */
   processClick(x: number, y: number): boolean {
-    const hotspot = findHotspot(this.getHotspots(), x, y);
+    let hotspot = findHotspot(this.getHotspots(), x, y);
     if (!hotspot) {
       return false;
     }
-    if (!hotspot.selected) {
+    if (hotspot.direct) {
       hotspot.select();
       this.getUi().playSelect();
-    } else if (hotspot.confirm) {
-      hotspot.confirm();
-    } else {
-      this.processInput(Button.ACTION);
+      return true;
+    }
+    if (!hotspot.selected) {
+      hotspot.select();
+      hotspot = findHotspot(this.getHotspots(), x, y);
+    }
+    // The cursor may refuse to go there, and then confirming would pick something else.
+    if (hotspot?.selected) {
+      if (hotspot.confirm) {
+        hotspot.confirm();
+      } else {
+        this.processInput(Button.ACTION);
+      }
     }
     return true;
   }

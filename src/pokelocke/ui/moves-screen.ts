@@ -263,14 +263,8 @@ export class MovesScreen extends PokelockeScreen<void> {
       ...area,
       y: area.y + row * ROW_HEIGHT,
       height: ROW_HEIGHT,
-      // With a move in hand, a single click completes the trade.
-      selected: isSame(position, this.cursor) || this.held !== null,
+      selected: isSame(position, this.cursor),
       select: () => this.moveTo(position),
-      confirm: () => {
-        this.cursor = position;
-        this.processInput(Button.ACTION);
-        globalScene.ui.playSelect();
-      },
     });
     const known = Array.from({ length: MOVE_SLOTS }, (_, row) => toHotspot({ side: "known", index: row }, KNOWN, row));
     const spare = this.spare

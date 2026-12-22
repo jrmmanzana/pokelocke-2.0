@@ -315,6 +315,7 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       height: 16,
       selected: false,
       select: () => this.turnPage(step),
+      direct: true,
     }));
     return [...cells, ...buttons, ...pages];
   }
