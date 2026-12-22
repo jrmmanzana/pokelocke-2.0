@@ -3297,7 +3297,8 @@ export class BattleScene extends SceneBase {
 
     this.updatePartyForModifiers(player ? this.getPlayerParty() : this.getEnemyParty(), instant);
     if (player) {
-      this.modifierBar.updateModifiers(modifiers);
+      // The team column shows who holds what.
+      this.modifierBar.updateModifiers(modifiers, this.gameMode?.isNuzlockeRoguelite);
     } else {
       this.enemyModifierBar.updateModifiers(modifiers, this.gameMode?.isNuzlockeRoguelite);
     }

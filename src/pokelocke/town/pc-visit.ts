@@ -7,7 +7,6 @@
 import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import type { MoveId } from "#enums/move-id";
-import { UiMode } from "#enums/ui-mode";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
@@ -18,9 +17,9 @@ import { giveItem, pickPartyMember } from "#pokelocke/town/bag-visit";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { type BoxPlace, BoxScreen } from "#pokelocke/ui/box-screen";
 import { describePokemon, getSavedName } from "#pokelocke/ui/format";
-import { choose, say, waitForFade } from "#pokelocke/ui/menu";
+import { choose, say } from "#pokelocke/ui/menu";
 import { MovesScreen } from "#pokelocke/ui/moves-screen";
-import { SummaryUiMode } from "#ui/summary-ui-handler";
+import { TeamScreen } from "#pokelocke/ui/team-screen";
 
 /** Look after the party and the box until the player is done. */
 export async function visitPc(session: PokelockeSessionData): Promise<TownVisitResult> {
@@ -132,7 +131,7 @@ async function managePartyMember(
       await manageHeldItem(session, pokemon);
       break;
     case "summary":
-      await showSummary(pokemon);
+      await showSummary(pokemon, party);
       break;
     case "move":
       screen.pickUp({ kind: "party", index: party.indexOf(pokemon) });
@@ -257,12 +256,9 @@ export async function openMoves(
   screen.close();
 }
 
-async function showSummary(pokemon: PlayerPokemon): Promise<void> {
-  const { ui } = globalScene;
-  await waitForFade();
-  await new Promise<void>(resolve => {
-    ui.setMode(UiMode.SUMMARY, pokemon, SummaryUiMode.DEFAULT, 0, () => {
-      ui.setMode(UiMode.MESSAGE).then(resolve);
-    });
-  });
+/** Everything about one Pokemon, with the rest of its team a button press away. */
+async function showSummary(pokemon: PlayerPokemon, team: readonly PlayerPokemon[] = [pokemon]): Promise<void> {
+  const screen = new TeamScreen({ title: "Summary", team, index: team.indexOf(pokemon) });
+  await screen.ask();
+  screen.close();
 }

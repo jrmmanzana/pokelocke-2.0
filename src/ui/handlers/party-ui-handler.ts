@@ -160,8 +160,8 @@ export type PokemonModifierTransferSelectFilter = (
 export type PokemonMoveSelectFilter = (pokemonMove: PokemonMove) => string | null;
 
 export class PartyUiHandler extends MessageUiHandler {
-  private partyUiMode: PartyUiMode;
-  private fieldIndex: number;
+  protected partyUiMode: PartyUiMode;
+  protected fieldIndex: number;
 
   private partyBg: Phaser.GameObjects.Image;
   private partyContainer: Phaser.GameObjects.Container;
@@ -196,7 +196,7 @@ export class PartyUiHandler extends MessageUiHandler {
   private lastCursor = 0;
   private lastLeftPokemonCursor = 0;
   private lastRightPokemonCursor = 0;
-  private selectCallback: PartySelectCallback | PartyModifierTransferSelectCallback | null;
+  protected selectCallback: PartySelectCallback | PartyModifierTransferSelectCallback | null;
   private selectFilter: PokemonSelectFilter | PokemonModifierTransferSelectFilter;
   private moveSelectFilter: PokemonMoveSelectFilter;
   private tmMoveId: MoveId;
@@ -1022,7 +1022,7 @@ export class PartyUiHandler extends MessageUiHandler {
     return false;
   }
 
-  private allowCancel(): boolean {
+  protected allowCancel(): boolean {
     return !(this.partyUiMode === PartyUiMode.FAINT_SWITCH || this.partyUiMode === PartyUiMode.REVIVAL_BLESSING);
   }
 
@@ -1085,7 +1085,7 @@ export class PartyUiHandler extends MessageUiHandler {
     return true;
   }
 
-  private processPartyCancelInput(): boolean {
+  protected processPartyCancelInput(): boolean {
     const ui = this.getUi();
     if (
       (this.partyUiMode === PartyUiMode.MODIFIER_TRANSFER || this.partyUiMode === PartyUiMode.SPLICE)
@@ -1397,7 +1397,7 @@ export class PartyUiHandler extends MessageUiHandler {
 
   // TODO: add FORCED_SWITCH (and perhaps also BATON_PASS_SWITCH) to the modes
   // TODO: refactor once moves in flight become a thing...
-  private isBatonPassMove(): boolean {
+  protected isBatonPassMove(): boolean {
     const lastMove: TurnMove | undefined = globalScene.getPlayerField()[this.fieldIndex].getLastXMoves()[0];
     return (
       this.partyUiMode === PartyUiMode.FAINT_SWITCH

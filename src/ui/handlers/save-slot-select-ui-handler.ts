@@ -61,7 +61,7 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
       0,
       globalScene.scaledCanvas.width,
       -globalScene.scaledCanvas.height,
-      0x006860,
+      0x4870b8,
     );
     loadSessionBg.setOrigin(0, 0);
     this.saveSlotSelectContainer.add(loadSessionBg);
@@ -387,8 +387,8 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
       const cursorBox = globalScene.add.nineslice(
         1,
         15,
-        "select_cursor_highlight_thick",
-        undefined,
+        "pokelocke_skin",
+        "pokelocke_button_ring",
         294,
         this.sessionSlots[prevSlotIndex ?? 0]?.saveData?.name ? 50 : 60,
         6,
@@ -396,6 +396,7 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
         6,
         6,
       );
+      cursorBox.setTint(0xf8d068);
       const rightArrow = globalScene.add.image(0, 0, "cursor");
       rightArrow.setPosition(160, 15);
       rightArrow.setName("rightArrow");

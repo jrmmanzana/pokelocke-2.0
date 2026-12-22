@@ -33,10 +33,10 @@ import { ModifierSelectUiHandler } from "#ui/modifier-select-ui-handler";
 import { MysteryEncounterUiHandler } from "#ui/mystery-encounter-ui-handler";
 import { NavigationManager } from "#ui/navigation-menu";
 import { OptionSelectUiHandler } from "#ui/option-select-ui-handler";
-import { PartyUiHandler } from "#ui/party-ui-handler";
 import { PokedexPageUiHandler } from "#ui/pokedex-page-ui-handler";
 import { PokedexScanUiHandler } from "#ui/pokedex-scan-ui-handler";
 import { PokedexUiHandler } from "#ui/pokedex-ui-handler";
+import { PokelockePartyUiHandler } from "#ui/pokelocke-party-ui-handler";
 import { PokelockeScreenUiHandler } from "#ui/pokelocke-screen-ui-handler";
 import { RegistrationFormUiHandler } from "#ui/registration-form-ui-handler";
 import { RenameFormUiHandler } from "#ui/rename-form-ui-handler";
@@ -142,7 +142,7 @@ export class UI extends Phaser.GameObjects.Container {
       new TargetSelectUiHandler(),
       new ModifierSelectUiHandler(),
       new SaveSlotSelectUiHandler(),
-      new PartyUiHandler(),
+      new PokelockePartyUiHandler(),
       new SummaryUiHandler(),
       new StarterSelectUiHandler(),
       new EvolutionSceneUiHandler(),

@@ -38,8 +38,13 @@ export class TitleUiHandler extends OptionSelectUiHandler {
     const logo = globalScene.add.image(width / 2, 12, "pokelocke_logo").setOrigin(0.5, 0);
     this.splashText = addTextObject(width / 2, logo.y + logo.displayHeight + 9, "", TextStyle.MONEY, {
       fontSize: "66px",
-    }).setOrigin(0.5);
-    this.versionText = addTextObject(4, height - 11, "", TextStyle.MESSAGE, { fontSize: "48px" });
+    })
+      .setOrigin(0.5)
+      .setStroke("#20243c", 20);
+    this.versionText = addTextObject(4, height - 11, "", TextStyle.MESSAGE, { fontSize: "48px" }).setStroke(
+      "#20243c",
+      20,
+    );
 
     globalScene.tweens.add({
       targets: this.splashText,

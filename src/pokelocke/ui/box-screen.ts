@@ -247,13 +247,13 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       if (!occupant) {
         continue;
       }
-      const icon = this.add(addSpeciesIcon(x + CELL.width / 2, y + 11, occupant.speciesId, occupant.look));
-      icon.setScale(0.9);
+      const icon = this.add(addSpeciesIcon(x + CELL.width / 2, y + 10, occupant.speciesId, occupant.look));
+      icon.setScale(0.75);
       const isParty = firstColumn === 0;
       if (this.isHeld({ kind: isParty ? "party" : "box", index: isParty ? index : this.boxOffset + index })) {
         icon.setAlpha(0.35);
       } else if (isSelected) {
-        globalScene.tweens.add({ targets: icon, y: y + 9, duration: 220, yoyo: true, repeat: -1 });
+        globalScene.tweens.add({ targets: icon, y: y + 8.5, duration: 220, yoyo: true, repeat: -1 });
       }
       this.label(x + CELL.width / 2, y + 21, occupant.name, 48).setOrigin(0.5, 0);
       this.label(x + CELL.width / 2, y + 28, `Lv.${occupant.level}`, 48).setOrigin(0.5, 0);

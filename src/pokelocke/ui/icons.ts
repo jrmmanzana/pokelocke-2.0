@@ -6,6 +6,7 @@
 
 import { globalScene } from "#app/global-scene";
 import type { SpeciesId } from "#enums/species-id";
+import type { Pokemon } from "#field/pokemon";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 /** Catalog items whose frame in the item atlas has a different name. */
@@ -46,4 +47,9 @@ export function addSpeciesIcon(x: number, y: number, speciesId: SpeciesId, look:
   }
   // Some variants have no icon of their own.
   return icon.setTexture(species.getIconAtlasKey(formIndex)).setFrame(species.getIconId(female, formIndex));
+}
+
+/** The party icon of a Pokemon, centred on its position. */
+export function addPokemonIcon(x: number, y: number, { species, gender, formIndex, shiny, variant }: Pokemon) {
+  return addSpeciesIcon(x, y, species.speciesId, { female: gender === 1, formIndex, shiny, variant });
 }

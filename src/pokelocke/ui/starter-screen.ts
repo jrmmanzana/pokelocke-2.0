@@ -23,6 +23,7 @@ import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { choose, getTypeName, type MenuOption } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { FilterTextRow } from "#ui/filter-text";
+import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -44,7 +45,7 @@ const SOURCE_COLORS: Readonly<Record<StarterSource, number>> = {
   base: 0x6898c8,
   legacy: 0xe89838,
   unlocked: 0x58a868,
-  locked: 0x384858,
+  locked: 0x3c4468,
 };
 const SOURCE_NAMES: Readonly<Record<StarterSource, string>> = {
   base: "Regular starter",
@@ -124,10 +125,11 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
 
   constructor(private readonly system: PokelockeSystemData) {
     super("starters");
-    this.root.add(globalScene.add.image(0, 0, "starter_select_bg").setOrigin(0));
-    this.root.add(globalScene.add.rectangle(107, 0, 213, 180, 0x1c3848).setOrigin(0));
-    // Backing for the name, ability, stats and moves
-    this.root.add(globalScene.add.rectangle(3, 90, 101, 73, 0x183040).setOrigin(0).setStrokeStyle(1, 0x101828));
+    this.root.add(globalScene.add.image(0, 0, "party_bg").setOrigin(0));
+    // The stage for the sprite, above the name, ability, stats and moves
+    this.root.add(addWindow(2, 2, 104, 162));
+    this.root.add(globalScene.add.rectangle(6, 6, 96, 83, 0x86b0e8).setOrigin(0));
+    this.root.add(globalScene.add.ellipse(54, 85, 70, 11, 0x5c88c8));
     this.options = getStarterOptions(system);
     this.shown = filterStarters(this.options, this.filters);
   }
@@ -248,13 +250,13 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
   }
 
   private drawGrid(): void {
-    this.panel(GRID.x - 1, GRID.y - 1, COLUMNS * CELL + 1, ROWS * CELL + 1, 0x284858, 0x101828);
+    this.panel(GRID.x - 1, GRID.y - 1, COLUMNS * CELL + 1, ROWS * CELL + 1, 0x242c50, 0x14182c);
     const first = this.scroll * COLUMNS;
     this.shown.slice(first, first + COLUMNS * ROWS).forEach(({ speciesId, source }, index) => {
       const x = GRID.x + (index % COLUMNS) * CELL;
       const y = GRID.y + Math.floor(index / COLUMNS) * CELL;
       const isSelected = this.filterCursor === null && first + index === this.cursor;
-      const cell = this.panel(x, y, CELL - 1, CELL - 1, SOURCE_COLORS[source], isSelected ? 0xf83838 : 0x203848);
+      const cell = this.panel(x, y, CELL - 1, CELL - 1, SOURCE_COLORS[source], isSelected ? 0xf83838 : 0x242c50);
       if (isSelected) {
         cell.setFillStyle(0xf8f8f8).setStrokeStyle(1.5, 0xf83838);
       }
@@ -277,7 +279,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
 
   private drawPreview(): void {
     const option = this.shown.at(this.cursor);
-    this.panel(108, 155, 210, 23, 0x183040, 0x101828);
+    this.panel(108, 155, 210, 23, 0x242c50, 0x14182c);
     this.image(8, 173, "cursor_reverse");
     this.text(14, 167, "Back", 60, TextStyle.MESSAGE);
     if (!option) {
@@ -290,27 +292,27 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
     this.text(113, 155, SOURCE_NAMES[source], 48, TextStyle.SUMMARY_GOLD);
     // Up to two lines
     this.text(113, 162, note, 48, TextStyle.MESSAGE).setWordWrapWidth(1220).setLineSpacing(-6);
-    this.text(6, 2, `No. ${`${speciesId % 2000}`.padStart(4, "0")}`, 54, TextStyle.MESSAGE);
-    this.text(53, 91, species.name, 72, TextStyle.MESSAGE).setOrigin(0.5, 0);
+    this.text(9, 7, `No. ${`${speciesId % 2000}`.padStart(4, "0")}`, 54, TextStyle.MESSAGE);
+    this.text(54, 90, species.name, 72, TextStyle.MESSAGE).setOrigin(0.5, 0);
     [species.type1, species.type2]
       .filter(type => type !== null)
       .forEach((type, index) => {
-        this.image(84, 9 + index * 11, getLocalizedSpriteKey("types"), PokemonType[type].toLowerCase()).setScale(0.8);
+        this.image(88, 13 + index * 11, getLocalizedSpriteKey("types"), PokemonType[type].toLowerCase()).setScale(0.8);
       });
-    this.text(6, 106, `Ability: ${allAbilities[species.getAbility(0)].name}`, 48, TextStyle.MESSAGE);
+    this.text(9, 105, `Ability: ${allAbilities[species.getAbility(0)].name}`, 48, TextStyle.MESSAGE);
     species.baseStats.forEach((value, index) => {
-      const x = 6 + (index % 3) * 34;
+      const x = 9 + (index % 3) * 32;
       this.text(x, 116 + Math.floor(index / 3) * 9, `${STAT_LABELS[index]} ${value}`, 48, TextStyle.MESSAGE);
     });
     const moves = species
       .getLevelMoves()
       .filter(([level]) => level > 0 && level <= STARTING_LEVEL)
       .map(([, moveId]) => allMoves[moveId].name);
-    this.text(6, 136, [...new Set(moves)].slice(-4).join(", "), 48, TextStyle.MESSAGE).setWordWrapWidth(590);
+    this.text(9, 134, [...new Set(moves)].slice(-4).join(", "), 48, TextStyle.MESSAGE).setWordWrapWidth(560);
     if (hasHiddenAbility(speciesId)) {
       const isUnlocked = this.system.hiddenAbilityUnlocks?.includes(speciesId);
       const hidden = isUnlocked ? allAbilities[species.abilityHidden].name : "win a run with it";
-      this.text(6, 154, `Hidden: ${hidden}`, 48, isUnlocked ? TextStyle.SUMMARY_GOLD : TextStyle.MESSAGE).setAlpha(
+      this.text(9, 152, `Hidden: ${hidden}`, 48, isUnlocked ? TextStyle.SUMMARY_GOLD : TextStyle.MESSAGE).setAlpha(
         isUnlocked ? 1 : 0.6,
       );
     }
@@ -330,7 +332,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
       return;
     }
     const key = species.getSpriteKey(false, 0, false, 0);
-    this.sprite = globalScene.add.sprite(53, 90, key).setOrigin(0.5, 1);
+    this.sprite = globalScene.add.sprite(54, 88, key).setOrigin(0.5, 1);
     this.sprite.setScale(Math.min(1, 68 / this.sprite.height));
     if (isLocked) {
       this.sprite.setTint(0x101820);

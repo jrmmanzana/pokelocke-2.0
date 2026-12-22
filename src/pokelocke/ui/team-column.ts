@@ -9,13 +9,13 @@ import { StatusEffect } from "#enums/status-effect";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { hasPokelockeOccupiedHeldItemSlot } from "#pokelocke/items/held-item-bridge";
-import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
+import { addPokemonIcon, getItemFrame } from "#pokelocke/ui/icons";
 
 const TILE = { width: 25, height: 12 };
 const TILE_SPACING = 13.4;
 const HP_BAR = { x: 21, y: 1.5, width: 2, height: 9 };
 
-const STATUS_COLORS: Partial<Record<StatusEffect, number>> = {
+export const STATUS_COLORS: Partial<Record<StatusEffect, number>> = {
   [StatusEffect.POISON]: 0xb060d0,
   [StatusEffect.TOXIC]: 0x8038a8,
   [StatusEffect.PARALYSIS]: 0xf8d030,
@@ -25,7 +25,7 @@ const STATUS_COLORS: Partial<Record<StatusEffect, number>> = {
 };
 
 /** @returns The id of what a Pokemon is holding, unless it was used up or lost in the current battle */
-function getHeldItem(pokemon: PlayerPokemon): string | undefined {
+export function getHeldItem(pokemon: PlayerPokemon): string | undefined {
   const { pokelocke } = globalScene;
   const itemId = pokelocke && getPokelockeHeldItemSlot(pokelocke, pokemon.id)?.itemId;
   // The slots are only brought up to date after a battle.
@@ -84,12 +84,7 @@ export class TeamColumn extends Phaser.GameObjects.Container {
       .setOrigin(0)
       .setStrokeStyle(1, isFighting ? 0xf8d858 : 0x181828);
 
-    const icon = addSpeciesIcon(10, y + TILE.height / 2 - 1, pokemon.species.speciesId, {
-      female: pokemon.gender === 1,
-      formIndex: pokemon.formIndex,
-      shiny: pokemon.shiny,
-      variant: pokemon.variant,
-    }).setScale(0.5);
+    const icon = addPokemonIcon(10, y + TILE.height / 2 - 1, pokemon).setScale(0.5);
     if (isFainted) {
       icon.setTint(0x606070).setAlpha(0.7);
     }

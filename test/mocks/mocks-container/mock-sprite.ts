@@ -34,6 +34,7 @@ export class MockSprite implements MockGameObject {
     this.pipelineData = {};
     this.texture = {
       key: texture || "",
+      has: () => true,
     };
     this.anims = {
       pause: () => null,

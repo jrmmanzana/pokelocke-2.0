@@ -32,7 +32,7 @@ export abstract class PokelockeScreen<T> {
     this.layer = globalScene.add.container(0, 0);
     // Below every handler, so that messages and lists appear on top, but above screens that are already open.
     const { ui } = globalScene;
-    ui.addAt(this.root, ui.list.filter(object => object.name.startsWith(NAME_PREFIX)).length);
+    ui.addAt(this.root, ui.list.filter(object => object.name?.startsWith(NAME_PREFIX)).length);
   }
 
   protected abstract draw(): void;
@@ -87,7 +87,7 @@ export abstract class PokelockeScreen<T> {
   }
 
   /** Open above every other menu, for screens that have a UI handler of their own. */
-  public browse(onDone: () => void): void {
+  public browse(onDone: (value: T) => void): void {
     this.root.add(this.layer);
     globalScene.ui.bringToTop(this.root);
     this.refresh();
