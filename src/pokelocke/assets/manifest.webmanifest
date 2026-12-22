@@ -1,0 +1,10 @@
+{
+  "name": "Pokelocke",
+  "short_name": "Pokelocke",
+  "description": "A strategic Nuzlocke roguelite: one catch per route, no second chances.",
+  "scope": "/",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#221c2e",
+  "theme_color": "#221c2e"
+}

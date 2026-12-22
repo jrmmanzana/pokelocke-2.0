@@ -127,11 +127,8 @@ const tutorialHandlers = {
  * @returns a promise with result `true` if the tutorial was run and finished, `false` otherwise
  */
 export async function handleTutorial(tutorial: Tutorial): Promise<boolean> {
-  if (!globalScene.enableTutorials && !Overrides.BYPASS_TUTORIAL_SKIP_OVERRIDE) {
-    return false;
-  }
-
-  if (globalScene.gameData.getTutorialFlags()[tutorial] && !Overrides.BYPASS_TUTORIAL_SKIP_OVERRIDE) {
+  // The tutorials describe eggs, vouchers and other parts of the base game that Pokelocke does not have.
+  if (!Overrides.BYPASS_TUTORIAL_SKIP_OVERRIDE) {
     return false;
   }
 

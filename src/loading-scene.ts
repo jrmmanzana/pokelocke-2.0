@@ -1,11 +1,11 @@
 import { timedEventManager } from "#app/global-event-manager";
 import { initializeGame } from "#app/init/init";
 import { SceneBase } from "#app/scene-base";
-import { isMobile } from "#app/touch-controls";
 import { BiomeId } from "#enums/biome-id";
 import { GachaType } from "#enums/gacha-types";
 import { getBiomeHasProps } from "#field/arena";
 import { CacheBustedLoaderPlugin } from "#plugins/cache-busted-loader-plugin";
+import { loadPokelockeArt } from "#pokelocke/ui/art";
 import { getWindowVariantSuffix, WindowVariant } from "#ui/ui-theme";
 import { hasAllLocalizedSprites, localPing } from "#utils/common";
 import { enumValueToKey, getEnumValues } from "#utils/enums";
@@ -25,14 +25,13 @@ export class LoadingScene extends SceneBase {
 
   preload() {
     localPing();
+    loadPokelockeArt(this.load);
 
     // TODO: Categorize these into sub-methods that make sense
     // I'm 99.9% sure the order doesn't matter here,
     // so we should organize these based on type more strongly
     // Load menu images
     this.loadImage("loading_bg", "arenas")
-      .loadImage("logo", "")
-      .loadImage("logo_fake", "")
       .loadImage("snow", "")
       .loadAtlas("bg", "ui")
       .loadAtlas("prompt", "ui")
@@ -385,8 +384,6 @@ export class LoadingScene extends SceneBase {
   }
 
   private loadLoadingScreen() {
-    const mobile = isMobile();
-
     const bg = this.add //
       .image(0, 0, "")
       .setOrigin(0)
@@ -478,39 +475,7 @@ export class LoadingScene extends SceneBase {
       disclaimerDescriptionText,
     );
 
-    if (!mobile) {
-      loadingGraphics.forEach(g => {
-        g.setVisible(false);
-      });
-    }
-
-    const intro = this.add
-      .video(0, 0)
-      .setOrigin(0)
-      .setScale(3)
-      .once(Phaser.GameObjects.Events.VIDEO_COMPLETE, (video: Phaser.GameObjects.Video) => {
-        this.tweens.add({
-          targets: intro,
-          duration: 500,
-          alpha: 0,
-          ease: "Sine.easeIn",
-          onComplete: () => video.destroy(),
-        });
-        for (const g of loadingGraphics) {
-          g.setVisible(true);
-        }
-      });
-
     this.load
-      .once(this.LOAD_EVENTS.START, () => {
-        // videos do not need to be preloaded
-        intro.loadURL("images/intro_dark.mp4", true);
-        if (mobile) {
-          intro.video?.setAttribute("webkit-playsinline", "webkit-playsinline");
-          intro.video?.setAttribute("playsinline", "playsinline");
-        }
-        intro.play();
-      })
       .on(this.LOAD_EVENTS.PROGRESS, (progress: number) => {
         percentText.setText(`${Math.floor(progress * 100)}%`);
         // need to reset fill style due to `clear` restting it
@@ -524,15 +489,10 @@ export class LoadingScene extends SceneBase {
         switch (key) {
           case "loading_bg":
             bg.setTexture("loading_bg");
-            if (mobile) {
-              bg.setVisible(true);
-            }
+            bg.setVisible(true);
             break;
-          case "logo":
-            logo.setTexture("logo");
-            if (mobile) {
-              logo.setVisible(true);
-            }
+          case "pokelocke_logo":
+            logo.setTexture(key).setVisible(true);
             break;
         }
       })
@@ -540,7 +500,6 @@ export class LoadingScene extends SceneBase {
         for (const g of loadingGraphics) {
           g.destroy();
         }
-        intro.destroy();
       });
   }
 

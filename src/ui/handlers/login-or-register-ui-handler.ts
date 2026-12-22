@@ -38,7 +38,7 @@ export class LoginOrRegisterUiHandler extends LoginRegisterInfoContainerUiHandle
 
     // logo width is 150
     this.logo = globalScene.add //
-      .image(-((150 - this.getWidth()) / 2), -52, "logo")
+      .image(-((208 - this.getWidth()) / 2), -52, "pokelocke_logo")
       .setOrigin(0);
 
     this.modalContainer.add(this.logo);

@@ -1,6 +1,6 @@
 import { pokerogueApi } from "#api/pokerogue-api";
 import { loggedInUser } from "#app/account";
-import { GameMode, getGameMode } from "#app/game-mode";
+import { getGameMode } from "#app/game-mode";
 import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
@@ -13,7 +13,6 @@ import { BattleType } from "#enums/battle-type";
 import { GameModes } from "#enums/game-modes";
 import { ModifierPoolType } from "#enums/modifier-pool-type";
 import { UiMode } from "#enums/ui-mode";
-import { Unlockables } from "#enums/unlockables";
 import { getBiomeKey } from "#field/arena";
 import type { Modifier } from "#modifiers/modifier";
 import { getDailyRunStarterModifiers, regenerateModifierPoolThresholds } from "#modifiers/modifier-type";
@@ -93,74 +92,10 @@ export class TitlePhase extends Phase {
       {
         label: i18next.t("menu:newGame"),
         handler: () => {
-          const setModeAndEnd = (gameMode: GameModes) => {
-            this.gameMode = gameMode;
-            globalScene.ui.setMode(UiMode.MESSAGE);
-            globalScene.ui.clearText();
-            this.end();
-          };
-          const { gameData } = globalScene;
-          const options: OptionSelectItem[] = [];
-          options.push({
-            label: GameMode.getModeName(GameModes.NUZLOCKE_ROGUELITE),
-            handler: () => {
-              setModeAndEnd(GameModes.NUZLOCKE_ROGUELITE);
-              return true;
-            },
-          });
-          options.push({
-            label: GameMode.getModeName(GameModes.CLASSIC),
-            handler: () => {
-              setModeAndEnd(GameModes.CLASSIC);
-              return true;
-            },
-          });
-          options.push({
-            label: i18next.t("menu:dailyRun"),
-            handler: () => {
-              this.initDailyRun();
-              return true;
-            },
-          });
-          if (gameData.isUnlocked(Unlockables.ENDLESS_MODE)) {
-            options.push({
-              label: GameMode.getModeName(GameModes.CHALLENGE),
-              handler: () => {
-                setModeAndEnd(GameModes.CHALLENGE);
-                return true;
-              },
-            });
-            options.push({
-              label: GameMode.getModeName(GameModes.ENDLESS),
-              handler: () => {
-                setModeAndEnd(GameModes.ENDLESS);
-                return true;
-              },
-            });
-            if (gameData.isUnlocked(Unlockables.SPLICED_ENDLESS_MODE)) {
-              options.push({
-                label: GameMode.getModeName(GameModes.SPLICED_ENDLESS),
-                handler: () => {
-                  setModeAndEnd(GameModes.SPLICED_ENDLESS);
-                  return true;
-                },
-              });
-            }
-          }
-          // Cancel button = back to title
-          options.push({
-            label: i18next.t("menu:cancel"),
-            handler: () => {
-              globalScene.phaseManager.toTitleScreen();
-              super.end();
-              return true;
-            },
-          });
-          globalScene.ui.showText(i18next.t("menu:selectGameMode"), null, () =>
-            globalScene.ui.setOverlayMode(UiMode.OPTION_SELECT, {
-              options,
-            }),
-          );
+          this.gameMode = GameModes.NUZLOCKE_ROGUELITE;
+          globalScene.ui.setMode(UiMode.MESSAGE);
+          globalScene.ui.clearText();
+          this.end();
           return true;
         },
       },
@@ -176,6 +111,14 @@ export class TitlePhase extends Phase {
           });
           return true;
         },
+      },
+      {
+        label: i18next.t("menuUiHandler:achievements"),
+        handler: () => {
+          globalScene.ui.setOverlayMode(UiMode.ACHIEVEMENTS);
+          return true;
+        },
+        keepOpen: true,
       },
       {
         label: i18next.t("menu:runHistory"),

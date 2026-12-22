@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Pokelocke contributors
+#
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Draws Pokelocke's own pixel art. Run from the repository root; needs Pillow."""
+
+import random
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+OUT = Path("src/pokelocke/assets")
+INK = (34, 28, 46, 255)
+WHITE = (248, 248, 248, 255)
+CLEAR = (0, 0, 0, 0)
+
+GLYPHS = {
+    "P": ["11110", "11011", "11011", "11110", "11000", "11000", "11000"],
+    "O": ["01110", "11011", "11011", "11011", "11011", "11011", "01110"],
+    "K": ["11011", "11011", "11110", "11100", "11110", "11011", "11011"],
+    "E": ["11111", "11000", "11000", "11110", "11000", "11000", "11111"],
+    "L": ["11000", "11000", "11000", "11000", "11000", "11000", "11111"],
+    "C": ["01111", "11000", "11000", "11000", "11000", "11000", "01111"],
+}
+
+
+def mix(a, b, t):
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3)) + (255,)
+
+
+def outline(img, color, diagonal=True):
+    """Return the image with a one pixel border around everything opaque."""
+    out = img.copy()
+    src, dst = img.load(), out.load()
+    steps = [(1, 0), (-1, 0), (0, 1), (0, -1)] + ([(1, 1), (-1, 1), (1, -1), (-1, -1)] if diagonal else [])
+    for y in range(img.height):
+        for x in range(img.width):
+            if src[x, y][3] == 0 and any(
+                0 <= x + dx < img.width and 0 <= y + dy < img.height and src[x + dx, y + dy][3] for dx, dy in steps
+            ):
+                dst[x, y] = color
+    return out
+
+
+def lock_ball(size=22):
+    """A Poke Ball with a padlock shackle: the Pokelocke mark."""
+    img = Image.new("RGBA", (size + 6, size + 14), CLEAR)
+    d = ImageDraw.Draw(img)
+    cx, top = img.width // 2, 11
+    d.arc([cx - 7, 2, cx + 6, 18], 180, 360, fill=(196, 204, 220, 255), width=3)
+    d.rectangle([cx - 7, 9, cx - 5, 14], fill=(196, 204, 220, 255))
+    d.rectangle([cx + 4, 9, cx + 6, 14], fill=(150, 160, 184, 255))
+    box = [cx - size // 2, top, cx + size // 2 - 1, top + size - 1]
+    d.ellipse(box, fill=WHITE)
+    d.pieslice(box, 180, 360, fill=(226, 58, 62, 255))
+    d.arc([box[0] + 2, box[1] + 2, box[2] - 2, box[3] - 2], 200, 250, fill=(255, 150, 140, 255), width=2)
+    d.arc(box, 20, 80, fill=(190, 196, 212, 255), width=2)
+    mid = top + size // 2
+    d.rectangle([box[0], mid - 1, box[2], mid + 1], fill=INK)
+    d.ellipse([cx - 4, mid - 4, cx + 3, mid + 3], fill=INK)
+    d.ellipse([cx - 3, mid - 3, cx + 2, mid + 2], fill=(250, 206, 84, 255))
+    d.rectangle([cx - 1, mid - 1, cx, mid + 1], fill=INK)
+    return outline(img, INK)
+
+
+def logo():
+    scale, gap = 4, 3
+    width = 9 * 5 * scale + 8 * gap + 16
+    img = Image.new("RGBA", (width, 52), CLEAR)
+    face = Image.new("RGBA", img.size, CLEAR)
+    px = face.load()
+    x, y0 = 7, 15
+    ball_x = 0
+    for i, letter in enumerate("POKELOCKE"):
+        if i == 5:
+            ball_x = x
+        else:
+            for gy, row in enumerate(GLYPHS[letter]):
+                for gx, bit in enumerate(row):
+                    if bit == "1":
+                        for sy in range(scale):
+                            for sx in range(scale):
+                                t = (gy * scale + sy) / (7 * scale)
+                                top, bottom = ((255, 232, 120), (240, 150, 40)) if i < 4 else ((255, 132, 116), (206, 40, 62))
+                                color = mix(top, bottom, t)
+                                if gy * scale + sy < 2:
+                                    color = (255, 250, 214, 255) if i < 4 else (255, 200, 188, 255)
+                                px[x + gx * scale + sx, y0 + gy * scale + sy] = color
+        x += 5 * scale + gap
+    body = outline(outline(face, INK), INK)
+    shadow = Image.new("RGBA", img.size, CLEAR)
+    shadow.paste((20, 16, 34, 150), (0, 0), body.getchannel("A"))
+    img.alpha_composite(shadow, (0, 3))
+    img.alpha_composite(body)
+    ball = lock_ball(22)
+    img.alpha_composite(ball, (ball_x - 4, 9))
+    img = img.crop(img.getbbox())
+    img.save(OUT / "logo.png")
+
+    icon = Image.new("RGBA", (32, 40), CLEAR)
+    icon.alpha_composite(ball, (2, 2))
+    icon = icon.crop(icon.getbbox())
+    square = Image.new("RGBA", (40, 40), CLEAR)
+    square.alpha_composite(icon, ((40 - icon.width) // 2, (40 - icon.height) // 2))
+    square.resize((320, 320), Image.NEAREST).save(OUT / "icon.png")
+
+
+def shaded_rect(d, box, base, light, dark):
+    d.rectangle(box, fill=base)
+    d.line([box[0], box[1], box[2], box[1]], fill=light)
+    d.line([box[0], box[1], box[0], box[3]], fill=light)
+    d.line([box[2], box[1], box[2], box[3]], fill=dark)
+    d.line([box[0], box[3], box[2], box[3]], fill=dark)
+
+
+def window_pane(d, x, y, w, h):
+    d.rectangle([x, y, x + w, y + h], fill=INK)
+    d.rectangle([x + 1, y + 1, x + w - 1, y + h - 1], fill=(120, 196, 240, 255))
+    d.rectangle([x + 1, y + 1, x + w - 1, y + 2], fill=(190, 232, 255, 255))
+    d.line([x + 2, y + h - 2, x + min(w, h) - 1, y + 2], fill=(222, 246, 255, 255))
+
+
+def building(roof, roof_light, roof_dark, sign):
+    w, h = 66, 62
+    img = Image.new("RGBA", (w, h), CLEAR)
+    d = ImageDraw.Draw(img)
+    # walls
+    shaded_rect(d, [5, 29, 60, 58], (236, 230, 220, 255), (255, 252, 244, 255), (190, 180, 176, 255))
+    d.rectangle([5, 52, 60, 58], fill=(172, 160, 168, 255))
+    d.line([5, 52, 60, 52], fill=(206, 196, 200, 255))
+    # roof: three stepped bands with rounded corners
+    for i, (inset, top, bottom) in enumerate([(7, 8, 14), (4, 14, 22), (1, 22, 31)]):
+        d.rounded_rectangle([inset, top, w - 1 - inset, bottom], 2, fill=[roof_light, roof, roof][i])
+        d.line([inset + 2, bottom, w - 3 - inset, bottom], fill=roof_dark)
+        d.line([inset + 2, top, w - 3 - inset, top], fill=roof_light)
+    # door
+    d.rectangle([25, 37, 40, 58], fill=INK)
+    d.rectangle([26, 38, 32, 57], fill=(146, 212, 244, 255))
+    d.rectangle([34, 38, 39, 57], fill=(120, 190, 232, 255))
+    d.line([27, 52, 31, 42], fill=(226, 248, 255, 255))
+    d.rectangle([22, 57, 43, 59], fill=roof_dark)
+    window_pane(d, 9, 37, 11, 10)
+    window_pane(d, 45, 37, 11, 10)
+    sign(img, d)
+    return outline(img, INK, diagonal=False)
+
+
+def sign_center(img, d):
+    d.ellipse([23, 10, 42, 29], fill=INK)
+    d.ellipse([24, 11, 41, 28], fill=WHITE)
+    d.pieslice([24, 11, 41, 28], 180, 360, fill=(236, 74, 74, 255))
+    d.rectangle([24, 19, 41, 20], fill=INK)
+    d.ellipse([29, 16, 36, 23], fill=INK)
+    d.ellipse([31, 18, 34, 21], fill=WHITE)
+
+
+def sign_mart(img, d):
+    d.rounded_rectangle([17, 12, 48, 26], 2, fill=INK)
+    d.rounded_rectangle([18, 13, 47, 25], 2, fill=WHITE)
+    rows = {
+        "M": ["10001", "11011", "10101", "10001", "10001"],
+        "A": ["01110", "10001", "11111", "10001", "10001"],
+        "R": ["11110", "10001", "11110", "10010", "10001"],
+        "T": ["11111", "00100", "00100", "00100", "00100"],
+    }
+    for i, letter in enumerate("MART"):
+        for y, row in enumerate(rows[letter]):
+            for x, bit in enumerate(row):
+                if bit == "1":
+                    d.point((21 + i * 6 + x, 17 + y), fill=(40, 96, 200, 255))
+
+
+def sign_pc(img, d):
+    d.rounded_rectangle([20, 9, 45, 27], 2, fill=INK)
+    d.rounded_rectangle([21, 10, 44, 26], 2, fill=(204, 210, 224, 255))
+    d.rectangle([23, 12, 42, 23], fill=(24, 60, 74, 255))
+    for i, length in enumerate([14, 9, 12]):
+        d.line([25, 14 + i * 3, 25 + length, 14 + i * 3], fill=(110, 240, 190, 255))
+    d.point((42, 25), fill=(240, 80, 80, 255))
+
+
+def gate():
+    img = Image.new("RGBA", (62, 66), CLEAR)
+    d = ImageDraw.Draw(img)
+    wood, light, dark = (168, 112, 66, 255), (214, 160, 100, 255), (112, 70, 44, 255)
+    for x in (4, 48):
+        shaded_rect(d, [x, 20, x + 9, 62], wood, light, dark)
+        d.rectangle([x - 1, 58, x + 10, 63], fill=(150, 150, 162, 255))
+        d.line([x - 1, 58, x + 10, 58], fill=(200, 200, 212, 255))
+    d.polygon([(0, 21), (6, 8), (55, 8), (61, 21)], fill=(58, 150, 96, 255))
+    d.line([6, 8, 55, 8], fill=(126, 214, 146, 255))
+    d.line([0, 21, 61, 21], fill=(30, 96, 66, 255))
+    for x in range(8, 58, 7):
+        d.line([x, 10, x - 2 if x < 31 else x + 2, 20], fill=(42, 122, 80, 255))
+    shaded_rect(d, [14, 23, 47, 36], light, (240, 200, 146, 255), dark)
+    d.polygon([(38, 25), (44, 29), (38, 34)], fill=(200, 60, 54, 255))
+    d.rectangle([19, 28, 38, 31], fill=(200, 60, 54, 255))
+    return outline(img, INK, diagonal=False)
+
+
+def bag():
+    img = Image.new("RGBA", (30, 32), CLEAR)
+    d = ImageDraw.Draw(img)
+    base, light, dark = (206, 74, 70, 255), (244, 130, 112, 255), (142, 40, 56, 255)
+    d.arc([9, 1, 20, 14], 180, 360, fill=dark, width=2)
+    d.rounded_rectangle([4, 7, 25, 29], 6, fill=base)
+    d.arc([5, 8, 18, 24], 170, 270, fill=light, width=2)
+    d.rounded_rectangle([1, 16, 5, 27], 2, fill=dark)
+    d.rounded_rectangle([24, 16, 28, 27], 2, fill=dark)
+    d.rounded_rectangle([6, 18, 23, 28], 3, fill=light)
+    d.line([7, 28, 22, 28], fill=dark)
+    d.rectangle([4, 14, 25, 15], fill=dark)
+    d.rectangle([13, 13, 16, 19], fill=(250, 206, 84, 255))
+    d.rectangle([14, 20, 15, 21], fill=(180, 130, 40, 255))
+    return outline(img, INK, diagonal=False)
+
+
+def memorial():
+    img = Image.new("RGBA", (30, 32), CLEAR)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([6, 4, 23, 30], 8, fill=(150, 156, 176, 255))
+    d.rectangle([6, 14, 23, 28], fill=(150, 156, 176, 255))
+    d.arc([7, 5, 22, 22], 180, 280, fill=(210, 216, 230, 255), width=2)
+    d.line([23, 12, 23, 28], fill=(104, 108, 134, 255))
+    d.rectangle([3, 27, 26, 30], fill=(118, 124, 148, 255))
+    d.line([3, 27, 26, 27], fill=(180, 186, 204, 255))
+    d.ellipse([10, 9, 19, 18], fill=(92, 96, 122, 255))
+    d.rectangle([10, 13, 19, 14], fill=(150, 156, 176, 255))
+    d.ellipse([13, 12, 16, 15], fill=(210, 216, 230, 255))
+    for x, color in [(5, (244, 120, 150, 255)), (9, (250, 214, 90, 255)), (22, (150, 170, 250, 255))]:
+        d.line([x, 25, x, 29], fill=(60, 150, 80, 255))
+        d.rectangle([x - 1, 23, x + 1, 25], fill=color)
+        d.point((x, 24), fill=WHITE)
+    return outline(img, INK, diagonal=False)
+
+
+def town():
+    rng = random.Random(7)
+    img = Image.new("RGBA", (320, 180), CLEAR)
+    d = ImageDraw.Draw(img)
+    for y in range(0, 70):
+        d.line([0, y, 320, y], fill=mix((92, 168, 236), (208, 238, 250), (y // 5 * 5) / 70))
+    for cx, cy, s in [(44, 34, 1.0), (170, 27, 1.3), (276, 40, 0.8)]:
+        for dx, dy, r in [(-12, 3, 6), (0, 0, 9), (12, 3, 7)]:
+            d.ellipse([cx + (dx - r) * s, cy + (dy - r) * s, cx + (dx + r) * s, cy + (dy + r) * s], fill=(250, 253, 255, 255))
+        d.rectangle([cx - 18 * s, cy + 5 * s, cx + 19 * s, cy + 10 * s], fill=(226, 242, 250, 255))
+    d.ellipse([-60, 46, 130, 150], fill=(132, 196, 150, 255))
+    d.ellipse([70, 54, 250, 160], fill=(116, 184, 140, 255))
+    d.ellipse([190, 44, 390, 150], fill=(132, 196, 150, 255))
+    # tree line
+    for x in range(-6, 326, 11):
+        y = 70 + rng.randint(-3, 3)
+        d.ellipse([x - 8, y - 9, x + 8, y + 11], fill=(38, 112, 78, 255))
+        d.ellipse([x - 6, y - 8, x + 3, y + 2], fill=(64, 150, 92, 255))
+        d.ellipse([x - 4, y - 7, x, y - 3], fill=(104, 186, 108, 255))
+    d.rectangle([0, 78, 320, 180], fill=(112, 196, 100, 255))
+    for y in range(78, 180, 8):
+        if (y // 8) % 2:
+            d.rectangle([0, y, 320, y + 7], fill=(104, 188, 94, 255))
+    # path
+    d.rectangle([0, 114, 320, 134], fill=(226, 202, 146, 255))
+    d.line([0, 113, 320, 113], fill=(174, 142, 92, 255))
+    d.rectangle([0, 133, 320, 134], fill=(196, 166, 110, 255))
+    for x in (45, 121, 197, 279):
+        d.rectangle([x - 9, 104, x + 9, 114], fill=(226, 202, 146, 255))
+        d.line([x - 10, 104, x - 10, 113], fill=(174, 142, 92, 255))
+        d.line([x + 10, 104, x + 10, 113], fill=(174, 142, 92, 255))
+    for _ in range(70):
+        x, y = rng.randint(0, 319), rng.randint(115, 131)
+        d.line([x, y, x + rng.randint(1, 3), y], fill=rng.choice([(206, 178, 122, 255), (240, 222, 172, 255)]))
+    for _ in range(80):
+        x, y = rng.randint(2, 316), rng.choice([rng.randint(82, 111), rng.randint(137, 178)])
+        color = (74, 158, 76, 255)
+        d.point([(x, y), (x + 2, y), (x + 1, y + 1)], fill=color)
+    for _ in range(26):
+        x, y = rng.randint(4, 314), rng.choice([rng.randint(84, 110), rng.randint(138, 150)])
+        color = rng.choice([(250, 110, 120, 255), (255, 224, 100, 255), (244, 244, 255, 255)])
+        d.point([(x, y - 1), (x - 1, y), (x + 1, y), (x, y + 1)], fill=color)
+        d.point((x, y), fill=(255, 250, 200, 255))
+    img.save(OUT / "town.png")
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    logo()
+    building((226, 76, 74, 255), (252, 136, 122, 255), (160, 40, 56, 255), sign_center).save(OUT / "pokemon-center.png")
+    building((66, 128, 226, 255), (134, 186, 250, 255), (36, 74, 160, 255), sign_mart).save(OUT / "mart.png")
+    building((138, 98, 206, 255), (188, 152, 240, 255), (88, 56, 148, 255), sign_pc).save(OUT / "pc.png")
+    gate().save(OUT / "gate.png")
+    bag().save(OUT / "bag.png")
+    memorial().save(OUT / "memorial.png")
+    town()
+
+
+if __name__ == "__main__":
+    main()

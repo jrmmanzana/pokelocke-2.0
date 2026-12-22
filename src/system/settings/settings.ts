@@ -318,6 +318,7 @@ export const Setting: Setting[] = [
   },
   {
     key: SettingKeys.Egg_Skip,
+    isHidden: () => true,
     label: i18next.t("settings:eggSkip"),
     options: [
       {
@@ -365,6 +366,8 @@ export const Setting: Setting[] = [
     options: OFF_ON,
     default: 0,
     type: SettingType.GENERAL,
+    // Retrying a lost battle would undo a Nuzlocke run.
+    isHidden: () => true,
   },
   {
     key: SettingKeys.Hide_IVs,
@@ -375,6 +378,7 @@ export const Setting: Setting[] = [
   },
   {
     key: SettingKeys.Tutorials,
+    isHidden: () => true,
     label: i18next.t("settings:tutorials"),
     options: OFF_ON,
     default: 1,
@@ -502,6 +506,7 @@ export const Setting: Setting[] = [
   },
   {
     key: SettingKeys.Candy_Upgrade_Notification,
+    isHidden: () => true,
     label: i18next.t("settings:candyUpgradeNotification"),
     options: [
       {
@@ -522,6 +527,7 @@ export const Setting: Setting[] = [
   },
   {
     key: SettingKeys.Candy_Upgrade_Display,
+    isHidden: () => true,
     label: i18next.t("settings:candyUpgradeDisplay"),
     options: [
       {
@@ -638,6 +644,7 @@ export const Setting: Setting[] = [
   },
   {
     key: SettingKeys.Hide_Username,
+    isHidden: () => true,
     label: i18next.t("settings:hideUsername"),
     options: OFF_ON,
     default: 0,
@@ -645,6 +652,7 @@ export const Setting: Setting[] = [
   },
   {
     key: SettingKeys.Show_Missing_Ribbons,
+    isHidden: () => true,
     label: i18next.t("settings:showMissingRibbons"),
     options: OFF_ON,
     default: 0,
