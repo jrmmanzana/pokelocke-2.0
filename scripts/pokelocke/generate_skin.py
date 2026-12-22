@@ -4,6 +4,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Draws the skin that replaces the engine's windows, HP boxes and party slots.
 
+It takes after the handheld games: white windows with dark text, cream HP boxes and a teal message bar.
+
 Every piece keeps the size and frame layout of the texture it stands in for.
 The pieces are stacked in one image, and `ui-skin.json` lists where each of them is.
 Run from the repository root; needs Pillow and the `assets` submodule.
@@ -16,15 +18,23 @@ from PIL import Image, ImageDraw
 
 ENGINE = Path("assets/images/ui")
 OUT = Path("src/pokelocke/assets")
-INK = (20, 24, 44, 255)
-NAVY = (36, 44, 80, 255)
-NAVY_DARK = (28, 34, 64, 255)
-NAVY_LIGHT = (62, 74, 124, 255)
+INK = (40, 48, 72, 255)
+PAPER = (248, 248, 248, 255)
+PAPER_SHADE = (216, 220, 232, 255)
+CREAM = (255, 252, 220, 255)
+CREAM_SHADE = (224, 214, 176, 255)
+MOSS = (48, 72, 48, 255)
+MOSS_SHADE = (88, 112, 104, 255)
+TEAL = (40, 88, 112, 255)
+TEAL_DARK = (32, 68, 92, 255)
+TEAL_LIGHT = (72, 128, 152, 255)
 WHITE = (248, 248, 248, 255)
 CLEAR = (0, 0, 0, 0)
 # Border colours, by the window type that players can pick in the settings.
-ACCENTS = [(190, 206, 246, 255), (120, 216, 176, 255), (240, 240, 244, 255), (248, 208, 104, 255), (150, 156, 176, 255)]
-
+ACCENTS = [(104, 144, 208, 255), (208, 88, 64, 255), (88, 176, 112, 255), (224, 168, 64, 255), (136, 136, 152, 255)]
+# The frame of the message bar and of name boxes, in the same order.
+BAR_ACCENTS = [(216, 176, 80, 255), (208, 88, 64, 255), (104, 192, 128, 255), (240, 240, 240, 255), (136, 144, 168, 255)]
+CURSOR = (248, 128, 48, 255)
 
 def shade(color, factor):
     return tuple(min(255, round(channel * factor)) for channel in color[:3]) + (255,)
@@ -49,20 +59,23 @@ def window(accent, thickness):
     d.rounded_rectangle([0, 0, 23, 23], 5, fill=INK)
     d.rounded_rectangle([1, 1, 22, 22], 4, fill=accent)
     inner = 1 + thickness
-    d.rounded_rectangle([inner, inner, 23 - inner, 23 - inner], 3, fill=INK)
-    d.rounded_rectangle([inner + 1, inner + 1, 22 - inner, 22 - inner], 2, fill=NAVY)
+    d.line([4, 1, 19, 1], fill=shade(accent, 1.35))
+    d.line([1, 4, 1, 19], fill=shade(accent, 1.35))
+    d.rounded_rectangle([inner, inner, 23 - inner, 23 - inner], 3, fill=shade(accent, 0.62))
+    d.rounded_rectangle([inner + 1, inner + 1, 22 - inner, 22 - inner], 2, fill=PAPER_SHADE)
+    d.rounded_rectangle([inner + 2, inner + 2, 22 - inner, 22 - inner], 2, fill=PAPER)
     return img
 
 
 def message_bar(size, accent):
-    img = Image.new("RGBA", size, NAVY)
+    img = Image.new("RGBA", size, INK)
     d = ImageDraw.Draw(img)
     right, bottom = size[0] - 1, size[1] - 1
-    d.line([0, 0, right, 0], fill=INK)
-    d.rectangle([0, 1, right, 2], fill=accent)
-    d.line([0, 3, right, 3], fill=INK)
-    d.line([0, 4, right, 4], fill=NAVY_LIGHT)
-    d.rectangle([0, bottom - 1, right, bottom], fill=NAVY_DARK)
+    d.rounded_rectangle([1, 1, right - 1, bottom - 1], 5, fill=accent)
+    d.line([6, 1, right - 6, 1], fill=shade(accent, 1.3))
+    d.rounded_rectangle([3, 3, right - 3, bottom - 3], 4, fill=TEAL_DARK)
+    d.rounded_rectangle([4, 4, right - 4, bottom - 4], 3, fill=TEAL)
+    d.line([7, 4, right - 7, 4], fill=TEAL_LIGHT)
     return img
 
 
@@ -85,15 +98,24 @@ def row(images):
 
 
 def groove(img, box):
-    ImageDraw.Draw(img).rounded_rectangle(box, 2, fill=INK, outline=(110, 124, 172, 255))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle(box, 2, fill=(72, 72, 96, 255), outline=MOSS_SHADE)
 
 
 def hp_box(size, box, hp=None, exp=None):
-    img = card(size, box, NAVY, ACCENTS[0], 5, light=NAVY_LIGHT)
+    """A cream card that casts a shadow down and to the right, as far as there is room."""
+    img = Image.new("RGBA", size, CLEAR)
+    d = ImageDraw.Draw(img)
+    x0, y0, x1, y1 = box
+    y1 -= 2
+    d.rounded_rectangle([x0 + 3, y0 + 3, min(x1 + 2, size[0] - 1), y1 + 2], 5, fill=MOSS_SHADE)
+    d.rounded_rectangle([x0, y0, x1, y1], 5, fill=MOSS)
+    d.rounded_rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], 4, fill=CREAM_SHADE)
+    d.rounded_rectangle([x0 + 2, y0 + 1, x1 - 1, y1 - 2], 4, fill=CREAM)
     if hp:
         groove(img, hp)
     if exp:
-        ImageDraw.Draw(img).rectangle(exp, fill=INK)
+        d.rectangle(exp, fill=(72, 72, 96, 255))
     return img
 
 
@@ -128,13 +150,13 @@ def type_badges(name):
 def slot(size, state):
     """A party slot: normal, fainted or about to be swapped, each of them with and without the cursor."""
     fill, border = {
-        "normal": (NAVY, (104, 120, 176, 255)),
-        "fainted": ((74, 40, 62, 255), (150, 84, 108, 255)),
-        "swap": ((36, 84, 84, 255), (96, 196, 164, 255)),
+        "normal": ((56, 128, 200, 255), (144, 200, 240, 255)),
+        "fainted": ((160, 80, 88, 255), (224, 152, 144, 255)),
+        "swap": ((56, 152, 112, 255), (152, 224, 176, 255)),
     }[state]
     plain = card(size, [0, 0, size[0] - 1, size[1] - 1], fill, border, 5, light=shade(fill, 1.35))
-    lit = shade(fill, 1.5)
-    chosen = card(size, [0, 0, size[0] - 1, size[1] - 1], lit, ACCENTS[3], 5, light=shade(lit, 1.25))
+    lit = shade(fill, 1.22)
+    chosen = card(size, [0, 0, size[0] - 1, size[1] - 1], lit, CURSOR, 5, light=shade(lit, 1.25))
     return [plain, chosen]
 
 
@@ -144,17 +166,25 @@ def slots(size):
 
 def small_button(size):
     box = [0, 0, size[0] - 1, size[1] - 1]
-    return stack([card(size, box, NAVY, (104, 120, 176, 255), 4), card(size, box, (86, 100, 160, 255), ACCENTS[3], 4)])
+    return stack([card(size, box, (56, 128, 200, 255), (144, 200, 240, 255), 4), card(size, box, (72, 152, 224, 255), CURSOR, 4)])
 
 
 def party_background():
-    img = Image.new("RGBA", (320, 180), (72, 104, 176, 255))
+    img = Image.new("RGBA", (320, 180), (72, 152, 136, 255))
     px = img.load()
     for y in range(180):
         for x in range(320):
             if (x + y) // 12 % 2:
-                px[x, y] = (80, 114, 188, 255)
+                px[x, y] = (80, 164, 146, 255)
     return img
+
+
+def ability_bar(side):
+    """The banner that an ability slides in on. It is flush with the edge of the screen that it comes from."""
+    source = Image.open(ENGINE / f"ability_bar_{side}.png").convert("RGBA")
+    x0, y0, x1, y1 = source.getbbox()
+    box = [x0 - 6, y0, x1 - 1, y1 - 1] if side == "left" else [x0, y0, x1 + 5, y1 - 1]
+    return card(source.size, box, TEAL, BAR_ACCENTS[0], 5, light=None)
 
 
 def button():
@@ -179,9 +209,11 @@ def main():
     for index, accent in enumerate(ACCENTS, 1):
         for suffix, thickness in (("", 2), ("_thin", 1), ("_xthin", 1)):
             pieces[f"window_{index}{suffix}"] = window(accent, thickness)
-    pieces["bg"] = stack([message_bar((320, 48), accent) for accent in ACCENTS])
-    pieces["overlay_message"] = message_bar((512, 96), ACCENTS[0])
-    pieces["namebox"] = row([card((20, 20), [0, 0, 19, 19], NAVY, accent, 5) for accent in ACCENTS])
+    pieces["bg"] = stack([message_bar((320, 48), accent) for accent in BAR_ACCENTS])
+    pieces["overlay_message"] = message_bar((512, 96), BAR_ACCENTS[0])
+    pieces["namebox"] = row([card((20, 20), [0, 0, 19, 19], TEAL, accent, 5) for accent in BAR_ACCENTS])
+    for side in ("left", "right"):
+        pieces[f"ability_bar_{side}"] = ability_bar(side)
 
     pieces["pbinfo_player"] = hp_box((130, 42), [6, 1, 127, 41], [67, 18, 118, 23], [31, 38, 117, 41])
     pieces["pbinfo_player_stats"] = hp_box((130, 42), [6, 1, 127, 41])

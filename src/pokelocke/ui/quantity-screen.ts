@@ -6,7 +6,6 @@
 
 import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
-import { TextStyle } from "#enums/text-style";
 import { formatPrice } from "#pokelocke/ui/format";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
@@ -46,9 +45,9 @@ export class QuantityScreen extends PokelockeScreen<number> {
   protected draw(): void {
     const { label, icon, price } = this.config;
     this.image(106, 54, "items", icon).setScale(0.6);
-    this.text(118, 48, label, 66, TextStyle.SUMMARY_GOLD);
-    this.text(160, 79, `${this.quantity}`, 96, TextStyle.MESSAGE).setOrigin(0.5);
-    this.text(160, 98, formatPrice(this.quantity * price), 60, TextStyle.MONEY).setOrigin(0.5);
+    this.heading(118, 48, label);
+    this.text(160, 79, `${this.quantity}`, 96).setOrigin(0.5);
+    this.text(160, 98, formatPrice(this.quantity * price), 60).setOrigin(0.5);
     for (const { x, y, width, label: step } of STEPS) {
       this.button(x, y, width, step, false);
     }

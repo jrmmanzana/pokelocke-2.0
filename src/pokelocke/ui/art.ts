@@ -84,6 +84,29 @@ export function applySkin(textures: Phaser.Textures.TextureManager): void {
   }
 }
 
+/** Small battle and menu pieces of which the engine also has a version for light backgrounds. */
+const CLASSIC_PIECES =
+  /^(numbers|numbers_red|cursor|prompt|overlay_hp|overlay_hp_boss|pbinfo_stat_numbers|(overlay_lv|overlay_hp_label|overlay_hp_label_boss|overlay_exp_label|pbinfo_stat)(_[a-zA-Z-]+)?)$/;
+const CLASSIC_SUFFIX = "_legacy";
+
+/** Our windows and HP boxes are light, so digits, labels and cursors have to be dark whatever theme is set. */
+export function applyClassicPieces(textures: Phaser.Textures.TextureManager): void {
+  for (const key of textures.getTextureKeys()) {
+    const classicKey = `${key}${CLASSIC_SUFFIX}`;
+    if (key.endsWith(CLASSIC_SUFFIX) || !CLASSIC_PIECES.test(key) || !textures.exists(classicKey)) {
+      continue;
+    }
+    const classic = textures.get(classicKey);
+    const texture = textures.get(key);
+    texture.source[0] = classic.source[0];
+    for (const [name, frame] of Object.entries(texture.frames as Record<string, Phaser.Textures.Frame>)) {
+      const { cutX, cutY, cutWidth, cutHeight } = classic.has(name) ? classic.get(name) : classic.get();
+      frame.source = classic.source[0];
+      frame.setSize(cutWidth, cutHeight, cutX, cutY);
+    }
+  }
+}
+
 export function loadPokelockeArt(load: Phaser.Loader.LoaderPlugin): void {
   for (const [key, url] of Object.entries(POKELOCKE_ART)) {
     load.image(key, url);

@@ -120,6 +120,16 @@ export abstract class PokelockeScreen<T> {
     return this.add(addTextObject(x, y, content, style, { fontSize: `${size}px` }));
   }
 
+  /** The title of a light window. */
+  protected heading(x: number, y: number, content: string, size = 66) {
+    return this.text(x, y, content, size).setColor("#2060b0").setShadowColor("#b8d0f0");
+  }
+
+  /** Something good to know, in a light window. */
+  protected highlight(x: number, y: number, content: string, size = 60) {
+    return this.text(x, y, content, size).setColor("#187848").setShadowColor("#b8e0c0");
+  }
+
   protected image(x: number, y: number, key: string, frame?: string) {
     return this.add(globalScene.add.image(x, y, key, frame));
   }
@@ -131,8 +141,8 @@ export abstract class PokelockeScreen<T> {
 
   /** A button-like label that lights up while the cursor is on it. */
   protected button(x: number, y: number, width: number, label: string, selected: boolean) {
-    const panel = this.panel(x, y, width, 14, selected ? 0xf8d858 : 0x404868, selected ? 0xffffff : 0x20243c);
-    const text = this.text(x + width / 2, y + 7, label, 54, TextStyle.WINDOW).setOrigin(0.5);
+    const panel = this.panel(x, y, width, 14, selected ? 0xf8d858 : 0x3878b0, selected ? 0xffffff : 0x203858);
+    const text = this.text(x + width / 2, y + 7, label, 54, TextStyle.MESSAGE).setOrigin(0.5);
     if (selected) {
       text.setColor("#302820").setShadowColor("#d0a838");
     }

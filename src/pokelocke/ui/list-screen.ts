@@ -123,7 +123,7 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
         this.add(globalScene.add.circle(x + TAB_WIDTH - 4, y + 2, 3, 0xf83838).setStrokeStyle(1, 0xffffff));
       }
     });
-    this.text(62, 50, tabs[this.tab].name, 66).setOrigin(0.5, 0);
+    this.text(62, 50, tabs[this.tab].name, 66, TextStyle.MESSAGE).setOrigin(0.5, 0);
   }
 
   private getTabPosition(index: number): { x: number; y: number } {

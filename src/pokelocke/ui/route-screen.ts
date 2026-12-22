@@ -99,7 +99,7 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
     const challenge = getNextChallenge(this.session);
     if (challenge) {
       const type = challenge.type === undefined ? "" : ` (${getTypeName(challenge.type)})`;
-      this.text(312, 4, `Up ahead: ${challenge.label}${type}`, 54).setOrigin(1, 0);
+      this.text(312, 4, `Up ahead: ${challenge.label}${type}`, 54, TextStyle.MESSAGE).setOrigin(1, 0);
     }
 
     const place = this.places[this.cursor];
@@ -110,7 +110,7 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
     this.places.forEach((other, index) => this.drawPlace(other, index === this.cursor));
 
     this.add(addWindow(2, 139, 316, 39));
-    this.text(10, 144, place.name, 66, TextStyle.SUMMARY_GOLD);
+    this.heading(10, 144, place.name);
     this.text(310, 145, "One catch here. Chance of each type:", 50).setOrigin(1, 0);
     this.drawOdds(this.odds[this.cursor]);
   }

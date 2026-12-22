@@ -101,10 +101,10 @@ export class MovesScreen extends PokelockeScreen<void> {
       this.text(SPARE.x + SPARE.width / 2, 74, "Nothing else learned yet", 54, TextStyle.MESSAGE).setOrigin(0.5);
     }
     if (this.scroll + ROWS < this.spare.length) {
-      this.image(SPARE.x + SPARE.width - 6, SPARE.y + ROWS * ROW_HEIGHT - 5, "cursor").setAngle(90);
+      this.image(SPARE.x + SPARE.width - 6, SPARE.y + ROWS * ROW_HEIGHT - 5, "cursor_reverse").setAngle(-90);
     }
     if (this.scroll > 0) {
-      this.image(SPARE.x + SPARE.width - 6, SPARE.y + 5, "cursor").setAngle(-90);
+      this.image(SPARE.x + SPARE.width - 6, SPARE.y + 5, "cursor_reverse").setAngle(90);
     }
     this.drawDetails();
   }
@@ -146,13 +146,7 @@ export class MovesScreen extends PokelockeScreen<void> {
     const move = allMoves[moveId];
     this.image(22, 148, "categories", MoveCategory[move.category].toLowerCase());
     const show = (value: number) => (value > 0 ? `${value}` : "---");
-    this.text(
-      40,
-      142,
-      `Power ${show(move.power)}   Accuracy ${show(move.accuracy)}   PP ${move.pp}`,
-      60,
-      TextStyle.SUMMARY_GOLD,
-    );
+    this.heading(40, 142, `Power ${show(move.power)}   Accuracy ${show(move.accuracy)}   PP ${move.pp}`, 60);
     this.text(10, 155, move.effect, 54).setWordWrapWidth(1790);
   }
 

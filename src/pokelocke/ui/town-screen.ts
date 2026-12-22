@@ -124,7 +124,9 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
         if (place.texture !== EXITS[PokelockeNodeKind.GYM]?.texture) {
           globalScene.tweens.add({ targets: image, y: place.y - 3, duration: 260, yoyo: true, repeat: -1 });
         }
-        const arrow = this.image(place.x, place.y - image.height - 6, "cursor").setAngle(90);
+        const arrow = this.image(place.x, place.y - image.height - 6, "cursor_reverse")
+          .setAngle(-90)
+          .setTintFill(0xe83828);
         globalScene.tweens.add({ targets: arrow, y: arrow.y - 3, duration: 260, yoyo: true, repeat: -1 });
       }
     });
@@ -211,14 +213,14 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
     if (!place) {
       const entry = SWITCHES[this.cursor - this.places.length];
       const isOn = this.isOn(entry);
-      this.text(96, 143, `${entry.name} is ${isOn ? "on" : "off"}`, 66, TextStyle.SUMMARY_GOLD);
+      this.heading(96, 143, `${entry.name} is ${isOn ? "on" : "off"}`);
       const hint = isOn
         ? `Towns ${entry.effect} as soon as you enter. Click to turn it off.`
         : `Turn it on to ${entry.effect} now, and whenever you enter a town.`;
       this.text(96, 156, hint, 54).setWordWrapWidth(1290);
       return;
     }
-    this.text(96, 143, place.name, 66, TextStyle.SUMMARY_GOLD);
+    this.heading(96, 143, place.name);
     this.text(96, 156, this.describe(place.id), 54).setWordWrapWidth(1290);
   }
 

@@ -3,7 +3,6 @@ import { MAX_STARTER_CANDY_COUNT } from "#constants/game-constants";
 import { EggTier } from "#enums/egg-type";
 import { ModifierTier } from "#enums/modifier-tier";
 import { TextStyle } from "#enums/text-style";
-import { UiTheme } from "#enums/ui-theme";
 import type { TextStyleOptions } from "#types/ui";
 import i18next from "i18next";
 import type Phaser from "phaser";
@@ -517,7 +516,6 @@ export function getTextWithColors(content: string, primaryStyle: TextStyle, forW
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: This is a giant switch which is the best option.
 export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
-  const isLegacyTheme = globalScene.uiTheme === UiTheme.LEGACY;
   switch (textStyle) {
     case TextStyle.MESSAGE:
       return shadow ? "#6b5a73" : "#f8f8f8";
@@ -531,32 +529,17 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
     case TextStyle.FILTER_BAR_MAIN:
     case TextStyle.STARTER_VALUE_LIMIT:
     case TextStyle.SETTINGS_VALUE:
-      if (isLegacyTheme) {
-        return shadow ? "#d0d0c8" : "#484848";
-      }
-      return shadow ? "#6b5a73" : "#f8f8f8";
+      return shadow ? "#d0d0c8" : "#484848";
     case TextStyle.MOVE_PP_HALF_FULL:
-      if (isLegacyTheme) {
-        return shadow ? "#ebd773" : "#a68e17";
-      }
-      return shadow ? "#6e672c" : "#ccbe00";
+      return shadow ? "#ebd773" : "#a68e17";
     case TextStyle.MOVE_PP_NEAR_EMPTY:
-      if (isLegacyTheme) {
-        return shadow ? "#f7b18b" : "#d64b00";
-      }
-      return shadow ? "#69402a" : "#d64b00";
+      return shadow ? "#f7b18b" : "#d64b00";
     case TextStyle.MOVE_PP_EMPTY:
-      if (isLegacyTheme) {
-        return shadow ? "#fca2a2" : "#e13d3d";
-      }
-      return shadow ? "#632929" : "#e13d3d";
+      return shadow ? "#fca2a2" : "#e13d3d";
     case TextStyle.WINDOW_ALT:
       return shadow ? "#d0d0c8" : "#484848";
     case TextStyle.BATTLE_INFO:
-      if (isLegacyTheme) {
-        return shadow ? "#ded6b5" : "#404040";
-      }
-      return shadow ? "#6b5a73" : "#f8f8f8";
+      return shadow ? "#ded6b5" : "#404040";
     case TextStyle.PARTY:
     case TextStyle.PARTY_CANCEL_BUTTON:
     case TextStyle.INSTRUCTIONS_TEXT:
@@ -574,9 +557,6 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
       return shadow ? "#636363" : "#f8f8f8";
     case TextStyle.SUMMARY_ALT:
     case TextStyle.GROWTH_RATE_TYPE:
-      if (isLegacyTheme) {
-        return shadow ? "#636363" : "#f8f8f8";
-      }
       return shadow ? "#d0d0c8" : "#484848";
     case TextStyle.SUMMARY_RED:
     case TextStyle.TOOLTIP_TITLE:
@@ -593,20 +573,14 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
     case TextStyle.MONEY:
       return shadow ? "#a0a060" : "#e8e8a8"; // Pale Gold/Yellow
     case TextStyle.MONEY_WINDOW:
-      if (isLegacyTheme) {
-        return shadow ? "#c07800" : "#f8b050"; // Gold
-      }
-      return shadow ? "#a0a060" : "#e8e8a8"; // Pale Gold/Yellow
+      return shadow ? "#c07800" : "#f8b050"; // Gold
     case TextStyle.SETTINGS_LOCKED:
     case TextStyle.SUMMARY_GRAY:
       return shadow ? "#636363" : "#a0a0a0";
     case TextStyle.STATS_LABEL:
       return shadow ? "#c07800" : "#f8b050";
     case TextStyle.STATS_VALUE:
-      if (isLegacyTheme) {
-        return shadow ? "#d0d0c8" : "#484848";
-      }
-      return shadow ? "#6b5a73" : "#f8f8f8";
+      return shadow ? "#d0d0c8" : "#484848";
     case TextStyle.SUMMARY_GREEN:
       return shadow ? "#306850" : "#78c850";
     case TextStyle.SETTINGS_LABEL:
@@ -623,16 +597,10 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
     case TextStyle.ME_OPTION_DEFAULT:
       return shadow ? "#6b5a73" : "#f8f8f8"; // White
     case TextStyle.ME_OPTION_SPECIAL:
-      if (isLegacyTheme) {
-        return shadow ? "#c07800" : "#f8b050"; // Gold
-      }
-      return shadow ? "#306850" : "#78c850"; // Green
+      return shadow ? "#c07800" : "#f8b050"; // Gold
     // Leaving the logic in place, in case someone wants to pick an even darker hue for the shadow down the line
     case TextStyle.SHADOW_TEXT:
-      if (isLegacyTheme) {
-        return shadow ? "#d0d0c8" : "#d0d0c8";
-      }
-      return shadow ? "#6b5a73" : "#6b5a73";
+      return shadow ? "#d0d0c8" : "#d0d0c8";
   }
 }
 

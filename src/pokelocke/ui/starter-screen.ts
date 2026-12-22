@@ -45,7 +45,7 @@ const SOURCE_COLORS: Readonly<Record<StarterSource, number>> = {
   base: 0x6898c8,
   legacy: 0xe89838,
   unlocked: 0x58a868,
-  locked: 0x3c4468,
+  locked: 0x4c7898,
 };
 const SOURCE_NAMES: Readonly<Record<StarterSource, string>> = {
   base: "Regular starter",
@@ -250,13 +250,13 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
   }
 
   private drawGrid(): void {
-    this.panel(GRID.x - 1, GRID.y - 1, COLUMNS * CELL + 1, ROWS * CELL + 1, 0x242c50, 0x14182c);
+    this.panel(GRID.x - 1, GRID.y - 1, COLUMNS * CELL + 1, ROWS * CELL + 1, 0x205c80, 0x203048);
     const first = this.scroll * COLUMNS;
     this.shown.slice(first, first + COLUMNS * ROWS).forEach(({ speciesId, source }, index) => {
       const x = GRID.x + (index % COLUMNS) * CELL;
       const y = GRID.y + Math.floor(index / COLUMNS) * CELL;
       const isSelected = this.filterCursor === null && first + index === this.cursor;
-      const cell = this.panel(x, y, CELL - 1, CELL - 1, SOURCE_COLORS[source], isSelected ? 0xf83838 : 0x242c50);
+      const cell = this.panel(x, y, CELL - 1, CELL - 1, SOURCE_COLORS[source], isSelected ? 0xf83838 : 0x205c80);
       if (isSelected) {
         cell.setFillStyle(0xf8f8f8).setStrokeStyle(1.5, 0xf83838);
       }
@@ -279,7 +279,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
 
   private drawPreview(): void {
     const option = this.shown.at(this.cursor);
-    this.panel(108, 155, 210, 23, 0x242c50, 0x14182c);
+    this.panel(108, 155, 210, 23, 0x205c80, 0x203048);
     this.image(8, 173, "cursor_reverse");
     this.text(14, 167, "Back", 60, TextStyle.MESSAGE);
     if (!option) {
@@ -293,28 +293,30 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
     // Up to two lines
     this.text(113, 162, note, 48, TextStyle.MESSAGE).setWordWrapWidth(1220).setLineSpacing(-6);
     this.text(9, 7, `No. ${`${speciesId % 2000}`.padStart(4, "0")}`, 54, TextStyle.MESSAGE);
-    this.text(54, 90, species.name, 72, TextStyle.MESSAGE).setOrigin(0.5, 0);
+    this.text(54, 90, species.name, 72).setOrigin(0.5, 0);
     [species.type1, species.type2]
       .filter(type => type !== null)
       .forEach((type, index) => {
         this.image(88, 13 + index * 11, getLocalizedSpriteKey("types"), PokemonType[type].toLowerCase()).setScale(0.8);
       });
-    this.text(9, 105, `Ability: ${allAbilities[species.getAbility(0)].name}`, 48, TextStyle.MESSAGE);
+    this.text(9, 105, `Ability: ${allAbilities[species.getAbility(0)].name}`, 48);
     species.baseStats.forEach((value, index) => {
       const x = 9 + (index % 3) * 32;
-      this.text(x, 116 + Math.floor(index / 3) * 9, `${STAT_LABELS[index]} ${value}`, 48, TextStyle.MESSAGE);
+      this.text(x, 116 + Math.floor(index / 3) * 9, `${STAT_LABELS[index]} ${value}`, 48);
     });
     const moves = species
       .getLevelMoves()
       .filter(([level]) => level > 0 && level <= STARTING_LEVEL)
       .map(([, moveId]) => allMoves[moveId].name);
-    this.text(9, 134, [...new Set(moves)].slice(-4).join(", "), 48, TextStyle.MESSAGE).setWordWrapWidth(560);
+    this.text(9, 134, [...new Set(moves)].slice(-4).join(", "), 48).setWordWrapWidth(560);
     if (hasHiddenAbility(speciesId)) {
       const isUnlocked = this.system.hiddenAbilityUnlocks?.includes(speciesId);
       const hidden = isUnlocked ? allAbilities[species.abilityHidden].name : "win a run with it";
-      this.text(9, 152, `Hidden: ${hidden}`, 48, isUnlocked ? TextStyle.SUMMARY_GOLD : TextStyle.MESSAGE).setAlpha(
-        isUnlocked ? 1 : 0.6,
-      );
+      if (isUnlocked) {
+        this.highlight(9, 152, `Hidden: ${hidden}`, 48);
+      } else {
+        this.text(9, 152, `Hidden: ${hidden}`, 48).setAlpha(0.7);
+      }
     }
     void this.showSprite(speciesId, source === "locked");
   }

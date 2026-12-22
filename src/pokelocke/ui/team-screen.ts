@@ -77,7 +77,7 @@ export class TeamScreen extends PokelockeScreen<number | null> {
 
   protected draw(): void {
     const { title, team, action } = this.options;
-    this.panel(0, 0, 320, 18, 0x242c50, 0x14182c);
+    this.panel(0, 0, 320, 18, 0x205c80, 0x203048);
     if (this.canLeave) {
       this.image(8, 9, "cursor_reverse");
     }
@@ -116,7 +116,7 @@ export class TeamScreen extends PokelockeScreen<number | null> {
 
     const ratio = pokemon.getHpRatio(true);
     const color = ratio > 0.5 ? 0x48d068 : ratio > 0.25 ? 0xf8c030 : 0xf05040;
-    this.panel(x + 34, y + 15, 48, 4, 0x141828, 0x6e7cac);
+    this.panel(x + 34, y + 15, 48, 4, 0x304058, 0xe8f0f8);
     if (!isFainted) {
       this.add(globalScene.add.rectangle(x + 34.5, y + 15.5, Math.max(47 * ratio, 1), 3, color).setOrigin(0));
     }
@@ -138,7 +138,7 @@ export class TeamScreen extends PokelockeScreen<number | null> {
     const right = DETAILS.x + DETAILS.width - 7;
     this.add(addWindow(DETAILS.x, DETAILS.y, DETAILS.width, DETAILS.height));
 
-    const name = this.text(left, 25, pokemon.getNameToRender(), 72, TextStyle.SUMMARY_GOLD);
+    const name = this.heading(left, 25, pokemon.getNameToRender(), 72);
     this.text(left + name.displayWidth + 4, 26, `Lv.${pokemon.level}`, 60);
     pokemon.getTypes(true).forEach((type, index) => {
       const key = getLocalizedSpriteKey("types");
@@ -154,16 +154,16 @@ export class TeamScreen extends PokelockeScreen<number | null> {
     const width = (right - left) / STATS.length;
     STATS.forEach((stat, index) => {
       const x = left + index * width;
-      this.panel(x, 50, width - 2, 17, 0x1c2240, 0x3e4a7c);
+      this.panel(x, 50, width - 2, 17, 0xe4e8f0, 0xa8b0c8);
       const label = i18next.t(getShortenedStatKey(stat));
       this.text(x + width / 2 - 1, 54.5, label, 42)
         .setOrigin(0.5)
-        .setColor("#a8b8e8");
+        .setColor("#606880");
       this.text(x + width / 2 - 1, 62, `${pokemon.getStat(stat, false)}`, 54).setOrigin(0.5);
     });
 
     const ability = pokemon.getAbility();
-    this.text(left, 69, ability.name, 57, TextStyle.SUMMARY_GREEN);
+    this.highlight(left, 69, ability.name, 57);
     this.text(left, 77, ability.description, 45).setWordWrapWidth((right - left) * 6);
 
     const heldItem = getHeldItem(pokemon);

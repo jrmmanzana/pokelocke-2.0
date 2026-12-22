@@ -85,7 +85,7 @@ export class BattleButton extends Phaser.GameObjects.Container {
   }
 
   private addText(x: number, content: string, size: number): Phaser.GameObjects.Text {
-    const text = addTextObject(x, this.buttonHeight / 2 - 0.5, content, TextStyle.WINDOW, { fontSize: `${size}px` });
+    const text = addTextObject(x, this.buttonHeight / 2 - 0.5, content, TextStyle.MESSAGE, { fontSize: `${size}px` });
     text.setShadowColor(SHADOW);
     this.add(text);
     return text;

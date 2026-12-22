@@ -217,7 +217,7 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     this.text(BOX.x + 110, 10, title, 60, TextStyle.MESSAGE).setOrigin(0.5);
     if (this.pageCount > 1) {
       this.image(BOX.x + 8, 10, "cursor_reverse");
-      this.image(BOX.x + 212, 10, "cursor");
+      this.image(BOX.x + 212, 10, "cursor_reverse").setFlipX(true);
     }
   }
 
@@ -296,12 +296,12 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     const types = [type1, type2].filter(type => type !== null).map(getTypeName);
     const held = getPokelockeHeldItemSlot(this.session, occupant.id);
     const newMoves = getNewMoves(this.session, occupant.id).length;
-    this.text(10, 142, `${occupant.name}  Lv. ${occupant.level}`, 66, TextStyle.SUMMARY_GOLD);
+    this.heading(10, 142, `${occupant.name}  Lv. ${occupant.level}`);
     this.text(10, 153, `${types.join("/")}   ${occupant.health}`, 54);
     this.text(10, 163, `Held: ${held ? getPokelockeItemLabel(held.itemId) : "nothing"}`, 54);
     if (newMoves > 0) {
       const label = `${newMoves} new move${newMoves > 1 ? "s" : ""}!`;
-      this.text(216, 142, label, 60, TextStyle.SUMMARY_GREEN).setOrigin(1, 0);
+      this.highlight(216, 142, label).setOrigin(1, 0);
     }
   }
 
