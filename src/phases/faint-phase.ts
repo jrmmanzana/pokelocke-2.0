@@ -239,7 +239,7 @@ export class FaintPhase extends PokemonPhase {
     const entry = {
       pokemon: new PokemonData(pokemon),
       levelDied: pokemon.level,
-      battleNodeId: battle?.nodeId ?? session.currentNodeId,
+      battleNodeId: battle?.node.id ?? session.currentNodeId,
     };
 
     addPokelockeDeathEntry(session, cause ? { ...entry, cause } : entry);

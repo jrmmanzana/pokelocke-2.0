@@ -484,6 +484,11 @@ export class UI extends Phaser.GameObjects.Container {
     globalScene.playSound("ui/error");
   }
 
+  /** Whether the screen is fading out for a mode change that has yet to happen. */
+  public isTransitioning(): boolean {
+    return this.overlayActive;
+  }
+
   fadeOut(duration: number): Promise<void> {
     return new Promise(resolve => {
       if (this.overlayActive) {

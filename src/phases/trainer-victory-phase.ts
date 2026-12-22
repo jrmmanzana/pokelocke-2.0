@@ -21,14 +21,17 @@ export class TrainerVictoryPhase extends BattlePhase {
     globalScene.phaseManager.unshiftNew("MoneyRewardPhase", globalScene.currentBattle.trainer?.config.moneyMultiplier!); // TODO: is this bang correct?
 
     const modifierRewardFuncs = globalScene.currentBattle.trainer?.config.modifierRewardFuncs!; // TODO: is this bang correct?
-    for (const modifierRewardFunc of modifierRewardFuncs) {
+    // Pokelocke has its own rewards, and vouchers have no use there
+    const isPokelocke = globalScene.gameMode.isNuzlockeRoguelite;
+    for (const modifierRewardFunc of isPokelocke ? [] : modifierRewardFuncs) {
       globalScene.phaseManager.unshiftNew("ModifierRewardPhase", modifierRewardFunc);
     }
 
     const trainerType = globalScene.currentBattle.trainer?.config.trainerType!; // TODO: is this bang correct?
     // Validate Voucher for boss trainers
     if (
-      Object.hasOwn(vouchers, TrainerType[trainerType])
+      !isPokelocke
+      && Object.hasOwn(vouchers, TrainerType[trainerType])
       && !globalScene.validateVoucher(vouchers[TrainerType[trainerType]])
       && globalScene.currentBattle.trainer?.config.isBoss
     ) {

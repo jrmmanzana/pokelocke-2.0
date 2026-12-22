@@ -31,6 +31,7 @@ import { getEncounterText } from "#mystery-encounters/encounter-dialogue-utils";
 import { doTrainerExclamation } from "#mystery-encounters/encounter-phase-utils";
 import { getGoldenBugNetSpecies } from "#mystery-encounters/encounter-pokemon-utils";
 import { BattlePhase } from "#phases/battle-phase";
+import { createPlannedEnemy, getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
 import { recordPokelockeRouteEncounter } from "#pokelocke/run/route-catch-ledger";
 import { achvs } from "#system/achv";
 import { randSeedInt, randSeedItem } from "#utils/common";
@@ -105,7 +106,10 @@ export class EncounterPhase extends BattlePhase {
         return false;
       }
       if (!this.loaded) {
-        if (battle.battleType === BattleType.TRAINER) {
+        const plannedBattle = getCurrentPokelockeBattle();
+        if (plannedBattle) {
+          battle.enemyParty[e] = createPlannedEnemy(plannedBattle, e);
+        } else if (battle.battleType === BattleType.TRAINER) {
           battle.enemyParty[e] = battle.trainer?.genPartyMember(e)!; // TODO:: is the bang correct here?
         } else {
           let enemySpecies = globalScene.randomSpecies(battle.waveIndex, level, true);

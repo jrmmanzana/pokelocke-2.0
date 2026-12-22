@@ -106,6 +106,12 @@ import { MysteryEncounter } from "#mystery-encounters/mystery-encounter";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
 import { allMysteryEncounters, mysteryEncountersByBiome } from "#mystery-encounters/mystery-encounters";
 import { hasPokelockeOccupiedHeldItemSlot, syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
+import {
+  addPlannedEnemyItems,
+  createPlannedTrainer,
+  getCurrentPokelockeBattle,
+  getPlannedEnemyLevels,
+} from "#pokelocke/run/battle-setup";
 import { consumeNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { expSpriteKeys } from "#sprites/sprite-keys";
@@ -310,6 +316,10 @@ export class BattleScene extends SceneBase {
   public mysteryEncounterSaveData: MysteryEncounterSaveData = new MysteryEncounterSaveData();
   /** Session save data for the Pokelocke mode. */
   public pokelocke: PokelockeSessionData | null = null;
+  /** Whether a Pokelocke battle has been shown since the run was started or loaded. */
+  public pokelockeStaged = false;
+  /** Whether the arena was switched since the last Pokelocke battle. */
+  public pokelockeBiomeChanged = false;
   /** If the previous wave was a MysteryEncounter, tracks the object with this variable. Mostly used for visual object cleanup */
   public lastMysteryEncounter?: MysteryEncounter | undefined;
   /** Combined Biome and Wave count text */
@@ -1147,6 +1157,8 @@ export class BattleScene extends SceneBase {
     this.turnCommandManager.resetTurnOrder();
     this.gameMode = getGameMode(GameModes.CLASSIC);
     this.pokelocke = null;
+    this.pokelockeStaged = false;
+    this.pokelockeBiomeChanged = false;
 
     this.disableMenu = false;
 
@@ -1279,6 +1291,10 @@ export class BattleScene extends SceneBase {
   }
 
   isNewBiome(currentBattle = this.currentBattle) {
+    if (this.gameMode.isNuzlockeRoguelite) {
+      return this.pokelockeBiomeChanged;
+    }
+
     const isWaveIndexMultipleOfTen = !(currentBattle.waveIndex % 10);
     const isEndlessOrDaily = this.gameMode.hasShortBiomes || this.gameMode.isDaily;
     const isEndlessFifthWave = this.gameMode.hasShortBiomes && currentBattle.waveIndex % 5 === 0;
@@ -1340,12 +1356,17 @@ export class BattleScene extends SceneBase {
       waveIndex << 3, // TODO: Why use this specific bitshift?
       this.waveSeed,
     );
+    const plannedBattle = fromSession ? null : getCurrentPokelockeBattle();
+    if (plannedBattle) {
+      this.currentBattle.enemyLevels = getPlannedEnemyLevels(plannedBattle);
+    }
     this.currentBattle.incrementTurn();
 
-    if (!fromSession?.waveIndex && lastBattle) {
+    if (!fromSession?.waveIndex && lastBattle && (!this.gameMode.isNuzlockeRoguelite || this.pokelockeStaged)) {
       this.doPostBattleCleanup(lastBattle, maxExpLevel);
     }
     if (this.gameMode.isNuzlockeRoguelite) {
+      this.pokelockeBiomeChanged = false;
       syncPokelockeHeldItemModifiers(this);
     }
     return this.currentBattle;
@@ -1498,21 +1519,26 @@ export class BattleScene extends SceneBase {
 
     const battlePlan = consumeNextPokelockeBattle(this.pokelocke);
     if (!battlePlan) {
-      resolved.battleType = BattleType.WILD;
-      return;
+      throw new Error("Cannot generate a Pokelocke battle after the end of the run.");
     }
 
     resolved.waveIndex = battlePlan.waveIndex;
-    resolved.battleType = battlePlan.battleType;
     resolved.double = false;
 
-    if (battlePlan.battleType !== BattleType.TRAINER) {
-      return;
+    const { trainer } = battlePlan.step;
+    resolved.battleType = trainer ? BattleType.TRAINER : BattleType.WILD;
+    if (trainer) {
+      resolved.trainer = createPlannedTrainer(trainer);
+      this.field.add(resolved.trainer);
     }
+  }
 
-    const trainer = this.generateNewBattleTrainer(battlePlan.waveIndex);
-    this.field.add(trainer);
-    resolved.trainer = trainer;
+  /**
+   * Set up a placeholder battle for the time between starting a Pokelocke run and its first encounter,
+   * since most of the UI assumes that one exists.
+   */
+  public startPokelockePrep(): void {
+    this.currentBattle = new Battle(this.gameMode, { waveIndex: 1, battleType: BattleType.WILD, double: false });
   }
 
   /**
@@ -1935,6 +1961,11 @@ export class BattleScene extends SceneBase {
       return 0;
     }
 
+    // Pokelocke difficulty comes from levels and teams rather than boss health bars
+    if (this.gameMode.isNuzlockeRoguelite) {
+      return 0;
+    }
+
     if (this.gameMode.isDaily && this.gameMode.isWaveFinal(waveIndex)) {
       if (this.gameMode.dailyConfig?.boss?.segments != null) {
         return this.gameMode.dailyConfig.boss.segments;
@@ -2139,11 +2170,14 @@ export class BattleScene extends SceneBase {
   }
 
   updateBiomeWaveText(): void {
-    const isBoss = !(this.currentBattle.waveIndex % 10);
+    const pokelockeBattle = getCurrentPokelockeBattle();
+    const isBoss = pokelockeBattle
+      ? pokelockeBattle.step.trainer?.threatBand === "boss"
+      : !(this.currentBattle.waveIndex % 10);
     const biomeString: string = getBiomeName(this.arena.biomeId);
     this.fieldUI.moveAbove(this.biomeWaveText, this.luckText);
     this.biomeWaveText
-      .setText(biomeString + " - " + this.currentBattle.waveIndex.toString())
+      .setText(biomeString + " - " + (pokelockeBattle?.node.label ?? this.currentBattle.waveIndex.toString()))
       .setColor(isBoss ? "#f89890" : "#ffffff")
       .setShadowColor(isBoss ? "#984038" : "#636363")
       .setVisible(true);
@@ -2280,6 +2314,10 @@ export class BattleScene extends SceneBase {
 
     if (ignoreLevelCap || capOverride < 0) {
       return Number.MAX_SAFE_INTEGER;
+    }
+
+    if (this.gameMode.isNuzlockeRoguelite && this.pokelocke) {
+      return this.pokelocke.currentLevelCap;
     }
 
     const waveIndex = Math.ceil((this.currentBattle?.waveIndex || 1) / 10) * 10;
@@ -3083,6 +3121,11 @@ export class BattleScene extends SceneBase {
       if (this.currentBattle.isClassicFinalBoss) {
         return resolve();
       }
+      if (this.gameMode.isNuzlockeRoguelite) {
+        addPlannedEnemyItems();
+        this.updateModifiers(false);
+        return resolve();
+      }
       const difficultyWaveIndex = this.gameMode.getWaveForDifficulty(this.currentBattle.waveIndex);
       const isFinalBoss = this.gameMode.isWaveFinal(this.currentBattle.waveIndex);
       let chances = Math.ceil(difficultyWaveIndex / 10);
@@ -3576,6 +3619,16 @@ export class BattleScene extends SceneBase {
     useWaveIndexMultiplier = false,
     participantIds = this.currentBattle.playerParticipantIds,
   ): void {
+    // Levels only come from training in town
+    if (this.gameMode.isNuzlockeRoguelite) {
+      for (const pokemon of this.getPlayerParty()) {
+        if (pokemon.hp && pokemonDefeated && participantIds.has(pokemon.id)) {
+          pokemon.addFriendship(FRIENDSHIP_GAIN_FROM_BATTLE);
+        }
+      }
+      return;
+    }
+
     // TODO: make this code actually not insane
     const party = this.getPlayerParty();
     const expShareModifier = this.findModifier(m => m instanceof ExpShareModifier) as ExpShareModifier;

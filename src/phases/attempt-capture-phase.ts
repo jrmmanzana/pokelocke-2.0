@@ -23,6 +23,7 @@ import { PokemonPhase } from "#phases/pokemon-phase";
 import { spendPokelockePokeball } from "#pokelocke/items/pokeball-bag";
 import { recordPokelockeRouteCatch } from "#pokelocke/run/route-catch-ledger";
 import { achvs } from "#system/achv";
+import { PokemonData } from "#system/pokemon-data";
 import type { PartyOption } from "#ui/party-ui-handler";
 import { PartyUiMode } from "#ui/party-ui-handler";
 import { SummaryUiMode } from "#ui/summary-ui-handler";
@@ -326,7 +327,9 @@ export class AttemptCapturePhase extends PokemonPhase {
             end();
             return;
           }
-          if (globalScene.getPlayerParty().length === PLAYER_PARTY_MAX_SIZE) {
+          if (globalScene.gameMode.isNuzlockeRoguelite) {
+            this.catchForPokelocke(pokemon, removePokemon, end);
+          } else if (globalScene.getPlayerParty().length === PLAYER_PARTY_MAX_SIZE) {
             const promptRelease = () => {
               globalScene.ui.showText(
                 i18next.t("battle:partyFull", {
@@ -419,6 +422,26 @@ export class AttemptCapturePhase extends PokemonPhase {
       0,
       true,
     );
+  }
+
+  /** Add a caught Pokemon to the party, or send it straight to the living box if the party is full. */
+  private async catchForPokelocke(pokemon: EnemyPokemon, removePokemon: () => void, end: () => void): Promise<void> {
+    const party = globalScene.getPlayerParty();
+    const session = globalScene.pokelocke!;
+    if (party.length < PLAYER_PARTY_MAX_SIZE) {
+      const newPokemon = pokemon.addToParty(this.pokeballType)!;
+      removePokemon();
+      newPokemon.leaveField(true, true, false);
+      await newPokemon.loadAssets();
+      return end();
+    }
+
+    const boxed = new PokemonData(pokemon);
+    boxed.player = true;
+    boxed.pokeball = this.pokeballType;
+    session.livingBox.push(boxed);
+    removePokemon();
+    globalScene.ui.showText(`${pokemon.getNameToRender()} was sent to the box.`, null, end, null, true);
   }
 
   removePb() {

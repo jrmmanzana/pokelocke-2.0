@@ -14,6 +14,7 @@ function createSession(currentNodeId = "route-1"): PokelockeSessionData {
   return {
     currentNodeId,
     routeCatchLedger: [],
+    caughtFamilies: [],
   } as unknown as PokelockeSessionData;
 }
 

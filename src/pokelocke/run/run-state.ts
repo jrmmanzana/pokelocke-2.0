@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { MoveId } from "#enums/move-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
-import type { PokelockeGymNodePlan, PokelockeRouteNodePlan } from "#pokelocke/run/run-node";
+import type { PokelockeNodePlan } from "#pokelocke/run/run-node";
 import type { PokemonData } from "#system/pokemon-data";
 
 export interface PokelockeRouteCatchLedgerEntry {
@@ -34,22 +35,31 @@ export interface PokelockeHeldItemSlot {
   itemId: string;
 }
 
-export interface PokelockeTownState {
-  unlockedSystems: string[];
+export interface PokelockeRunProgress {
+  /** Index of the next battle to start. */
+  nextBattleIndex: number;
+  /** Number of battles whose rewards and consequences have been applied. */
+  settledBattleIndex: number;
+  claimedRouteItemRewardIds: string[];
+  /** Nodes whose town visit has been completed. */
+  visitedTownNodeIds: string[];
+  /** Whether the run was last saved between battles rather than in one. */
+  inPrep: boolean;
 }
 
-export interface PokelockeRunProgress {
-  nextBattleIndex: number;
-  claimedRouteItemRewardIds: string[];
+export interface PokelockeTmOffer {
+  moveId: MoveId;
+  price: number;
 }
 
 export interface PokelockeGeneratedRunPlan {
+  version: number;
   gymTypes: PokemonType[];
   eliteFourTypes: PokemonType[];
-  championProfileId: string;
-  routeNodes: PokelockeRouteNodePlan[];
-  gymNodes: PokelockeGymNodePlan[];
-  shopInventories: Record<string, string[]>;
+  evilTeamName: string;
+  nodes: PokelockeNodePlan[];
+  /** TMs on sale, in the order they come into stock. */
+  tmStock: PokelockeTmOffer[];
 }
 
 export interface PokelockeSessionData {
@@ -58,6 +68,8 @@ export interface PokelockeSessionData {
   currentNodeId: string;
   currentLevelCap: number;
   badges: number;
+  /** Evolution families owned this run, including the starter's. */
+  caughtFamilies: SpeciesId[];
   routeCatchLedger: PokelockeRouteCatchLedgerEntry[];
   deathBox: PokelockeDeathBoxEntry[];
   livingBox: PokemonData[];
@@ -65,7 +77,6 @@ export interface PokelockeSessionData {
   heldItemSlots: PokelockeHeldItemSlot[];
   generatedPlan: PokelockeGeneratedRunPlan;
   progress: PokelockeRunProgress;
-  townState: PokelockeTownState;
 }
 
 export interface PokelockeSystemData {

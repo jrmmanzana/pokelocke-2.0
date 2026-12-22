@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 describe("Pokelocke bag", () => {
   it("tracks item quantities in run state", () => {
     const session = createInitialPokelockeSessionData("bag-seed");
+    session.bag = [];
 
     expect(addPokelockeBagItem(session, "poke-ball", 5)).toEqual({
       success: true,
@@ -35,6 +36,7 @@ describe("Pokelocke bag", () => {
 
   it("rejects unknown items and impossible quantities", () => {
     const session = createInitialPokelockeSessionData("bag-reject-seed");
+    session.bag = [];
 
     expect(addPokelockeBagItem(session, "missing-item", 1)).toEqual({ success: false, reason: "unknown-item" });
     expect(addPokelockeBagItem(session, "poke-ball", 0)).toEqual({ success: false, reason: "invalid-quantity" });
@@ -46,6 +48,7 @@ describe("Pokelocke bag", () => {
 
   it("equips one held item per Pokemon and returns swaps to the bag", () => {
     const session = createInitialPokelockeSessionData("equip-seed");
+    session.bag = [];
 
     addPokelockeBagItem(session, "leftovers", 1);
     addPokelockeBagItem(session, "scope-lens", 1);
@@ -75,6 +78,7 @@ describe("Pokelocke bag", () => {
 
   it("unequips held items back to the bag", () => {
     const session = createInitialPokelockeSessionData("unequip-seed");
+    session.bag = [];
 
     addPokelockeBagItem(session, "wide-lens", 1);
     equipPokelockeHeldItem(session, 1001, "wide-lens");
@@ -86,6 +90,7 @@ describe("Pokelocke bag", () => {
 
   it("does not equip non-held items", () => {
     const session = createInitialPokelockeSessionData("non-held-seed");
+    session.bag = [];
 
     addPokelockeBagItem(session, "potion", 1);
 

@@ -5,7 +5,7 @@ import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
 import { Phase } from "#app/phase";
-import { bypassLogin, isDev } from "#constants/app-constants";
+import { bypassLogin } from "#constants/app-constants";
 import { getDailyRunStarters, startDailyEventChallenges } from "#data/daily-seed/daily-run";
 import { modifierTypes } from "#data/data-lists";
 import { Gender } from "#data/gender";
@@ -102,21 +102,19 @@ export class TitlePhase extends Phase {
           const { gameData } = globalScene;
           const options: OptionSelectItem[] = [];
           options.push({
+            label: GameMode.getModeName(GameModes.NUZLOCKE_ROGUELITE),
+            handler: () => {
+              setModeAndEnd(GameModes.NUZLOCKE_ROGUELITE);
+              return true;
+            },
+          });
+          options.push({
             label: GameMode.getModeName(GameModes.CLASSIC),
             handler: () => {
               setModeAndEnd(GameModes.CLASSIC);
               return true;
             },
           });
-          if (isDev) {
-            options.push({
-              label: GameMode.getModeName(GameModes.NUZLOCKE_ROGUELITE),
-              handler: () => {
-                setModeAndEnd(GameModes.NUZLOCKE_ROGUELITE);
-                return true;
-              },
-            });
-          }
           options.push({
             label: i18next.t("menu:dailyRun"),
             handler: () => {
@@ -365,6 +363,8 @@ export class TitlePhase extends Phase {
       globalScene.gameMode = getGameMode(this.gameMode);
       if (this.gameMode === GameModes.CHALLENGE) {
         globalScene.phaseManager.pushNew("SelectChallengePhase");
+      } else if (this.gameMode === GameModes.NUZLOCKE_ROGUELITE) {
+        globalScene.phaseManager.pushNew("PokelockeStarterPhase");
       } else {
         globalScene.phaseManager.pushNew("SelectStarterPhase");
       }
@@ -373,9 +373,17 @@ export class TitlePhase extends Phase {
       globalScene.playBgm();
     }
 
-    globalScene.phaseManager.pushNew("EncounterPhase", this.loaded);
+    // Pokelocke runs begin in town, and may also have been saved there
+    const startsInTown =
+      globalScene.gameMode.isNuzlockeRoguelite && (!this.loaded || !!globalScene.pokelocke?.progress.inPrep);
+    if (startsInTown && this.loaded) {
+      globalScene.phaseManager.pushNew("PokelockeTransitionPhase");
+    } else if (!startsInTown) {
+      globalScene.phaseManager.pushNew("EncounterPhase", this.loaded);
+      globalScene.pokelockeStaged = globalScene.gameMode.isNuzlockeRoguelite;
+    }
 
-    if (this.loaded) {
+    if (this.loaded && !startsInTown) {
       const availablePartyMembers = globalScene.getPokemonAllowedInBattle().length;
 
       globalScene.phaseManager.pushNew("SummonPhase", 0, true, true);

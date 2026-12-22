@@ -50,6 +50,10 @@ export function recordPokelockeRouteCatch(
   familyId: SpeciesId,
   speciesId: SpeciesId,
 ): PokelockeRouteCatchLedgerEntry | null {
+  // Families are recorded even off-route, because the dupes clause covers everything the player owns.
+  if (session && !session.caughtFamilies.includes(familyId)) {
+    session.caughtFamilies.push(familyId);
+  }
   return upsertPokelockeRouteCatchEntry(session, familyId, speciesId, true);
 }
 

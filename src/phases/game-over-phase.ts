@@ -9,12 +9,15 @@ import type { PokemonSpecies } from "#data/pokemon-species";
 import { BattleType } from "#enums/battle-type";
 import { Challenges } from "#enums/challenges";
 import { PlayerGender } from "#enums/player-gender";
+import type { SpeciesId } from "#enums/species-id";
 import { TrainerType } from "#enums/trainer-type";
 import { UiMode } from "#enums/ui-mode";
 import { Unlockables } from "#enums/unlockables";
 import type { Pokemon } from "#field/pokemon";
 import { BattlePhase } from "#phases/battle-phase";
 import type { EndCardPhase } from "#phases/end-card-phase";
+import { recordFinishedRun } from "#pokelocke/rules/legacy-starters";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { achvs, ChallengeAchv } from "#system/achv";
 import { ArenaData } from "#system/arena-data";
 import { ChallengeData } from "#system/challenge-data";
@@ -75,7 +78,7 @@ export class GameOverPhase extends BattlePhase {
         0,
         fixedInt(3000),
       );
-    } else if (this.isVictory || !globalScene.enableRetries) {
+    } else if (this.isVictory || !globalScene.enableRetries || globalScene.gameMode.isNuzlockeRoguelite) {
       this.handleGameOver();
     } else {
       globalScene.ui.showText(i18next.t("battle:retryBattle"), null, () => {
@@ -166,6 +169,36 @@ export class GameOverPhase extends BattlePhase {
   }
 
   handleGameOver(): void {
+    if (globalScene.gameMode.isNuzlockeRoguelite && globalScene.pokelocke) {
+      this.recordPokelockeRun(globalScene.pokelocke);
+      return;
+    }
+    this.finishGameOver();
+  }
+
+  /** Save what this Pokelocke run leaves behind, then tell the player about it. */
+  private async recordPokelockeRun(session: PokelockeSessionData): Promise<void> {
+    const system = globalScene.gameData.pokelocke;
+    const unlocked = recordFinishedRun(system, session);
+    const getName = (speciesId: SpeciesId) => getPokemonSpecies(speciesId).getName();
+
+    const messages: string[] = [];
+    if (!this.isVictory) {
+      messages.push(`Your party has fallen. The run ends with ${session.badges} of 8 badges.`);
+    }
+    if (system.previousRunLegacyStarterOptions.length > 0) {
+      messages.push(
+        `You can start your next run with ${system.previousRunLegacyStarterOptions.map(getName).join(", ")}.`,
+      );
+    }
+    messages.push(...unlocked.map(speciesId => `${getName(speciesId)} is now always available as a starter!`));
+    for (const message of messages) {
+      await globalScene.ui.showTextPromise(message, 0, true);
+    }
+    this.finishGameOver();
+  }
+
+  private finishGameOver(): void {
     const doGameOver = (newClear: boolean) => {
       globalScene.disableMenu = true;
       globalScene.time.delayedCall(1000, () => {
@@ -203,7 +236,7 @@ export class GameOverPhase extends BattlePhase {
           }
 
           const clear = (endCardPhase?: EndCardPhase) => {
-            if (this.isVictory && newClear) {
+            if (this.isVictory && newClear && !globalScene.gameMode.isNuzlockeRoguelite) {
               this.handleUnlocks();
 
               for (const species of this.firstRibbons) {

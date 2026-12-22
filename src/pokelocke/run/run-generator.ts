@@ -4,157 +4,399 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { POKELOCKE_MVP_BIOMES } from "#pokelocke/content/biome-route-pools";
-import { POKELOCKE_MVP_GYM_TYPE_POOL, POKELOCKE_MVP_LEVEL_CAPS } from "#pokelocke/content/gym-plan";
-import { type PokelockeGymNodePlan, PokelockeNodeKind, PokelockeRouteStepKind } from "#pokelocke/run/run-node";
+import { signatureSpecies } from "#balance/signature-species";
+import { BiomeId } from "#enums/biome-id";
+import type { PokemonType } from "#enums/pokemon-type";
+import type { SpeciesId } from "#enums/species-id";
+import { TrainerType } from "#enums/trainer-type";
+import { getRouteBiomePool } from "#pokelocke/content/biome-route-pools";
+import {
+  ELITE_FOUR_LEVEL_CAP,
+  EVIL_TEAM_AFTER_BADGE,
+  EVIL_TEAM_LEVEL_CAP,
+  GYM_LEADER_TEAM_SIZES,
+  LATE_GYM_TYPES,
+  POKELOCKE_GYM_LEVEL_CAPS,
+  POKELOCKE_GYM_TYPE_POOL,
+  VICTORY_ROAD_LEVEL_CAP,
+} from "#pokelocke/content/gym-plan";
+import { getRouteItemRewardPoolSize } from "#pokelocke/content/route-item-rewards";
+import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
+import {
+  CHAMPIONS,
+  ELITE_FOUR_BY_TYPE,
+  EVIL_TEAMS,
+  type EvilTeamProfile,
+  GYM_LEADERS_BY_TYPE,
+  getGymBiome,
+  getGymTrainerType,
+  ROUTE_TRAINERS,
+  VETERAN_TRAINERS,
+} from "#pokelocke/content/trainer-plan";
+import {
+  PokelockeNodeKind,
+  type PokelockeNodePlan,
+  PokelockeStepKind,
+  type PokelockeStepPlan,
+  type PokelockeTeamMember,
+  type PokelockeThreatBand,
+  type PokelockeTrainerPlan,
+} from "#pokelocke/run/run-node";
 import type { PokelockeGeneratedRunPlan, PokelockeSessionData } from "#pokelocke/run/run-state";
+import { SeededPicker } from "#pokelocke/run/seeded-picker";
+import { generateTmStock } from "#pokelocke/town/tm-stock";
 
-const MVP_ROUTE_COUNT = 4;
-const MVP_GYM_COUNT = 2;
-const INITIAL_LEVEL_CAP = 10;
+/** Bump when the plan's shape changes, so that older sessions get a fresh plan instead of crashing. */
+export const POKELOCKE_PLAN_VERSION = 2;
 
-class SeededPicker {
-  private state: number;
+const ROUTES_PER_GYM = 2;
+const STARTING_POKE_BALLS = 5;
+const BOSS_HELD_ITEMS = ["sitrus-berry", "leftovers", "shell-bell", "focus-band", "quick-claw"] as const;
 
-  constructor(seed: string) {
-    this.state = this.hash(seed);
-  }
-
-  nextInt(max: number): number {
-    if (max <= 1) {
-      return 0;
-    }
-    this.state |= 0;
-    this.state = (this.state + 0x6d2b79f5) | 0;
-    let value = Math.imul(this.state ^ (this.state >>> 15), 1 | this.state);
-    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
-    return ((value ^ (value >>> 14)) >>> 0) % max;
-  }
-
-  pickUnique<T>(items: readonly T[], count: number): T[] {
-    const pool = items.slice();
-    const picked: T[] = [];
-    while (picked.length < count && pool.length > 0) {
-      picked.push(pool.splice(this.nextInt(pool.length), 1)[0]);
-    }
-    return picked;
-  }
-
-  private hash(seed: string): number {
-    let hash = 2166136261;
-    for (let i = 0; i < seed.length; i++) {
-      hash ^= seed.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-    return hash >>> 0;
-  }
+interface TrainerOptions {
+  id: string;
+  threatBand: PokelockeThreatBand;
+  trainerType: TrainerType;
+  types: readonly PokemonType[];
+  /** Level of each team member, weakest first; the last one is the ace. */
+  levels: number[];
+  maxCost: number;
+  signature?: readonly (SpeciesId | SpeciesId[])[];
+  typeHint?: PokemonType;
+  heldItems?: number;
 }
 
-export function generatePokelockeMvpRunPlan(seed: string): PokelockeGeneratedRunPlan {
+export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPlan {
   const picker = new SeededPicker(seed);
-  const gymTypes = picker.pickUnique(POKELOCKE_MVP_GYM_TYPE_POOL, MVP_GYM_COUNT);
+  const gymTypes = pickGymTypes(picker);
   const eliteFourTypes = picker.pickUnique(
-    POKELOCKE_MVP_GYM_TYPE_POOL.filter(type => !gymTypes.includes(type)),
-    Math.min(4, POKELOCKE_MVP_GYM_TYPE_POOL.length - gymTypes.length),
+    POKELOCKE_GYM_TYPE_POOL.filter(type => ELITE_FOUR_BY_TYPE[type] !== undefined),
+    4,
   );
+  const evilTeam = picker.pick(EVIL_TEAMS);
+
+  const nodes: PokelockeNodePlan[] = [];
+  gymTypes.forEach((gymType, gymIndex) => {
+    for (let i = 0; i < ROUTES_PER_GYM; i++) {
+      nodes.push(createRoute(picker, gymIndex, gymIndex * ROUTES_PER_GYM + i + 1, i === 0));
+    }
+    nodes.push(createGym(picker, gymType, gymIndex));
+    if (gymIndex + 1 === EVIL_TEAM_AFTER_BADGE) {
+      nodes.push(createEvilTeam(picker, evilTeam));
+    }
+  });
+  nodes.push(createVictoryRoad(picker), createEliteFour(picker, eliteFourTypes), createChampion(picker));
 
   return {
+    version: POKELOCKE_PLAN_VERSION,
     gymTypes,
     eliteFourTypes,
-    championProfileId: `mvp-champion-${picker.nextInt(4) + 1}`,
-    routeNodes: Array.from({ length: MVP_ROUTE_COUNT }, (_, index) => {
-      const routeNumber = index + 1;
-      const itemRewardId = `mvp-route-${routeNumber}-item-${picker.nextInt(8) + 1}`;
-      return {
-        id: `route-${routeNumber}`,
-        kind: PokelockeNodeKind.ROUTE,
-        routeNumber,
-        biomeChoices: picker.pickUnique(POKELOCKE_MVP_BIOMES, 3),
-        encounterPoolId: `mvp-route-${routeNumber}-encounters`,
-        itemRewardId,
-        catchConsumed: false,
-        steps: [
-          {
-            id: `route-${routeNumber}-catch`,
-            kind: PokelockeRouteStepKind.WILD_ENCOUNTER,
-          },
-          {
-            id: `route-${routeNumber}-reward`,
-            kind: PokelockeRouteStepKind.ITEM_REWARD,
-            rewardId: itemRewardId,
-          },
-          {
-            id: `route-${routeNumber}-trainer-1`,
-            kind: PokelockeRouteStepKind.TRAINER_BATTLE,
-            trainer: {
-              id: `route-${routeNumber}-trainer-1`,
-              threatBand: "moderate",
-            },
-          },
-          {
-            id: `route-${routeNumber}-trainer-2`,
-            kind: PokelockeRouteStepKind.TRAINER_BATTLE,
-            trainer: {
-              id: `route-${routeNumber}-trainer-2`,
-              threatBand: "high",
-            },
-          },
-        ],
-      };
-    }),
-    gymNodes: gymTypes.map((gymType, index) => {
-      const badgeNumber = index + 1;
-      return {
-        id: `gym-${badgeNumber}`,
-        kind: PokelockeNodeKind.GYM,
-        badgeNumber,
-        gymType,
-        levelCap: POKELOCKE_MVP_LEVEL_CAPS[index],
-        trainers: [
-          {
-            id: `gym-${badgeNumber}-trainer-1`,
+    evilTeamName: evilTeam.name,
+    nodes,
+    tmStock: generateTmStock(picker),
+  };
+}
+
+function pickGymTypes(picker: SeededPicker): PokemonType[] {
+  const [opener] = picker.pickUnique(
+    POKELOCKE_GYM_TYPE_POOL.filter(type => !LATE_GYM_TYPES.includes(type)),
+    1,
+  );
+  const rest = picker.pickUnique(
+    POKELOCKE_GYM_TYPE_POOL.filter(type => type !== opener),
+    POKELOCKE_GYM_LEVEL_CAPS.length - 1,
+  );
+  return [opener, ...rest];
+}
+
+function createRoute(
+  picker: SeededPicker,
+  badges: number,
+  routeNumber: number,
+  townBefore: boolean,
+): PokelockeNodePlan {
+  const id = `route-${routeNumber}`;
+  const levelCap = POKELOCKE_GYM_LEVEL_CAPS[badges];
+  // The second route of each pair sits slightly closer to the cap than the first.
+  // The opening routes are gentler still, because the starter has to carry them almost alone.
+  const baseLevel = levelCap - (townBefore ? 6 : 5) - (badges === 0 ? 1 : 0);
+  const maxCost = 2 + Math.floor(badges / 2);
+  const size = badges === 0 ? 1 : badges < 4 ? 2 : 3;
+
+  const createRouteTrainer = (index: number, threatBand: PokelockeThreatBand, team: number): PokelockeStepPlan => {
+    const profile =
+      badges >= 5 && picker.nextInt(2) === 0
+        ? { trainerType: picker.pick(VETERAN_TRAINERS), types: [] }
+        : picker.pick(ROUTE_TRAINERS);
+    return trainerStep(
+      createTrainer(picker, {
+        id: `${id}-trainer-${index}`,
+        threatBand,
+        trainerType: profile.trainerType,
+        types: profile.types,
+        levels: Array.from({ length: team }, (_, i) => baseLevel + index - 1 + Math.floor(i / 2)),
+        maxCost,
+      }),
+    );
+  };
+
+  return {
+    id,
+    kind: PokelockeNodeKind.ROUTE,
+    label: `Route ${routeNumber}`,
+    levelCap,
+    townBefore,
+    biomeChoices: picker.pickUnique(getRouteBiomePool(badges), 3),
+    itemRewardId: `${id}-item-${picker.nextInt(getRouteItemRewardPoolSize(badges)) + 1}`,
+    steps: [
+      // There is no town between two routes, so a catch has to be useful right away.
+      { id: `${id}-catch`, kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: levelCap - 4 },
+      createRouteTrainer(1, "moderate", size),
+      createRouteTrainer(2, "high", size + (badges === 0 && !townBefore ? 1 : 0)),
+    ],
+  };
+}
+
+function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number): PokelockeNodePlan {
+  const badgeNumber = gymIndex + 1;
+  const id = `gym-${badgeNumber}`;
+  const levelCap = POKELOCKE_GYM_LEVEL_CAPS[gymIndex];
+  const maxCost = 3 + Math.floor(gymIndex / 2);
+  const trainerSize = gymIndex < 2 ? 1 : gymIndex < 5 ? 2 : 3;
+  const leaderType = picker.pick(GYM_LEADERS_BY_TYPE[gymType]);
+
+  return {
+    id,
+    kind: PokelockeNodeKind.GYM,
+    label: `Gym ${badgeNumber}`,
+    levelCap,
+    townBefore: true,
+    biome: getGymBiome(gymType),
+    type: gymType,
+    badgeNumber,
+    steps: [
+      ...[1, 2].map(index =>
+        trainerStep(
+          createTrainer(picker, {
+            id: `${id}-trainer-${index}`,
             threatBand: "veryHigh",
+            trainerType: getGymTrainerType(gymType),
+            types: [gymType],
+            levels: Array.from({ length: trainerSize }, () => levelCap - 5 + index),
+            maxCost,
             typeHint: gymType,
-          },
-          {
-            id: `gym-${badgeNumber}-trainer-2`,
-            threatBand: "veryHigh",
-            typeHint: gymType,
-          },
-        ],
-        leader: {
-          id: `gym-${badgeNumber}-leader`,
+          }),
+        ),
+      ),
+      trainerStep(
+        createTrainer(picker, {
+          id: `${id}-leader`,
           threatBand: "boss",
+          trainerType: leaderType,
+          types: [gymType],
+          levels: bossLevels(levelCap, GYM_LEADER_TEAM_SIZES[gymIndex]),
+          maxCost: maxCost + 1,
+          signature: signatureSpecies[TrainerType[leaderType]],
           typeHint: gymType,
-        },
-      } satisfies PokelockeGymNodePlan;
-    }),
-    shopInventories: {
-      basicMart: ["poke-ball", "potion", "antidote", "paralyze-heal"],
-    },
+          heldItems: gymIndex < 1 ? 0 : gymIndex < 4 ? 1 : 2,
+        }),
+      ),
+    ],
+  };
+}
+
+function createEvilTeam(picker: SeededPicker, team: EvilTeamProfile): PokelockeNodePlan {
+  const cap = EVIL_TEAM_LEVEL_CAP;
+  const id = "evil-team";
+  const grunt = (index: number, level: number) =>
+    trainerStep(
+      createTrainer(picker, {
+        id: `${id}-grunt-${index}`,
+        threatBand: "high",
+        trainerType: team.grunt,
+        types: team.types,
+        levels: [level, level],
+        maxCost: 4,
+      }),
+    );
+  const boss = (suffix: string, trainerType: TrainerType, levels: number[], heldItems: number) =>
+    trainerStep(
+      createTrainer(picker, {
+        id: `${id}-${suffix}`,
+        threatBand: "boss",
+        trainerType,
+        types: team.types,
+        levels,
+        maxCost: 5,
+        heldItems,
+      }),
+    );
+
+  return {
+    id,
+    kind: PokelockeNodeKind.EVIL_TEAM,
+    label: `${team.name} Hideout`,
+    levelCap: cap,
+    townBefore: true,
+    biome: team.biome,
+    steps: [
+      grunt(1, cap - 4),
+      grunt(2, cap - 4),
+      { ...boss("admin", picker.pick(team.admins), bossLevels(cap - 2, 3), 1), healAfter: true },
+      grunt(3, cap - 3),
+      grunt(4, cap - 3),
+      boss("boss", team.boss, bossLevels(cap, 5), 2),
+    ],
+  };
+}
+
+function createVictoryRoad(picker: SeededPicker): PokelockeNodePlan {
+  const cap = VICTORY_ROAD_LEVEL_CAP;
+  return {
+    id: "victory-road",
+    kind: PokelockeNodeKind.VICTORY_ROAD,
+    label: "Victory Road",
+    levelCap: cap,
+    townBefore: true,
+    biome: BiomeId.MOUNTAIN,
+    steps: [1, 2, 3].map(index =>
+      trainerStep(
+        createTrainer(picker, {
+          id: `victory-road-trainer-${index}`,
+          threatBand: "veryHigh",
+          trainerType: picker.pick(VETERAN_TRAINERS),
+          types: [],
+          levels: bossLevels(cap - 3, 2 + index),
+          maxCost: 6,
+        }),
+      ),
+    ),
+  };
+}
+
+function createEliteFour(picker: SeededPicker, types: PokemonType[]): PokelockeNodePlan {
+  return {
+    id: "elite-four",
+    kind: PokelockeNodeKind.ELITE_FOUR,
+    label: "Elite Four",
+    levelCap: ELITE_FOUR_LEVEL_CAP,
+    townBefore: true,
+    biome: BiomeId.TEMPLE,
+    steps: types.map((type, index) =>
+      trainerStep(
+        createTrainer(picker, {
+          id: `elite-four-${index + 1}`,
+          threatBand: "boss",
+          trainerType: picker.pick(ELITE_FOUR_BY_TYPE[type]),
+          types: [type],
+          levels: bossLevels(ELITE_FOUR_LEVEL_CAP - 4 + index, 5),
+          maxCost: 7,
+          typeHint: type,
+          heldItems: 2,
+        }),
+      ),
+    ),
+  };
+}
+
+function createChampion(picker: SeededPicker): PokelockeNodePlan {
+  return {
+    id: "champion",
+    kind: PokelockeNodeKind.CHAMPION,
+    label: "Champion",
+    levelCap: ELITE_FOUR_LEVEL_CAP,
+    townBefore: false,
+    biome: BiomeId.TEMPLE,
+    steps: [
+      trainerStep(
+        createTrainer(picker, {
+          id: "champion",
+          threatBand: "boss",
+          trainerType: picker.pick(CHAMPIONS),
+          types: [],
+          levels: bossLevels(ELITE_FOUR_LEVEL_CAP, 6),
+          maxCost: 8,
+          heldItems: 3,
+        }),
+      ),
+    ],
+  };
+}
+
+/** Levels for a boss team: the ace sits at the cap and everyone else a little below it. */
+function bossLevels(aceLevel: number, size: number): number[] {
+  return Array.from({ length: size }, (_, index) =>
+    index === size - 1 ? aceLevel : aceLevel - 1 - (index < size / 2 ? 1 : 0),
+  );
+}
+
+function trainerStep(trainer: PokelockeTrainerPlan): PokelockeStepPlan {
+  return { id: trainer.id, kind: PokelockeStepKind.TRAINER_BATTLE, trainer };
+}
+
+function createTrainer(picker: SeededPicker, options: TrainerOptions): PokelockeTrainerPlan {
+  const { id, threatBand, trainerType, types, levels, maxCost, typeHint } = options;
+  // Signature species are listed ace first, whereas teams send the ace out last.
+  const signatures = (options.signature ?? [])
+    .slice(0, levels.length)
+    .map(entry => (Array.isArray(entry) ? picker.pick(entry) : entry))
+    .reverse();
+  const pool = getTrainerSpeciesPool(types, maxCost).filter(speciesId => !signatures.includes(speciesId));
+  const species = [...picker.pickUnique(pool, levels.length - signatures.length), ...signatures];
+
+  const team: PokelockeTeamMember[] = species.map((speciesId, index) => ({ speciesId, level: levels[index] }));
+  const heldItems = picker.pickUnique(BOSS_HELD_ITEMS, options.heldItems ?? 0);
+  // The ace gets first pick, then the team member before it, and so on.
+  for (const [index, member] of team.toReversed().slice(0, heldItems.length).entries()) {
+    member.heldItemId = heldItems[index];
+  }
+
+  return {
+    id,
+    threatBand,
+    trainerType,
+    female: picker.nextInt(2) === 1,
+    ...(typeHint === undefined ? {} : { typeHint }),
+    team,
   };
 }
 
 export function createInitialPokelockeSessionData(seed: string): PokelockeSessionData {
-  const generatedPlan = generatePokelockeMvpRunPlan(seed);
+  const generatedPlan = generatePokelockeRunPlan(seed);
   return {
     runId: seed,
     runSeed: seed,
-    currentNodeId: "town-1",
-    currentLevelCap: INITIAL_LEVEL_CAP,
+    currentNodeId: "town",
+    currentLevelCap: generatedPlan.nodes[0].levelCap,
     badges: 0,
+    caughtFamilies: [],
     routeCatchLedger: [],
     deathBox: [],
     livingBox: [],
-    bag: [],
+    bag: [
+      { itemId: "poke-ball", quantity: STARTING_POKE_BALLS },
+      { itemId: "potion", quantity: 2 },
+    ],
     heldItemSlots: [],
     generatedPlan,
     progress: {
       nextBattleIndex: 0,
+      settledBattleIndex: 0,
       claimedRouteItemRewardIds: [],
-    },
-    townState: {
-      unlockedSystems: ["heal", "pc", "level-to-cap", "basic-mart"],
+      visitedTownNodeIds: [],
+      inPrep: true,
     },
   };
+}
+
+/**
+ * Bring a saved session up to date with the current plan format.
+ * Runs saved in an older format restart from the first town, keeping their party.
+ */
+export function upgradePokelockeSession(session: PokelockeSessionData): PokelockeSessionData {
+  if (session.generatedPlan?.version === POKELOCKE_PLAN_VERSION) {
+    return session;
+  }
+  console.warn("Pokelocke session uses an old plan format; restarting it from the first town.");
+  return createInitialPokelockeSessionData(session.runSeed);
 }

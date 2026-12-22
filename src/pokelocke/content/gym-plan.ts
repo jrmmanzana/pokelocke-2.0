@@ -6,13 +6,39 @@
 
 import { PokemonType } from "#enums/pokemon-type";
 
-export const POKELOCKE_MVP_GYM_TYPE_POOL = [
-  PokemonType.GRASS,
-  PokemonType.ELECTRIC,
+/** Every type a gym or Elite Four member can specialise in. */
+export const POKELOCKE_GYM_TYPE_POOL: readonly PokemonType[] = [
+  PokemonType.NORMAL,
+  PokemonType.FIGHTING,
+  PokemonType.FLYING,
+  PokemonType.POISON,
+  PokemonType.GROUND,
+  PokemonType.ROCK,
+  PokemonType.BUG,
+  PokemonType.GHOST,
+  PokemonType.STEEL,
   PokemonType.FIRE,
   PokemonType.WATER,
-  PokemonType.GROUND,
-  PokemonType.FLYING,
-] as const;
+  PokemonType.GRASS,
+  PokemonType.ELECTRIC,
+  PokemonType.PSYCHIC,
+  PokemonType.ICE,
+  PokemonType.DRAGON,
+  PokemonType.DARK,
+  PokemonType.FAIRY,
+];
 
-export const POKELOCKE_MVP_LEVEL_CAPS = [15, 22] as const;
+/** Types whose pools are too strong or too thin to be a fair opening gym. */
+export const LATE_GYM_TYPES: readonly PokemonType[] = [PokemonType.DRAGON, PokemonType.STEEL, PokemonType.GHOST];
+
+/** Level cap in force on the way to, and inside, each gym. */
+export const POKELOCKE_GYM_LEVEL_CAPS = [14, 21, 27, 33, 42, 48, 54, 60] as const;
+export const EVIL_TEAM_LEVEL_CAP = 37;
+export const VICTORY_ROAD_LEVEL_CAP = 64;
+export const ELITE_FOUR_LEVEL_CAP = 70;
+
+/** The evil team attacks once this many badges have been earned. */
+export const EVIL_TEAM_AFTER_BADGE = 4;
+
+/** Team sizes for each gym's leader. */
+export const GYM_LEADER_TEAM_SIZES = [2, 3, 3, 4, 4, 5, 5, 6] as const;

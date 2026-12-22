@@ -319,6 +319,9 @@ export class GameMode implements GameModeConfig {
    * @returns true if waveIndex is a multiple of 10
    */
   isBoss(waveIndex: number): boolean {
+    if (this.isNuzlockeRoguelite) {
+      return false;
+    }
     return waveIndex % 10 === 0;
   }
 

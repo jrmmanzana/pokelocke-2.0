@@ -39,6 +39,7 @@ import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
 // biome-ignore lint/performance/noNamespaceImport: Something weird is going on here and I don't want to touch it
 import * as Modifier from "#modifiers/modifier";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
+import { upgradePokelockeSession } from "#pokelocke/run/run-generator";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import type { Variant } from "#sprites/variant";
 import { achvs } from "#system/achv";
@@ -801,6 +802,18 @@ export class GameData {
   }
 
   public getSessionSaveData(): SessionSaveData {
+    const sessionData = this.createSessionSaveData();
+    // A Pokelocke run saved in town has no battle to come back to
+    if (globalScene.pokelocke?.progress.inPrep) {
+      sessionData.battleType = BattleType.WILD;
+      sessionData.trainer = null!;
+      sessionData.enemyParty = [];
+      sessionData.enemyModifiers = [];
+    }
+    return sessionData;
+  }
+
+  private createSessionSaveData(): SessionSaveData {
     return {
       seed: globalScene.seed,
       playTime: globalScene.sessionPlayTime,
@@ -974,7 +987,7 @@ export class GameData {
     globalScene.updateScoreText();
 
     globalScene.mysteryEncounterSaveData = new MysteryEncounterSaveData(fromSession.mysteryEncounterSaveData);
-    globalScene.pokelocke = fromSession.pokelocke ?? null;
+    globalScene.pokelocke = fromSession.pokelocke ? upgradePokelockeSession(fromSession.pokelocke) : null;
 
     globalScene.newArena(fromSession.arena.biome, fromSession.playerFaints);
 

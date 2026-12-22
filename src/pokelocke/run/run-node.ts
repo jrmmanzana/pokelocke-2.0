@@ -6,53 +6,65 @@
 
 import type { BiomeId } from "#enums/biome-id";
 import type { PokemonType } from "#enums/pokemon-type";
+import type { SpeciesId } from "#enums/species-id";
+import type { TrainerType } from "#enums/trainer-type";
 
 export enum PokelockeNodeKind {
-  TOWN = "town",
   ROUTE = "route",
   GYM = "gym",
-  DEMO_END = "demoEnd",
+  EVIL_TEAM = "evilTeam",
+  VICTORY_ROAD = "victoryRoad",
+  ELITE_FOUR = "eliteFour",
+  CHAMPION = "champion",
 }
 
-export enum PokelockeRouteStepKind {
+export enum PokelockeStepKind {
   WILD_ENCOUNTER = "wildEncounter",
-  ITEM_REWARD = "itemReward",
   TRAINER_BATTLE = "trainerBattle",
+}
+
+export type PokelockeThreatBand = "moderate" | "high" | "veryHigh" | "boss";
+
+export interface PokelockeTeamMember {
+  /** Unevolved species; it is evolved to suit its level when the battle starts. */
+  speciesId: SpeciesId;
+  level: number;
+  /** Item catalog id. */
+  heldItemId?: string;
 }
 
 export interface PokelockeTrainerPlan {
   id: string;
-  threatBand: "moderate" | "high" | "veryHigh" | "boss";
+  threatBand: PokelockeThreatBand;
+  trainerType: TrainerType;
+  female: boolean;
   typeHint?: PokemonType;
+  team: PokelockeTeamMember[];
 }
 
-export interface PokelockeRouteStepPlan {
+export interface PokelockeStepPlan {
   id: string;
-  kind: PokelockeRouteStepKind;
+  kind: PokelockeStepKind;
   trainer?: PokelockeTrainerPlan;
-  rewardId?: string;
+  wildLevel?: number;
+  /** Fully heal the party once this battle is won. */
+  healAfter?: boolean;
 }
 
-export interface PokelockeRouteNodePlan {
+export interface PokelockeNodePlan {
   id: string;
-  kind: PokelockeNodeKind.ROUTE;
-  routeNumber: number;
-  biomeChoices: BiomeId[];
-  selectedBiome?: BiomeId;
-  encounterPoolId: string;
-  itemRewardId: string;
-  steps: PokelockeRouteStepPlan[];
-  catchConsumed: boolean;
-}
-
-export interface PokelockeGymNodePlan {
-  id: string;
-  kind: PokelockeNodeKind.GYM;
-  badgeNumber: number;
-  gymType: PokemonType;
+  kind: PokelockeNodeKind;
+  label: string;
+  /** Level cap from the town before this node until the node is cleared. */
   levelCap: number;
-  trainers: PokelockeTrainerPlan[];
-  leader: PokelockeTrainerPlan;
+  /** Whether the player gets a town visit before this node. */
+  townBefore: boolean;
+  steps: PokelockeStepPlan[];
+  /** Fixed arena. Routes use {@linkcode selectedBiome} instead. */
+  biome?: BiomeId;
+  biomeChoices?: BiomeId[];
+  selectedBiome?: BiomeId;
+  itemRewardId?: string;
+  type?: PokemonType;
+  badgeNumber?: number;
 }
-
-export type PokelockeRunNodePlan = PokelockeRouteNodePlan | PokelockeGymNodePlan;
