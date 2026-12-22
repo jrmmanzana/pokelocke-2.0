@@ -110,7 +110,7 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
   protected draw(): void {
     this.panel(0, 0, 320, 17, 0x283850, 0x181828);
     this.text(8, 3, `${this.node.label}: where to?`, 66, TextStyle.SUMMARY_GOLD);
-    this.add(new JourneyStrip(86, 1, 140).show(this.session));
+    this.add(new JourneyStrip(129, 2.5).show(this.session));
     const challenge = getNextChallenge(this.session);
     if (challenge) {
       const type = challenge.type === undefined ? "" : ` (${getTypeName(challenge.type)})`;

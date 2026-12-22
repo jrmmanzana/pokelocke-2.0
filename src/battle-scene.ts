@@ -114,7 +114,7 @@ import {
 } from "#pokelocke/run/battle-setup";
 import { consumeNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
-import { JOURNEY_STRIP_HEIGHT, JourneyStrip } from "#pokelocke/ui/journey-strip";
+import { JOURNEY_STRIP_HEIGHT, JOURNEY_STRIP_WIDTH, JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { TeamColumn } from "#pokelocke/ui/team-column";
 import { expSpriteKeys } from "#sprites/sprite-keys";
 import { hasExpSprite } from "#sprites/sprite-utils";
@@ -600,7 +600,7 @@ export class BattleScene extends SceneBase {
       .setOrigin(1, 0.5)
       .setVisible(false);
 
-    this.journeyStrip = new JourneyStrip(84, 1 - this.scaledCanvas.height, 234) //
+    this.journeyStrip = new JourneyStrip(319 - JOURNEY_STRIP_WIDTH, 1 - this.scaledCanvas.height) //
       .setName("journey-strip")
       .setVisible(false);
     this.teamColumn = new TeamColumn(1, 51 - this.scaledCanvas.height) //

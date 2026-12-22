@@ -92,7 +92,7 @@ under the mouse (`scrollBy`). A screen can also let things be dragged (`startDra
 box does to move Pokemon. Ask for confirmation only when the player may have forgotten something.
 
 The road through the run (`journey-strip.ts`, from `run/journey.ts`) is a strip with a sign for every town and battle that
-slides by under an arrow. It shows in town, on the region map, between fights and in battle. In battle, the team is also
+slides by under an arrow. It shows the last stop, the current one and the next four. It shows in town, on the region map, between fights and in battle. In battle, the team is also
 listed down the left side (`team-column.ts`): everyone keeps their place there when they switch.
 
 In town, Auto-heal (on by default) and Auto-level (off by default) do the work of the Pokemon Center and the PC's Rare

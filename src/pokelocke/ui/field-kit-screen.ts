@@ -91,7 +91,7 @@ export class FieldKitScreen extends PokelockeScreen<void> {
 
     this.panel(0, 0, 320, 19, 0x184038, 0x181828);
     this.text(8, 4, "Catch your breath", 72, TextStyle.SUMMARY_GOLD);
-    this.add(new JourneyStrip(88, 2, 150).show(this.session));
+    this.add(new JourneyStrip(129, 3.5).show(this.session));
     this.text(312, 5, this.nextUp, 60, TextStyle.MESSAGE).setOrigin(1, 0);
 
     for (const { x, width, title } of Object.values(COLUMNS)) {
