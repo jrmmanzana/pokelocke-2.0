@@ -8,6 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
 import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
+import { getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
 import { describeOpposition } from "#pokelocke/run/opposition-report";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -73,20 +74,19 @@ const EXITS: Partial<Record<PokelockeNodeKind, typeof DEFAULT_EXIT>> = {
 const SPECIAL_LABELS: Readonly<Record<ShopSpecial, string>> = {
   heldItems: "held items",
   tms: "TMs",
-  evolutions: "evolutions",
 };
 
-function describeShop({ isMall, special, heldItems, tms, hasEvolutions }: TownShop): string {
+function describeShop({ isMall, special, heldItems, tms, evolutionItems }: TownShop): string {
   if (isMall) {
-    return "Every counter is open: held items, TMs, evolutions and more!";
+    return "Every counter is open: held items, TMs, evolution items and more!";
   }
   if (special) {
-    return `Balls and medicine. In stock for this visit only: ${SPECIAL_LABELS[special]}!`;
+    return `Balls and medicine. In stock for this visit only: ${SPECIAL_LABELS[special]}${evolutionItems.length > 0 ? " and evolution items" : ""}!`;
   }
   const others = [
     ...(heldItems.length > 0 ? [SPECIAL_LABELS.heldItems] : []),
     ...(tms.length > 0 ? [SPECIAL_LABELS.tms] : []),
-    ...(hasEvolutions ? [SPECIAL_LABELS.evolutions] : []),
+    ...(evolutionItems.length > 0 ? ["evolution items"] : []),
   ];
   return `${["Balls", "medicine", ...others].join(", ")}.`;
 }
@@ -103,7 +103,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
 
   constructor(private readonly session: PokelockeSessionData) {
     super("town");
-    this.shop = getTownShop(session, globalScene.gameData.pokelocke);
+    this.shop = getTownShop(session, globalScene.gameData.pokelocke, getUsefulEvolutionItems(session));
     const next = peekNextPokelockeBattle(session)?.node;
     const exit = (next && EXITS[next.kind]) ?? DEFAULT_EXIT;
     this.places = PLACES.map(place => {
@@ -164,7 +164,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   private drawShopNotice(): void {
     const { shop, session } = this;
     const isSeen = session.progress.seenShopNodeId === peekNextPokelockeBattle(session)?.node.id;
-    if (isSeen || !(shop.isMall || shop.special)) {
+    if (isSeen || !(shop.isMall || shop.special || shop.evolutionItems.length > 0)) {
       return;
     }
     const { x, y, texture } = this.places.find(({ id }) => id === "mart")!;

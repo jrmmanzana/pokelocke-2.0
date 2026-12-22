@@ -9,7 +9,7 @@ import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/r
 /** Town facilities that open at a milestone and then stay open in every later run. */
 export const TOWN_UPGRADES = {
   "move-relearner": { label: "Move Relearner", milestone: "beat gym 1" },
-  "evolution-shop": { label: "Evolution Shop", milestone: "beat gym 2" },
+  "evolution-shop": { label: "More Evolution Items", milestone: "beat gym 2" },
   "held-item-shop": { label: "Held Item Shop", milestone: "beat gym 3" },
   "tm-shop": { label: "TM Shop", milestone: "beat gym 4" },
   "advanced-stock": { label: "Advanced Held Items", milestone: "beat the evil team" },

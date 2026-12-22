@@ -111,8 +111,7 @@ export class PokelockeTownPhase extends Phase {
       case "pc":
         return visitPc(this.session);
       case "bag":
-        await openBag(this.session);
-        return "stay";
+        return openBag(this.session);
       case "memorial":
         await say(getPokelockeDeathBoxMessage(this.session));
         return "stay";

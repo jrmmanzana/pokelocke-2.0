@@ -9,37 +9,52 @@ import { allAbilities } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
 import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/ability-capsule";
 import { equipPokelockeHeldItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
-import { getPokelockeItemDefinition, type PokelockeItemCategory } from "#pokelocke/items/item-catalog";
+import { describeEvolutions, getItemEvolution, useEvolutionItem } from "#pokelocke/items/evolution-items";
+import {
+  getPokelockeItemDefinition,
+  getPokelockeItemLabel,
+  type PokelockeItemCategory,
+} from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
 import { BATTLE_POWERS } from "#pokelocke/rules/battle-powers";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { describePokemon } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
 import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
 
-const POCKETS: readonly [name: string, icon: string, category: PokelockeItemCategory][] = [
+const POCKETS: readonly [name: string, icon: string, ...categories: PokelockeItemCategory[]][] = [
   ["Medicine", "potion", "medicine"],
   ["Poke Balls", "pb", "pokeball"],
   ["Held items", "leftovers", "heldItem"],
-  ["Special", "ability_capsule", "special"],
+  ["Special", "ability_capsule", "special", "evolution"],
 ];
 
-export async function openBag(session: PokelockeSessionData): Promise<void> {
+/** @returns `"left"` if the town has to make way for an evolution */
+export async function openBag(session: PokelockeSessionData): Promise<TownVisitResult> {
   const screen = new ListScreen<string>({
     name: "bag",
     title: "Bag",
     art: "pokelocke_bag",
     colors: { page: 0xd87048, stripe: 0xe08058, panel: 0x983838 },
-    tabs: POCKETS.map(([name, icon, category]) => createPocket(session, name, icon, category)),
+    tabs: POCKETS.map(([name, icon, ...categories]) => createPocket(session, name, icon, categories)),
   });
 
   while (true) {
     const itemId = await screen.ask();
     if (itemId === null) {
-      return screen.close();
+      screen.close();
+      return "stay";
     }
-    await useItem(session, itemId);
+    if (getPokelockeItemDefinition(itemId)?.category === "evolution") {
+      if (await offerEvolution(session, itemId, "Back")) {
+        screen.close();
+        return "left";
+      }
+    } else {
+      await useItem(session, itemId);
+    }
   }
 }
 
@@ -47,22 +62,22 @@ function createPocket(
   session: PokelockeSessionData,
   name: string,
   icon: string,
-  category: PokelockeItemCategory,
+  categories: readonly PokelockeItemCategory[],
 ): ListTab<string> {
   return {
     name,
     icon,
     empty: "This pocket is empty.",
     entries: () => [
-      ...(category === "special" ? listPowers(session) : []),
+      ...(categories.includes("special") ? listPowers(session) : []),
       ...session.bag.flatMap<ListEntry<string>>(({ itemId, quantity }) => {
         const item = getPokelockeItemDefinition(itemId);
-        return item?.category === category
+        return item && categories.includes(item.category)
           ? [
               {
                 label: item.label,
                 value: itemId,
-                description: item.description,
+                description: item.category === "evolution" ? describeEvolutions(itemId) : item.description,
                 detail: `x${quantity}`,
                 icon: getItemFrame(itemId),
               },
@@ -122,6 +137,28 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
       }
     }
   }
+}
+
+/**
+ * Ask who should evolve with an item from the bag.
+ * @returns Whether somebody is about to
+ */
+export async function offerEvolution(
+  session: PokelockeSessionData,
+  itemId: string,
+  decline = "Keep it for later",
+): Promise<boolean> {
+  const label = getPokelockeItemLabel(itemId);
+  const candidates = globalScene.getPlayerParty().filter(pokemon => getItemEvolution(pokemon, itemId));
+  if (candidates.length === 0) {
+    await say(`Nobody in your party can use the ${label}.`);
+    return false;
+  }
+  const pokemon = await choose<PlayerPokemon | null>(`Use the ${label} on whom?`, [
+    ...candidates.map(candidate => ({ label: describePokemon(candidate), value: candidate })),
+    { label: decline, value: null },
+  ]);
+  return pokemon !== null && useEvolutionItem(session, pokemon, itemId);
 }
 
 async function openCapsule(session: PokelockeSessionData): Promise<void> {

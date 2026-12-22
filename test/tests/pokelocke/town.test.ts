@@ -92,7 +92,7 @@ describe("Pokelocke malls and specials", () => {
   const SEEDS = Array.from({ length: 200 }, (_, index) => `mall-${index}`);
 
   /** Every shop of a run, visited in order. */
-  function visitShops(seed: string, system = createSystem()) {
+  function visitShops(seed: string, system = createSystem(), usefulItems: string[] = []) {
     const session = createInitialPokelockeSessionData(seed);
     return getPokelockeBattleSequence(session.generatedPlan)
       .filter(({ node, step }) => node.townBefore && step === node.steps[0])
@@ -101,7 +101,7 @@ describe("Pokelocke malls and specials", () => {
         session.badges = getPokelockeBattleSequence(session.generatedPlan)
           .slice(0, waveIndex - 1)
           .filter(({ node, endsNode }) => endsNode && node.badgeNumber).length;
-        return { badges: session.badges, shop: getTownShop(session, system) };
+        return { badges: session.badges, shop: getTownShop(session, system, usefulItems) };
       });
   }
 
@@ -111,7 +111,7 @@ describe("Pokelocke malls and specials", () => {
       expect([2, 3]).toContain(first.badges);
       expect(second?.badges ?? 5).toBeGreaterThanOrEqual(5);
       expect(others).toEqual([]);
-      expect(first.shop).toMatchObject({ hasEvolutions: true, hasReminder: true });
+      expect(first.shop).toMatchObject({ hasReminder: true });
       expect(getHeldItemStock(true)).toEqual(expect.arrayContaining(first.shop.heldItems));
       expect(first.shop.heldItems.length).toBeGreaterThan(25);
       expect(first.shop.tms).toHaveLength(16);
@@ -129,19 +129,34 @@ describe("Pokelocke malls and specials", () => {
     const specials = later.filter(({ special }) => special);
     expect(specials.length / later.length).toBeGreaterThan(0.4);
     expect(specials.length / later.length).toBeLessThan(0.5);
-    for (const { special, heldItems, tms, hasEvolutions } of later) {
+    for (const { special, heldItems, tms } of later) {
       expect(heldItems).toHaveLength(special === "heldItems" ? 6 : 0);
       expect(tms).toHaveLength(special === "tms" ? 4 : 0);
-      expect(hasEvolutions).toBe(special === "evolutions");
     }
-    expect(new Set(specials.map(({ special }) => special)).size).toBe(3);
+    expect(new Set(specials.map(({ special }) => special)).size).toBe(2);
   });
 
   it("does not call something special that is always on sale", () => {
     const system = createSystem();
     system.townUpgradeUnlocks.push(...Object.keys(TOWN_UPGRADES));
     const marts = SEEDS.flatMap(seed => visitShops(seed, system)).filter(({ shop }) => !shop.isMall);
-    expect(marts.every(({ shop }) => shop.special === null && shop.hasEvolutions && shop.tms.length === 8)).toBe(true);
+    expect(marts.every(({ shop }) => shop.special === null && shop.tms.length === 8)).toBe(true);
+  });
+
+  it("only sometimes has the evolution items that the player can use, except for malls", () => {
+    const useful = ["water-stone", "linking-cord"];
+    const shops = SEEDS.flatMap(seed => visitShops(seed, createSystem(), useful));
+    const getShare = (list: typeof shops) =>
+      list.filter(({ shop }) => shop.evolutionItems.includes("water-stone")).length / list.length;
+    expect(getShare(shops.filter(({ shop }) => shop.isMall))).toBe(1);
+    expect(getShare(shops.filter(({ shop }) => !shop.isMall))).toBeCloseTo(0.3, 1);
+    expect(shops.every(({ shop }) => shop.evolutionItems.every(itemId => useful.includes(itemId)))).toBe(true);
+    // Whatever else the player can use does not change what is there.
+    const alone = SEEDS.flatMap(seed => visitShops(seed, createSystem(), ["water-stone"]));
+    expect(alone.map(({ shop }) => shop.evolutionItems.length > 0)).toEqual(
+      shops.map(({ shop }) => shop.evolutionItems.includes("water-stone")),
+    );
+    expect(visitShops("nobody").every(({ shop }) => shop.evolutionItems.length === 0)).toBe(true);
   });
 
   it("keeps its stock when the player comes back", () => {

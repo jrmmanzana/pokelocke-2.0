@@ -9,7 +9,7 @@ import { PokemonType } from "#enums/pokemon-type";
 import { StatusEffect } from "#enums/status-effect";
 import type { ModifierTypeKeys } from "#modifiers/modifier-type";
 
-export type PokelockeItemCategory = "pokeball" | "medicine" | "heldItem" | "special";
+export type PokelockeItemCategory = "pokeball" | "medicine" | "heldItem" | "evolution" | "special";
 
 export interface PokelockeMedicineEffect {
   /** HP restored; `"full"` restores everything. */
@@ -94,6 +94,55 @@ const CLASSIC_ITEMS: readonly [id: string, label: string, price: number, descrip
   ["choice-scarf", "Choice Scarf", 4000, "Speed rises by 50%, but only the first move used can be repeated."],
 ];
 
+/** Named after the engine's `EvolutionItem`. Who can use them is up to `evolution-items.ts`. */
+const EVOLUTION_ITEMS: readonly [id: string, label: string][] = [
+  ["linking-cord", "Linking Cord"],
+  ["sun-stone", "Sun Stone"],
+  ["moon-stone", "Moon Stone"],
+  ["leaf-stone", "Leaf Stone"],
+  ["fire-stone", "Fire Stone"],
+  ["water-stone", "Water Stone"],
+  ["thunder-stone", "Thunder Stone"],
+  ["ice-stone", "Ice Stone"],
+  ["dusk-stone", "Dusk Stone"],
+  ["dawn-stone", "Dawn Stone"],
+  ["shiny-stone", "Shiny Stone"],
+  ["cracked-pot", "Cracked Pot"],
+  ["sweet-apple", "Sweet Apple"],
+  ["tart-apple", "Tart Apple"],
+  ["strawberry-sweet", "Strawberry Sweet"],
+  ["unremarkable-teacup", "Unremarkable Teacup"],
+  ["upgrade", "Up-Grade"],
+  ["dubious-disc", "Dubious Disc"],
+  ["dragon-scale", "Dragon Scale"],
+  ["prism-scale", "Prism Scale"],
+  ["razor-claw", "Razor Claw"],
+  ["razor-fang", "Razor Fang"],
+  ["oval-stone", "Oval Stone"],
+  ["reaper-cloth", "Reaper Cloth"],
+  ["electirizer", "Electirizer"],
+  ["magmarizer", "Magmarizer"],
+  ["protector", "Protector"],
+  ["sachet", "Sachet"],
+  ["whipped-dream", "Whipped Dream"],
+  ["syrupy-apple", "Syrupy Apple"],
+  ["chipped-pot", "Chipped Pot"],
+  ["galarica-cuff", "Galarica Cuff"],
+  ["galarica-wreath", "Galarica Wreath"],
+  ["auspicious-armor", "Auspicious Armor"],
+  ["malicious-armor", "Malicious Armor"],
+  ["masterpiece-teacup", "Masterpiece Teacup"],
+  ["sun-flute", "Sun Flute"],
+  ["moon-flute", "Moon Flute"],
+  ["black-augurite", "Black Augurite"],
+  ["peat-block", "Peat Block"],
+  ["metal-alloy", "Metal Alloy"],
+  ["scroll-of-darkness", "Scroll of Darkness"],
+  ["scroll-of-waters", "Scroll of Waters"],
+  ["leaders-crest", "Leader's Crest"],
+];
+const EVOLUTION_ITEM_PRICE = 2000;
+
 const POISONED = [StatusEffect.POISON, StatusEffect.TOXIC];
 const ANY_STATUS = [...POISONED, StatusEffect.PARALYSIS, StatusEffect.SLEEP, StatusEffect.FREEZE, StatusEffect.BURN];
 
@@ -130,6 +179,10 @@ const ITEMS: readonly PokelockeItemDefinition[] = [
   item("elixir", "Elixir", "medicine", 600, "Restores the PP of every move.", { medicine: { restoresPp: true } }),
 
   item("ability-capsule", "Ability Capsule", "special", 6000, "Gives a Pokemon its hidden ability. Works once."),
+
+  ...EVOLUTION_ITEMS.map(([id, label]) =>
+    item(id, label, "evolution", EVOLUTION_ITEM_PRICE, "Makes certain Pokemon evolve."),
+  ),
 
   item("sitrus-berry", "Sitrus Berry", "heldItem", 400, "Heals a quarter of the HP once, at half HP.", {
     modifierTypeKey: "BERRY",

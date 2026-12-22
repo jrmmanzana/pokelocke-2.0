@@ -5,28 +5,27 @@
  */
 
 import { globalScene } from "#app/global-scene";
-import { type EvolutionItem, pokemonEvolutions } from "#balance/pokemon-evolutions";
 import { allMoves } from "#data/data-lists";
 import type { MoveId } from "#enums/move-id";
 import { PokemonType } from "#enums/pokemon-type";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
+import { describeEvolutions, getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { addTaughtMove, type ForgottenMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeTmOffer } from "#pokelocke/run/run-state";
-import { pickPartyMember } from "#pokelocke/town/bag-visit";
+import { offerEvolution, pickPartyMember } from "#pokelocke/town/bag-visit";
 import { openMoves } from "#pokelocke/town/pc-visit";
 import { buyPokelockeItem, getMartStock, getSellPrice, sellPokelockeItem } from "#pokelocke/town/shop-inventory";
 import { getTownShop, type ShopSpecial } from "#pokelocke/town/town-shop";
 import { TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
-import { describePokemon, formatPrice } from "#pokelocke/ui/format";
+import { formatPrice } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
 import { getTypeName, say } from "#pokelocke/ui/menu";
 import { QuantityScreen } from "#pokelocke/ui/quantity-screen";
-import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 /** Moves that are learned later cost more. */
 function getReminderPrice(level: number): number {
@@ -36,14 +35,12 @@ function getReminderPrice(level: number): number {
   return level < 35 ? 1000 : 2000;
 }
 
-const EVOLUTION_PRICE = 2000;
 const MAX_PER_PURCHASE = 99;
 
 type Purchase = () => Promise<TownVisitResult>;
-type Evolution = (typeof pokemonEvolutions)[keyof typeof pokemonEvolutions][number];
 
 export async function visitMart(session: PokelockeSessionData): Promise<TownVisitResult> {
-  const shop = getTownShop(session, globalScene.gameData.pokelocke);
+  const shop = getTownShop(session, globalScene.gameData.pokelocke, getUsefulEvolutionItems(session));
   session.progress.seenShopNodeId = peekNextPokelockeBattle(session)?.node.id ?? "";
   const special = (name: ShopSpecial) => ({ isNew: shop.special === name });
   const screen = new ListScreen<Purchase>({
@@ -61,7 +58,7 @@ export async function visitMart(session: PokelockeSessionData): Promise<TownVisi
         ...special("heldItems"),
       }),
       whenOpen(shop.tms.length > 0, "tm-shop", { ...createTmTab(session, shop.tms), ...special("tms") }),
-      whenOpen(shop.hasEvolutions, "evolution-shop", { ...createEvolutionTab(), ...special("evolutions") }),
+      { ...createEvolutionTab(session, shop.evolutionItems), isNew: !shop.isMall && shop.evolutionItems.length > 0 },
       whenOpen(shop.hasReminder, "move-relearner", createReminderTab(session)),
       createSellTab(session),
     ],
@@ -346,42 +343,43 @@ function createReminderOffer(
   };
 }
 
-function createEvolutionTab(): ListTab<Purchase> {
+function createEvolutionTab(session: PokelockeSessionData, stock: readonly string[]): ListTab<Purchase> {
   return {
     name: "Evolution",
-    icon: "fire_stone",
-    empty: "Nobody in your party can evolve with an item right now.",
-    entries: () =>
-      globalScene.getPlayerParty().flatMap(pokemon =>
-        getItemEvolutions(pokemon).map(evolution => {
-          const target = getPokemonSpecies(evolution.speciesId).getName();
+    icon: "water_stone",
+    empty: "No evolution item for your team today. Any shop may have one, and malls always do.",
+    entries: () => {
+      const useful = getUsefulEvolutionItems(session);
+      return stock
+        .filter(itemId => useful.includes(itemId))
+        .map(itemId => {
+          const { label, price } = getPokelockeItemDefinition(itemId)!;
           return {
-            label: `${pokemon.getNameToRender()} to ${target}`,
-            detail: formatPrice(EVOLUTION_PRICE),
-            description: `Evolve ${describePokemon(pokemon)} into ${target} right away.`,
-            species: { id: evolution.speciesId },
-            dimmed: globalScene.money < EVOLUTION_PRICE,
-            value: () => evolve(pokemon, evolution),
+            label,
+            detail: formatPrice(price),
+            description: `${describeEvolutions(itemId)} You have ${getPokelockeBagQuantity(session, itemId)}.`,
+            icon: getItemFrame(itemId),
+            dimmed: globalScene.money < price,
+            value: () => buyEvolutionItem(session, stock, itemId),
           };
-        }),
-      ),
+        });
+    },
   };
 }
 
-function getItemEvolutions(pokemon: PlayerPokemon): Evolution[] {
-  return (pokemonEvolutions[pokemon.species.speciesId] ?? []).filter(
-    evolution => (evolution.evoItem as EvolutionItem) !== 0 && evolution.isValidItemEvolution(pokemon),
-  );
-}
-
-async function evolve(pokemon: PlayerPokemon, evolution: Evolution): Promise<TownVisitResult> {
-  if (!(await canAfford(EVOLUTION_PRICE))) {
+async function buyEvolutionItem(
+  session: PokelockeSessionData,
+  stock: readonly string[],
+  itemId: string,
+): Promise<TownVisitResult> {
+  if (!(await canAfford(getPokelockeItemDefinition(itemId)!.price))) {
     return "stay";
   }
-  pay(EVOLUTION_PRICE);
-  // It has been paid for, so it cannot be cancelled.
-  globalScene.phaseManager.unshiftNew("EvolutionPhase", pokemon, evolution, pokemon.level, false);
-  return "left";
+  const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
+  if (result.success) {
+    pay(result.item.price);
+  }
+  return (await offerEvolution(session, itemId)) ? "left" : "stay";
 }
 
 async function canAfford(cost: number): Promise<boolean> {

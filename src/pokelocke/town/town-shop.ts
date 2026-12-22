@@ -21,11 +21,13 @@ const SECOND_MALL_CHANCE = 50;
 
 /** Chance, in percent, that a Pokemart sells something it normally does not. */
 const SPECIAL_CHANCE = 45;
+/** Chance, in percent, that a shop has any one of the evolution items that the player can use. */
+const EVOLUTION_ITEM_CHANCES = { mart: 30, upgraded: 55, mall: 100 } as const;
 const SPECIAL_HELD_ITEMS = 6;
 const SPECIAL_TMS = 4;
 
-export type ShopSpecial = "heldItems" | "tms" | "evolutions";
-const SPECIALS: readonly ShopSpecial[] = ["heldItems", "tms", "evolutions"];
+export type ShopSpecial = "heldItems" | "tms";
+const SPECIALS: readonly ShopSpecial[] = ["heldItems", "tms"];
 
 /** What the shop of a town sells besides supplies. */
 export interface TownShop {
@@ -34,7 +36,8 @@ export interface TownShop {
   special: ShopSpecial | null;
   heldItems: string[];
   tms: PokelockeTmOffer[];
-  hasEvolutions: boolean;
+  /** Evolution items for the Pokemon that the player has. */
+  evolutionItems: string[];
   hasReminder: boolean;
 }
 
@@ -60,18 +63,26 @@ function countBadges(nodes: readonly PokelockeNodePlan[], node: PokelockeNodePla
 /**
  * The shop of the town the player is in. It only depends on the run and on unlocked upgrades,
  * so leaving and reloading never change what is for sale.
+ * @param usefulItems - The evolution items that the player can use. Shops do not bother with others
  */
-export function getTownShop(session: PokelockeSessionData, system: PokelockeSystemData): TownShop {
+export function getTownShop(
+  session: PokelockeSessionData,
+  system: PokelockeSystemData,
+  usefulItems: readonly string[] = [],
+): TownShop {
   const { badges, generatedPlan } = session;
   const nodeId = peekNextPokelockeBattle(session)?.node.id ?? "";
   const stockPicker = new SeededPicker(`${session.runSeed}-${nodeId}-stock`);
+  // Each item has a roll of its own, so that nothing comes or goes when the party changes.
+  const rollEvolutionItems = (chance: number) =>
+    usefulItems.filter(itemId => new SeededPicker(`${session.runSeed}-${nodeId}-${itemId}`).nextInt(100) < chance);
   if (getMallNodeIds(session).includes(nodeId)) {
     return {
       isMall: true,
       special: null,
       heldItems: rollStock(stockPicker, getHeldItemStock(true), "mall", badges),
       tms: getTmsOnSale(generatedPlan.tmStock, badges, 2),
-      hasEvolutions: true,
+      evolutionItems: rollEvolutionItems(EVOLUTION_ITEM_CHANCES.mall),
       hasReminder: true,
     };
   }
@@ -83,7 +94,9 @@ export function getTownShop(session: PokelockeSessionData, system: PokelockeSyst
       ? rollStock(stockPicker, getHeldItemStock(hasTownUpgrade(system, "advanced-stock")), "mart", badges)
       : [],
     tms: hasTownUpgrade(system, "tm-shop") ? getTmsOnSale(generatedPlan.tmStock, badges) : [],
-    hasEvolutions: hasTownUpgrade(system, "evolution-shop"),
+    evolutionItems: rollEvolutionItems(
+      EVOLUTION_ITEM_CHANCES[hasTownUpgrade(system, "evolution-shop") ? "upgraded" : "mart"],
+    ),
     hasReminder: hasTownUpgrade(system, "move-relearner"),
   };
   const picker = new SeededPicker(`${session.runSeed}-${nodeId}-shop`);
@@ -95,7 +108,6 @@ export function getTownShop(session: PokelockeSessionData, system: PokelockeSyst
   const isMissing: Record<ShopSpecial, boolean> = {
     heldItems: !hasTownUpgrade(system, "advanced-stock") || shop.heldItems.length === 0,
     tms: shop.tms.length === 0,
-    evolutions: !shop.hasEvolutions,
   };
   shop.special = picker.pickUnique(SPECIALS, SPECIALS.length).find(special => isMissing[special]) ?? null;
   if (shop.special === "heldItems") {
@@ -115,8 +127,6 @@ export function getTownShop(session: PokelockeSessionData, system: PokelockeSyst
     shop.heldItems = [...extras, ...shop.heldItems];
   } else if (shop.special === "tms") {
     shop.tms = picker.pickUnique(getTmsOnSale(generatedPlan.tmStock, badges), SPECIAL_TMS);
-  } else if (shop.special === "evolutions") {
-    shop.hasEvolutions = true;
   }
   return shop;
 }
