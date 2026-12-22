@@ -2990,7 +2990,7 @@ export class BattleScene extends SceneBase {
       return false;
     }
 
-    if (target.isPlayer() && this.gameMode.isNuzlockeRoguelite && hasPokelockeOccupiedHeldItemSlot(target)) {
+    if (this.gameMode.isNuzlockeRoguelite && hasPokelockeOccupiedHeldItemSlot(target)) {
       return false;
     }
 
@@ -3080,7 +3080,7 @@ export class BattleScene extends SceneBase {
       return false;
     }
 
-    if (target.isPlayer() && this.gameMode.isNuzlockeRoguelite && hasPokelockeOccupiedHeldItemSlot(target)) {
+    if (this.gameMode.isNuzlockeRoguelite && hasPokelockeOccupiedHeldItemSlot(target)) {
       return false;
     }
 

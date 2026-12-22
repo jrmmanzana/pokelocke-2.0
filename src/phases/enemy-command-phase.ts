@@ -5,6 +5,7 @@ import { BattlerTagType } from "#enums/battler-tag-type";
 import { Command } from "#enums/command";
 import type { EnemyPokemon } from "#field/pokemon";
 import { FieldPhase } from "#phases/field-phase";
+import { withVisibleInfo } from "#pokelocke/run/visible-info";
 
 /**
  * Phase for determining an enemy AI's action for the next turn.
@@ -62,7 +63,7 @@ export class EnemyCommandPhase extends FieldPhase {
         const partyMemberScores = trainer.getPartyMemberMatchupScores(enemyPokemon.trainerSlot, true);
 
         if (partyMemberScores.length > 0) {
-          const matchupScores = opponents.map(opp => enemyPokemon.getMatchupScore(opp));
+          const matchupScores = withVisibleInfo(() => opponents.map(opp => enemyPokemon.getMatchupScore(opp)));
           const matchupScore = matchupScores.reduce((total, score) => (total += score), 0) / matchupScores.length;
 
           const sortedPartyMemberScores = trainer.getSortedPartyMemberMatchupScores(partyMemberScores);

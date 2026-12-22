@@ -9,18 +9,15 @@ import type { PokemonType } from "#enums/pokemon-type";
 import type { PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 
-/** How often, at most, a trainer settles for its second-best move. Predictable, but not a machine. */
-const DEFAULT_CHANCE = 50;
-const BOSS_CHANCE = 20;
-
 function getOpponent(): PokelockeTrainerPlan | undefined {
   return globalScene.gameMode?.isNuzlockeRoguelite && globalScene.pokelocke
     ? peekPreviousPokelockeBattle(globalScene.pokelocke)?.step.opponent
     : undefined;
 }
 
-export function getSecondBestMoveChance(): number {
-  return getOpponent()?.threatBand === "boss" ? BOSS_CHANCE : DEFAULT_CHANCE;
+/** Gym leaders, hideout bosses, the Elite Four and the Champion never settle for a second-best move. */
+export function isBossBattle(): boolean {
+  return getOpponent()?.threatBand === "boss";
 }
 
 /** The type a team member turns into as soon as it is sent out, if the plan says so. */

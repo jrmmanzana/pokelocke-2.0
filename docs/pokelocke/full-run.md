@@ -38,8 +38,12 @@ Changing the shape of the generated plan requires raising `POKELOCKE_PLAN_VERSIO
 the first town.
 
 Opponents get nastier in step with what the player can own: `enemy-items.ts` decides what they hold, `minTotal` keeps
-weak species out of late teams, leaders from gym 5 on Terastallize their ace, and bosses rarely pick a second-best move
-(`enemy-tactics.ts`). The town tells the player about the next boss, so that none of this comes out of nowhere.
+weak species out of late teams, leaders from gym 5 on Terastallize their ace, and bosses always pick the move they
+forecast to be best (`run/boss-moves.ts`). Other trainers sometimes settle for a second-best one. The town tells the player about the next boss, so that none of this comes out of nowhere.
+
+Opponents never cheat. Every decision they take runs inside `withVisibleInfo` (`run/visible-info.ts`), which hides what a
+human opponent could not know: exact stats, held items, unrevealed abilities, moves not used yet and the action the player
+just picked. They never look at the rest of the player's party.
 
 ### Length
 
@@ -48,6 +52,8 @@ and 9 seconds between battles on the default game speed. With 5 to 12 seconds of
 town visit, a winning run takes between 2 and 4.5 hours, and around 3 for most players.
 
 ## Held Items
+
+A Pokemon holds one item at most, on both sides. A thief with full hands steals nothing.
 
 Held items follow the main series (generation 9). Most use the engine's own modifiers, with the numbers corrected for
 Pokelocke where the engine differs (Quick Claw, Wide Lens, and berries being eaten at once). Items the engine lacks share

@@ -145,7 +145,9 @@ import {
   getHeldItemStatMultiplier,
   tryFocusSash,
 } from "#pokelocke/items/held-item-effects";
-import { getSecondBestMoveChance } from "#pokelocke/run/enemy-tactics";
+import { pickBestMove } from "#pokelocke/run/boss-moves";
+import { isBossBattle } from "#pokelocke/run/enemy-tactics";
+import { withVisibleInfo } from "#pokelocke/run/visible-info";
 import { loadMoveAnimations } from "#sprites/pokemon-asset-loader";
 import type { Variant } from "#sprites/variant";
 import { populateVariantColors, variantColorCache, variantData } from "#sprites/variant";
@@ -6672,8 +6674,12 @@ export class EnemyPokemon extends Pokemon {
    * the Pokemon the move will target.
    * @returns this Pokemon's next move in the format {move, moveTargets}
    */
-  // TODO: split this up and move it elsewhere
   getNextMove(): TurnMove {
+    return withVisibleInfo(() => this.chooseNextMove());
+  }
+
+  // TODO: split this up and move it elsewhere
+  private chooseNextMove(): TurnMove {
     // If this Pokemon has a usable move already queued, return it,
     // removing all unusable moves before it in the queue.
     const moveQueue = this.getMoveQueue();
@@ -6715,6 +6721,9 @@ export class EnemyPokemon extends Pokemon {
             useMode: MoveUseMode.NORMAL,
           };
         }
+      }
+      if (isBossBattle()) {
+        return pickBestMove(this, movePool);
       }
       switch (this.aiType) {
         // No enemy should spawn with this AI type in-game
@@ -6875,7 +6884,7 @@ export class EnemyPokemon extends Pokemon {
                 < Math.round(
                   (moveScores[movePool.indexOf(sortedMovePool[chosenMoveIndex + 1])]
                     / moveScores[movePool.indexOf(sortedMovePool[chosenMoveIndex])])
-                    * getSecondBestMoveChance(),
+                    * 50,
                 )
             ) {
               chosenMoveIndex++;

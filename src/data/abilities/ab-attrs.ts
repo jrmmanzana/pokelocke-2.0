@@ -45,6 +45,7 @@ import { BerryModifierType } from "#modifiers/modifier-type";
 import { getMoveTargets } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import type { MoveReflectPhase } from "#phases/move-reflect-phase";
+import { hasPokelockeOccupiedHeldItemSlot } from "#pokelocke/items/held-item-bridge";
 import type {
   AbAttrCondition,
   AbAttrMap,
@@ -4118,6 +4119,10 @@ export class PostTurnRestoreBerryAbAttr extends PostTurnAbAttr {
   }
 
   override canApply({ pokemon }: AbAttrBaseParams): boolean {
+    if (globalScene.gameMode.isNuzlockeRoguelite && hasPokelockeOccupiedHeldItemSlot(pokemon)) {
+      return false;
+    }
+
     // Ensure we have at least 1 recoverable berry (at least 1 berry in berriesEaten is not capped)
     const cappedBerries = new Set(
       globalScene

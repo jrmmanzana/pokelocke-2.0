@@ -14,6 +14,7 @@ import { TrainerVariant } from "#enums/trainer-variant";
 import type { EnemyPokemon } from "#field/pokemon";
 import type { PersistentModifier } from "#modifiers/modifier";
 import { getPlannedTeraType } from "#pokelocke/run/enemy-tactics";
+import { withVisibleInfo } from "#pokelocke/run/visible-info";
 import type { TrainerConfig } from "#trainers/trainer-config";
 import { trainerConfigs } from "#trainers/trainer-config";
 import { TrainerPartyCompoundTemplate, type TrainerPartyTemplate } from "#trainers/trainer-party-template";
@@ -551,6 +552,10 @@ export class Trainer extends Phaser.GameObjects.Container {
   }
 
   getPartyMemberMatchupScores(trainerSlot: TrainerSlot = TrainerSlot.NONE, forSwitch = false): [number, number][] {
+    return withVisibleInfo(() => this.scorePartyMembers(trainerSlot, forSwitch));
+  }
+
+  private scorePartyMembers(trainerSlot: TrainerSlot, forSwitch: boolean): [number, number][] {
     if (trainerSlot && !this.isDouble()) {
       trainerSlot = TrainerSlot.NONE;
     }
