@@ -7,7 +7,9 @@
 import { globalScene } from "#app/global-scene";
 import { StatusEffect } from "#enums/status-effect";
 import type { PlayerPokemon } from "#field/pokemon";
-import { addSpeciesIcon } from "#pokelocke/ui/icons";
+import { getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
+import { hasPokelockeOccupiedHeldItemSlot } from "#pokelocke/items/held-item-bridge";
+import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
 
 const TILE = { width: 25, height: 12 };
 const TILE_SPACING = 13.4;
@@ -21,6 +23,15 @@ const STATUS_COLORS: Partial<Record<StatusEffect, number>> = {
   [StatusEffect.FREEZE]: 0x78d0f0,
   [StatusEffect.BURN]: 0xf07830,
 };
+
+/** @returns The id of what a Pokemon is holding, unless it was used up or lost in the current battle */
+function getHeldItem(pokemon: PlayerPokemon): string | undefined {
+  const { pokelocke } = globalScene;
+  const itemId = pokelocke && getPokelockeHeldItemSlot(pokelocke, pokemon.id)?.itemId;
+  // The slots are only brought up to date after a battle.
+  const isInBattle = pokelocke && pokelocke.progress.settledBattleIndex < pokelocke.progress.nextBattleIndex;
+  return itemId && (!isInBattle || hasPokelockeOccupiedHeldItemSlot(pokemon)) ? itemId : undefined;
+}
 
 /** The player's team down the side of the battle: who is left, how healthy they are, and who is fighting. */
 export class TeamColumn extends Phaser.GameObjects.Container {
@@ -45,7 +56,18 @@ export class TeamColumn extends Phaser.GameObjects.Container {
       .map(id => party.find(pokemon => pokemon.id === id))
       .filter(pokemon => pokemon !== undefined);
     const state = team
-      .map(p => [p.id, p.species.speciesId, p.formIndex, p.hp, p.getMaxHp(), p.status?.effect, p.isOnField()].join())
+      .map(p =>
+        [
+          p.id,
+          p.species.speciesId,
+          p.formIndex,
+          p.hp,
+          p.getMaxHp(),
+          p.status?.effect,
+          p.isOnField(),
+          getHeldItem(p),
+        ].join(),
+      )
       .join(";");
     if (state !== this.drawn) {
       this.drawn = state;
@@ -72,6 +94,11 @@ export class TeamColumn extends Phaser.GameObjects.Container {
       icon.setTint(0x606070).setAlpha(0.7);
     }
     this.add([tile, icon]);
+
+    const heldItem = getHeldItem(pokemon);
+    if (heldItem && !isFainted) {
+      this.add(globalScene.add.image(16, y + TILE.height - 3.5, "items", getItemFrame(heldItem)).setScale(0.24));
+    }
 
     const ratio = pokemon.getHpRatio(true);
     const { x, width, height } = HP_BAR;
