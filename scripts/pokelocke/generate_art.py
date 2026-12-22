@@ -646,46 +646,6 @@ def journey_stops():
     strip.save(OUT / "stops.png")
 
 
-def item_icons():
-    """Icons for held items that the item atlas lacks, as a strip of 32x32 frames."""
-    strip = Image.new("RGBA", (128, 32), CLEAR)
-
-    orb = Image.new("RGBA", (32, 32), CLEAR)
-    d = ImageDraw.Draw(orb)
-    d.ellipse([7, 7, 24, 24], fill=(196, 60, 150, 255))
-    d.ellipse([8, 8, 20, 20], fill=(232, 104, 184, 255))
-    d.ellipse([12, 12, 19, 19], fill=(255, 214, 120, 255))
-    d.ellipse([10, 9, 13, 12], fill=WHITE)
-
-    band = Image.new("RGBA", (32, 32), CLEAR)
-    d = ImageDraw.Draw(band)
-    d.ellipse([5, 9, 26, 22], fill=(214, 62, 62, 255))
-    d.ellipse([8, 11, 23, 17], fill=(140, 32, 48, 255))
-    d.ellipse([9, 13, 22, 18], fill=CLEAR)
-    d.polygon([(21, 18), (28, 23), (24, 26), (18, 20)], fill=(240, 96, 88, 255))
-    d.line([7, 18, 13, 21], fill=(250, 150, 140, 255), width=1)
-
-    vest = Image.new("RGBA", (32, 32), CLEAR)
-    d = ImageDraw.Draw(vest)
-    d.polygon([(8, 6), (12, 6), (15, 11), (16, 11), (19, 6), (23, 6), (25, 12), (24, 26), (7, 26), (6, 12)], fill=(196, 56, 64, 255))
-    d.rectangle([14, 11, 17, 26], fill=(132, 32, 48, 255))
-    d.rectangle([8, 16, 12, 20], fill=(238, 178, 74, 255))
-    d.rectangle([19, 16, 23, 20], fill=(238, 178, 74, 255))
-    d.line([8, 8, 8, 14], fill=(240, 120, 116, 255))
-
-    helmet = Image.new("RGBA", (32, 32), CLEAR)
-    d = ImageDraw.Draw(helmet)
-    for x, y in ((9, 8), (16, 4), (23, 8)):
-        d.polygon([(x - 3, y + 6), (x, y), (x + 3, y + 6)], fill=(214, 196, 160, 255))
-    d.pieslice([5, 8, 27, 32], 180, 360, fill=(176, 128, 84, 255))
-    d.arc([8, 11, 24, 30], 190, 250, fill=(222, 178, 128, 255), width=2)
-    d.rectangle([4, 20, 28, 23], fill=(120, 82, 56, 255))
-
-    for index, icon in enumerate((orb, band, vest, helmet)):
-        strip.paste(outline(icon, INK, diagonal=False), (index * 32, 0))
-    strip.save(OUT / "item-icons.png")
-
-
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     logo()
@@ -709,7 +669,6 @@ def main():
     region_map()
     pin()
     journey_stops()
-    item_icons()
 
 
 if __name__ == "__main__":

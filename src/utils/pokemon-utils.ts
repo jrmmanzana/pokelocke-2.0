@@ -190,7 +190,9 @@ export function willTerastallize(pokemon: Pokemon): boolean {
  * @returns Whether
  */
 export function canSpeciesTera(pokemon: Pokemon): boolean {
-  const hasTeraMod = globalScene.findModifier(modifier => modifier.is("TerastallizeAccessModifier")) != null;
+  const hasTeraMod =
+    globalScene.pokelocke?.battlePowers?.includes("tera")
+    || globalScene.findModifier(modifier => modifier.is("TerastallizeAccessModifier")) != null;
   const isBlockedForm = pokemon.isMega() || pokemon.isMax() || pokemon.hasSpecies(SpeciesId.NECROZMA, "ultra");
   return hasTeraMod && !isBlockedForm;
 }

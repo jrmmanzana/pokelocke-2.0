@@ -11,6 +11,7 @@ import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/abilit
 import { equipPokelockeHeldItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, type PokelockeItemCategory } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
+import { BATTLE_POWERS } from "#pokelocke/rules/battle-powers";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { describePokemon } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
@@ -52,8 +53,9 @@ function createPocket(
     name,
     icon,
     empty: "This pocket is empty.",
-    entries: () =>
-      session.bag.flatMap<ListEntry<string>>(({ itemId, quantity }) => {
+    entries: () => [
+      ...(category === "special" ? listPowers(session) : []),
+      ...session.bag.flatMap<ListEntry<string>>(({ itemId, quantity }) => {
         const item = getPokelockeItemDefinition(itemId);
         return item?.category === category
           ? [
@@ -67,10 +69,21 @@ function createPocket(
             ]
           : [];
       }),
+    ],
   };
 }
 
+function listPowers(session: PokelockeSessionData): ListEntry<string>[] {
+  return (session.battlePowers ?? []).map(power => {
+    const { label, description, icon } = BATTLE_POWERS[power];
+    return { label, value: power, description, detail: "Power", icon };
+  });
+}
+
 async function useItem(session: PokelockeSessionData, itemId: string): Promise<void> {
+  if (Object.hasOwn(BATTLE_POWERS, itemId)) {
+    return say("This is used in battle, with the button next to Fight.");
+  }
   const item = getPokelockeItemDefinition(itemId)!;
   switch (item.category) {
     case "pokeball":

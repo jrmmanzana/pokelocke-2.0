@@ -4,9 +4,12 @@ import { getTypeRgb } from "#data/type";
 import { Button } from "#enums/buttons";
 import { Command } from "#enums/command";
 import { PokemonType } from "#enums/pokemon-type";
+import { SpeciesFormKey } from "#enums/species-form-key";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { CommandPhase } from "#phases/command-phase";
+import { chooseBattleForm, getBattleForms } from "#pokelocke/rules/battle-forms";
+import { BATTLE_POWERS, getUsablePowers } from "#pokelocke/rules/battle-powers";
 import { PartyUiHandler, PartyUiMode } from "#ui/party-ui-handler";
 import { addTextObject } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
@@ -19,6 +22,8 @@ export class CommandUiHandler extends UiHandler {
   private cursorObj: Phaser.GameObjects.Image | null;
 
   private teraButton: Phaser.GameObjects.Sprite;
+  /** Buttons of the other special powers. */
+  private powerButtons: Map<Command, Phaser.GameObjects.Image>;
 
   protected fieldIndex = 0;
   protected cursor2 = 0;
@@ -53,6 +58,13 @@ export class CommandUiHandler extends UiHandler {
     });
     this.commandsContainer.add(this.teraButton);
 
+    this.powerButtons = new Map(
+      Object.values(BATTLE_POWERS)
+        .filter(({ command }) => command !== Command.TERA)
+        .map(({ command, icon }) => [command, globalScene.add.image(-32, 15, "items", icon).setVisible(false)]),
+    );
+    this.commandsContainer.add([...this.powerButtons.values()]);
+
     for (let c = 0; c < commands.length; c++) {
       const commandText = addTextObject(
         c % 2 === 0 ? 0 : 55.8,
@@ -80,14 +92,26 @@ export class CommandUiHandler extends UiHandler {
       commandPhase = globalScene.phaseManager.getStandbyPhase() as CommandPhase;
     }
 
+    const powers = this.getPowers();
+    if (this.getCursor() >= Command.TERA && !powers.includes(this.getCursor())) {
+      this.setCursor(Command.FIGHT);
+    }
+    for (const [command, button] of this.powerButtons) {
+      button.setVisible(powers.includes(command));
+    }
+    // One button has the space to itself, two share it.
+    const isShared = powers.length > 1;
+    powers.forEach((command, index) => {
+      const button = command === Command.TERA ? this.teraButton : this.powerButtons.get(command);
+      button?.setY(isShared ? 5 + index * 21 : 15);
+    });
+    this.teraButton.setScale(isShared ? 0.9 : 1.3);
+
     if (this.canTera()) {
       this.teraButton.setVisible(true);
       this.teraButton.setFrame(PokemonType[globalScene.getField()[this.fieldIndex].getTeraType()].toLowerCase());
     } else {
       this.teraButton.setVisible(false);
-      if (this.getCursor() === Command.TERA) {
-        this.setCursor(Command.FIGHT);
-      }
     }
     this.toggleTeraButton();
 
@@ -96,7 +120,7 @@ export class CommandUiHandler extends UiHandler {
     messageHandler.bg.setVisible(true);
     messageHandler.commandWindow.setVisible(true);
     messageHandler.movesWindowContainer.setVisible(false);
-    messageHandler.message.setWordWrapWidth(this.canTera() ? 910 : 1110);
+    messageHandler.message.setWordWrapWidth(powers.length > 0 ? 910 : 1110);
     messageHandler.showText(i18next.t("commandUiHandler:actionMessage", { pokemonName }), 0);
 
     if (this.getCursor() === Command.POKEMON) {
@@ -145,11 +169,13 @@ export class CommandUiHandler extends UiHandler {
             success = true;
             break;
           case Command.TERA:
-            ui.setMode(
-              UiMode.FIGHT,
-              (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getFieldIndex(),
-              Command.TERA,
-            );
+          case Command.Z_MOVE:
+            ui.setMode(UiMode.FIGHT, this.fieldIndex, cursor);
+            success = true;
+            break;
+          case Command.MEGA:
+          case Command.DYNAMAX:
+            this.openBattleForms(cursor);
             success = true;
             break;
         }
@@ -161,27 +187,30 @@ export class CommandUiHandler extends UiHandler {
         case Button.UP:
           if (cursor === Command.POKEMON || cursor === Command.RUN) {
             success = this.setCursor(cursor - 2);
+          } else if (cursor >= Command.TERA && cursor === this.getPowers()[1]) {
+            success = this.selectCommand(this.getPowers()[0]);
           }
           break;
         case Button.DOWN:
           if (cursor === Command.FIGHT || cursor === Command.BALL) {
             success = this.setCursor(cursor + 2);
+          } else if (cursor >= Command.TERA && this.getPowers().length > 1 && cursor === this.getPowers()[0]) {
+            success = this.selectCommand(this.getPowers()[1]);
           }
           break;
         case Button.LEFT:
           if (cursor === Command.BALL || cursor === Command.RUN) {
             success = this.setCursor(cursor - 1);
-          } else if ((cursor === Command.FIGHT || cursor === Command.POKEMON) && this.canTera()) {
-            success = this.setCursor(Command.TERA);
-            this.toggleTeraButton();
+          } else if ((cursor === Command.FIGHT || cursor === Command.POKEMON) && this.getPowers().length > 0) {
+            const powers = this.getPowers();
+            success = this.selectCommand(cursor === Command.FIGHT ? powers[0] : powers.at(-1)!);
           }
           break;
         case Button.RIGHT:
           if (cursor === Command.FIGHT || cursor === Command.POKEMON) {
             success = this.setCursor(cursor + 1);
-          } else if (cursor === Command.TERA) {
-            success = this.setCursor(Command.FIGHT);
-            this.toggleTeraButton();
+          } else if (cursor >= Command.TERA) {
+            success = this.selectCommand(Command.FIGHT);
           }
           break;
       }
@@ -212,14 +241,60 @@ export class CommandUiHandler extends UiHandler {
         select: () => this.selectCommand(Command.TERA),
       });
     }
+    for (const command of this.getPowers()) {
+      const button = this.powerButtons.get(command);
+      if (button) {
+        hotspots.push({
+          ...getScreenArea(button),
+          selected: this.getCursor() === command,
+          select: () => this.selectCommand(command),
+        });
+      }
+    }
     return hotspots;
   }
 
-  private selectCommand(command: Command): void {
-    this.setCursor(command);
+  /** The special powers that are ready to use. */
+  private getPowers(): Command[] {
+    const pokemon = globalScene.getField()[this.fieldIndex];
+    const others = pokemon?.isPlayer() ? getUsablePowers(pokemon) : [];
+    return [...(this.canTera() ? [Command.TERA] : []), ...others];
+  }
+
+  /** Pick a move to go with the new form, after picking the form if there are two. */
+  private openBattleForms(command: Command.MEGA | Command.DYNAMAX): void {
+    const ui = this.getUi();
+    const { fieldIndex } = this;
+    const pokemon = globalScene.getPlayerField()[fieldIndex];
+    const forms = getBattleForms(pokemon, command === Command.MEGA ? "mega" : "dynamax");
+    if (forms.length < 2) {
+      ui.setMode(UiMode.FIGHT, fieldIndex, command);
+      return;
+    }
+    const options = forms.map(form => ({
+      label: form.formKey === SpeciesFormKey.MEGA_X ? "Mega X" : "Mega Y",
+      handler: () => {
+        chooseBattleForm(pokemon, form);
+        ui.setMode(UiMode.FIGHT, fieldIndex, command);
+        return true;
+      },
+    }));
+    const back = {
+      label: "Back",
+      handler: () => {
+        ui.setMode(UiMode.COMMAND, fieldIndex);
+        return true;
+      },
+    };
+    ui.setMode(UiMode.OPTION_SELECT, { options: [...options, back] });
+  }
+
+  private selectCommand(command: Command): boolean {
+    const changed = this.setCursor(command);
     if (this.canTera()) {
       this.toggleTeraButton();
     }
+    return changed;
   }
 
   canTera(): boolean {
@@ -260,7 +335,10 @@ export class CommandUiHandler extends UiHandler {
       this.commandsContainer.add(this.cursorObj);
     }
 
-    if (cursor === Command.TERA) {
+    for (const [command, button] of this.powerButtons) {
+      button.setAlpha(command === cursor ? 1 : 0.65).setScale(command === cursor ? 1.1 : 0.85);
+    }
+    if (cursor >= Command.TERA) {
       this.cursorObj.setVisible(false);
     } else {
       this.cursorObj.setPosition(-5 + (cursor % 2 === 1 ? 56 : 0), 8 + (cursor >= 2 ? 16 : 0));

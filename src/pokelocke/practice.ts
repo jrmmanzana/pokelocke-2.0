@@ -11,6 +11,7 @@ import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
+import { grantBattlePowers } from "#pokelocke/rules/battle-powers";
 import { addTaughtMove } from "#pokelocke/rules/move-pool";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
@@ -148,6 +149,7 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<v
     taken.add(itemId);
     session.heldItemSlots.push({ pokemonId: pokemon.id, itemId });
   });
+  grantBattlePowers(session, families);
   for (const itemId of SPARE_ITEMS) {
     if (!taken.has(itemId)) {
       addPokelockeBagItem(session, itemId, 1);

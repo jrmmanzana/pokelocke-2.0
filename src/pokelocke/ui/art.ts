@@ -41,8 +41,8 @@ const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_items: itemIconsUrl,
 };
 
-/** Frames of `item-icons.png`, from left to right. */
-const EXTRA_ITEM_FRAMES = ["life_orb", "choice_band", "assault_vest", "rocky_helmet"] as const;
+/** Frames of `item-icons.png`, from left to right. They come from the item sheet of Pokemon Showdown. */
+const EXTRA_ITEM_FRAMES = ["life_orb", "choice_band", "assault_vest", "rocky_helmet", "z_crystal"] as const;
 const ITEM_FRAME_SIZE = 32;
 
 /** Add our item icons to the engine's item atlas, so that they work wherever its own icons do. */

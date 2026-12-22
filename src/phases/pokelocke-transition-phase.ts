@@ -8,6 +8,8 @@ import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { isPractice } from "#pokelocke/practice";
+import { endBattleForms } from "#pokelocke/rules/battle-forms";
+import { BATTLE_POWERS, grantBattlePowers } from "#pokelocke/rules/battle-powers";
 import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
@@ -88,6 +90,8 @@ export class PokelockeTransitionPhase extends Phase {
 
   /** Apply everything the last battle earned or cost. */
   private async settle(session: PokelockeSessionData, battle: PokelockeBattlePlan): Promise<void> {
+    await endBattleForms(globalScene.getPlayerParty());
+    globalScene.arena.playerTerasUsed = 0;
     for (const itemId of syncPokelockeHeldItemSlots(globalScene)) {
       await say(`The held ${getPokelockeItemLabel(itemId)} was used up.`);
     }
@@ -118,6 +122,7 @@ export class PokelockeTransitionPhase extends Phase {
     } else if (battle.node.kind === PokelockeNodeKind.EVIL_TEAM) {
       await say(`${session.generatedPlan.evilTeamName} has been driven out!`);
     }
+    await this.givePowers(session);
 
     if (isPractice()) {
       return;
@@ -129,6 +134,18 @@ export class PokelockeTransitionPhase extends Phase {
     }
     const team = globalScene.getPlayerParty().map(pokemon => pokemon.species.speciesId);
     await announceUnlocks(recordClearedNode(system, session, battle, team));
+  }
+
+  private async givePowers(session: PokelockeSessionData): Promise<void> {
+    const team = [
+      ...globalScene.getPlayerParty().map(pokemon => pokemon.species.speciesId),
+      ...session.livingBox.map(({ species }) => species),
+    ];
+    for (const power of grantBattlePowers(session, team)) {
+      const { label, description } = BATTLE_POWERS[power];
+      globalScene.playSound("item_fanfare");
+      await say(`You received a special power: the ${label}!$${description}$Its button is next to Fight.`);
+    }
   }
 
   private async claimRouteItem(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {

@@ -9,6 +9,9 @@ import type { Pokemon } from "#field/pokemon";
 import { BypassSpeedChanceModifier } from "#modifiers/modifier";
 import { PokemonMove } from "#moves/pokemon-move";
 import { FieldPhase } from "#phases/field-phase";
+import { startBattleForm } from "#pokelocke/rules/battle-forms";
+import { markPowerUsed } from "#pokelocke/rules/battle-powers";
+import { createZMove } from "#pokelocke/rules/z-moves";
 import { inSpeedOrder } from "#utils/speed-order-generator";
 
 export class TurnStartPhase extends FieldPhase {
@@ -64,6 +67,11 @@ export class TurnStartPhase extends FieldPhase {
       switch (preTurnCommand?.command) {
         case Command.TERA:
           globalScene.phaseManager.pushNew("TeraPhase", pokemon);
+          break;
+        case Command.MEGA:
+        case Command.DYNAMAX:
+          this.handleBattleForm(preTurnCommand.command, pokemon);
+          break;
       }
     }
 
@@ -135,6 +143,14 @@ export class TurnStartPhase extends FieldPhase {
     }
   }
 
+  private handleBattleForm(command: Command.MEGA | Command.DYNAMAX, pokemon: Pokemon) {
+    const formChange = pokemon.isPlayer() && startBattleForm(pokemon, command === Command.MEGA ? "mega" : "dynamax");
+    if (formChange) {
+      markPowerUsed(command);
+      globalScene.phaseManager.pushNew("QuietFormChangePhase", pokemon, formChange);
+    }
+  }
+
   private handleFightCommand(turnCommand: TurnCommand, pokemon: Pokemon) {
     const queuedMove = turnCommand.move;
     if (!queuedMove) {
@@ -142,9 +158,11 @@ export class TurnStartPhase extends FieldPhase {
     }
 
     // TODO: This seems somewhat dubious
-    const move =
+    const baseMove =
       pokemon.getMoveset().find(m => m.moveId === queuedMove.move && m.ppUsed < m.getMovePp())
       ?? new PokemonMove(queuedMove.move);
+    const isZMove = globalScene.currentBattle.preTurnCommands[pokemon.getBattlerIndex()]?.command === Command.Z_MOVE;
+    const move = (isZMove && createZMove(pokemon, baseMove)) || baseMove;
 
     if (move.getMove().hasAttr("MoveHeaderAttr")) {
       globalScene.phaseManager.unshiftNew("MoveHeaderPhase", pokemon, move);

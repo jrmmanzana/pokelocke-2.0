@@ -27,6 +27,9 @@ import type { MoveTargetSet } from "#types/move-target-set";
 import type { TurnMove } from "#types/turn-move";
 import i18next from "i18next";
 
+/** Using a move, on its own or together with a special power. */
+type FightCommand = Command.FIGHT | Command.TERA | Command.MEGA | Command.DYNAMAX | Command.Z_MOVE;
+
 export class CommandPhase extends FieldPhase {
   public readonly phaseName = "CommandPhase";
   protected fieldIndex: number;
@@ -241,7 +244,7 @@ export class CommandPhase extends FieldPhase {
    * @param move - The move to force the command to use, if any.
    */
   private handleFightCommand(
-    command: Command.FIGHT | Command.TERA,
+    command: FightCommand,
     cursor: number,
     useMode: MoveUseMode = MoveUseMode.NORMAL,
     move?: TurnMove,
@@ -619,7 +622,7 @@ export class CommandPhase extends FieldPhase {
    * @param move - For {@linkcode Command.FIGHT}, the move to use
    * @returns Whether the command was successful
    */
-  handleCommand(command: Command.FIGHT | Command.TERA, cursor: number, useMode?: MoveUseMode, move?: TurnMove): boolean;
+  handleCommand(command: FightCommand, cursor: number, useMode?: MoveUseMode, move?: TurnMove): boolean;
   handleCommand(command: Command.POKEMON, cursor: number, useBaton: boolean): boolean;
   handleCommand(command: Command.BALL | Command.RUN, cursor: number): boolean;
   handleCommand(command: Command, cursor: number, useMode?: boolean | MoveUseMode, move?: TurnMove): boolean;
@@ -634,6 +637,9 @@ export class CommandPhase extends FieldPhase {
 
     switch (command) {
       case Command.TERA:
+      case Command.MEGA:
+      case Command.DYNAMAX:
+      case Command.Z_MOVE:
       case Command.FIGHT:
         success = this.handleFightCommand(command, cursor, typeof useMode === "boolean" ? undefined : useMode, move);
         break;

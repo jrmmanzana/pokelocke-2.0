@@ -12,6 +12,7 @@ import { UiMode } from "#enums/ui-mode";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonMove } from "#moves/pokemon-move";
 import type { CommandPhase } from "#phases/command-phase";
+import { createZMove } from "#pokelocke/rules/z-moves";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getTextColor } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
@@ -156,7 +157,8 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     switch (button) {
       case Button.ACTION:
         if (
-          (globalScene.phaseManager.getCurrentPhase() as CommandPhase).handleCommand(
+          this.canUseMove(cursor)
+          && (globalScene.phaseManager.getCurrentPhase() as CommandPhase).handleCommand(
             this.fromCommand,
             cursor,
             MoveUseMode.NORMAL,
@@ -261,6 +263,21 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
     return TextStyle.MOVE_PP_FULL; // default to full if ppRatio is invalid
   }
 
+  /** With Z-Power, the attacks are shown as what they are about to become. */
+  private getShownMove(pokemon: Pokemon, move: PokemonMove): PokemonMove {
+    return (this.fromCommand === Command.Z_MOVE && createZMove(pokemon, move)) || move;
+  }
+
+  /** Status moves cannot take Z-Power. Everything else is up to the {@linkcode CommandPhase}. */
+  private canUseMove(index: number): boolean {
+    if (this.fromCommand !== Command.Z_MOVE) {
+      return true;
+    }
+    const pokemon = (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getPokemon();
+    const move = pokemon.getMoveset().at(index);
+    return !!move && createZMove(pokemon, move) !== null;
+  }
+
   /**
    * Populate the move info overlay with the information of the move at the given cursor index
    * @param cursor - The cursor position to set the move info for
@@ -276,7 +293,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
       return;
     }
 
-    const pokemonMove = moveset[cursor];
+    const pokemonMove = this.getShownMove(pokemon, moveset[cursor]);
     const moveType = pokemon.getMoveType(pokemonMove.getMove());
     const textureKey = getLocalizedSpriteKey("types");
     this.typeIcon.setTexture(textureKey, PokemonType[moveType].toLowerCase()).setScale(0.8);
@@ -367,11 +384,12 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
       ).setName("text-empty-move");
 
       if (moveIndex < moveset.length) {
-        const pokemonMove = moveset[moveIndex]!; // TODO is the bang correct?
+        const pokemonMove = this.getShownMove(pokemon, moveset[moveIndex]);
         moveText
           .setText(pokemonMove.getName())
           .setName(pokemonMove.getName())
-          .setColor(this.getMoveColor(pokemon, pokemonMove) ?? moveText.style.color);
+          .setColor(this.getMoveColor(pokemon, pokemonMove) ?? moveText.style.color)
+          .setAlpha(this.canUseMove(moveIndex) ? 1 : 0.4);
       }
 
       this.movesContainer.add(moveText);

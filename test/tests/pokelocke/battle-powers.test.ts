@@ -1,0 +1,87 @@
+import { MoveId } from "#enums/move-id";
+import { SpeciesId } from "#enums/species-id";
+import type { Pokemon } from "#field/pokemon";
+import { PokemonMove } from "#moves/pokemon-move";
+import { hasBattleForm } from "#pokelocke/rules/battle-forms";
+import { getBattlePowerWeights, grantBattlePowers } from "#pokelocke/rules/battle-powers";
+import { createZMove } from "#pokelocke/rules/z-moves";
+import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const SEEDS = Array.from({ length: 400 }, (_, index) => `power-${index}`);
+
+let run: PokelockeSessionData;
+beforeAll(() => {
+  run = createInitialPokelockeSessionData("powers");
+});
+
+function getPowers(runSeed: string, badges: number, team: SpeciesId[]) {
+  const session = { ...run, runSeed, badges };
+  grantBattlePowers(session, team);
+  return session.battlePowers!;
+}
+
+describe("Pokelocke battle powers", () => {
+  it("come halfway through every run, and twice in about half of them", () => {
+    const team = [SpeciesId.CHARIZARD];
+    expect(SEEDS.every(seed => getPowers(seed, 3, team).length === 0)).toBe(true);
+    expect(SEEDS.every(seed => getPowers(seed, 4, team).length === 1)).toBe(true);
+    const late = SEEDS.map(seed => getPowers(seed, 8, team));
+    expect(late.every(powers => powers.length > 0 && new Set(powers).size === powers.length)).toBe(true);
+    const share = late.filter(({ length }) => length === 2).length / SEEDS.length;
+    expect(share).toBeGreaterThan(0.4);
+    expect(share).toBeLessThan(0.6);
+  });
+
+  it("are only handed out once", () => {
+    const session = createInitialPokelockeSessionData("once");
+    session.badges = 4;
+    expect(grantBattlePowers(session, [SpeciesId.RATTATA])).toHaveLength(1);
+    expect(grantBattlePowers(session, [SpeciesId.RATTATA])).toEqual([]);
+  });
+
+  it("favour what the team can use, and never give what it cannot", () => {
+    const count = (team: SpeciesId[], power: string) =>
+      SEEDS.filter(seed => getPowers(seed, 4, team)[0] === power).length / SEEDS.length;
+    expect(count([SpeciesId.LUCARIO], "mega")).toBeGreaterThan(0.5);
+    expect(count([SpeciesId.LUCARIO], "dynamax")).toBe(0);
+    expect(count([SpeciesId.LAPRAS], "dynamax")).toBeGreaterThan(0.5);
+    expect(count([SpeciesId.BIDOOF], "mega") + count([SpeciesId.BIDOOF], "dynamax")).toBe(0);
+  });
+
+  it("look ahead at evolutions", () => {
+    expect(getBattlePowerWeights([], [SpeciesId.CHARMANDER]).map(([power]) => power)).toEqual([
+      ...["mega", "dynamax", "tera", "zmove"],
+    ]);
+    expect(getBattlePowerWeights(["mega"], [SpeciesId.CHARMANDER]).map(([power]) => power)).not.toContain("mega");
+    expect(hasBattleForm(SpeciesId.CHARMANDER, "mega")).toBe(false);
+  });
+});
+
+describe("Pokelocke Z-Moves", () => {
+  const user = {} as Pokemon;
+
+  it.each([
+    [MoveId.FLAMETHROWER, "Inferno Overdrive", 175],
+    [MoveId.TACKLE, "Breakneck Blitz", 100],
+    [MoveId.HYPER_BEAM, "Breakneck Blitz", 200],
+    [MoveId.BULLET_SEED, "Bloom Doom", 140],
+    [MoveId.SEISMIC_TOSS, "All-Out Pummeling", 100],
+    [MoveId.LOW_KICK, "All-Out Pummeling", 160],
+    [MoveId.FISSURE, "Tectonic Rage", 180],
+  ])("turn move %i into %s with %i power", (moveId, name, power) => {
+    const base = new PokemonMove(moveId);
+    const move = createZMove(user, base)!;
+    expect(move.getMove()).toMatchObject({ power, accuracy: -1, id: moveId, type: base.getMove().type });
+    expect(move.getMove().category).toBe(base.getMove().category);
+    expect(move.getMovePp()).toBe(base.getMovePp());
+    expect(move.getName()).toMatch(new RegExp(`^${name}$|name$`));
+    expect(base.getMove().power).not.toBe(power);
+  });
+
+  it("need an attack", () => {
+    expect(createZMove(user, new PokemonMove(MoveId.SWORDS_DANCE))).toBeNull();
+    expect(createZMove(user, new PokemonMove(MoveId.STRUGGLE))).toBeNull();
+  });
+});

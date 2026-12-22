@@ -74,6 +74,9 @@ export interface PokelockeGeneratedRunPlan {
   tmStock: PokelockeTmOffer[];
 }
 
+/** A mechanic from one of the generations; see `battle-powers.ts`. */
+export type BattlePowerId = "mega" | "dynamax" | "tera" | "zmove";
+
 export interface PokelockeSessionData {
   runId: string;
   runSeed: string;
@@ -89,6 +92,8 @@ export interface PokelockeSessionData {
   heldItemSlots: PokelockeHeldItemSlot[];
   /** Moves that became available since the player last looked at a Pokemon's moves. */
   newMoves?: PokelockeNewMove[];
+  /** Powers received so far. Missing in older runs. */
+  battlePowers?: BattlePowerId[];
   generatedPlan: PokelockeGeneratedRunPlan;
   progress: PokelockeRunProgress;
 }

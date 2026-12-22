@@ -4,4 +4,7 @@ export enum Command {
   POKEMON,
   RUN,
   TERA,
+  MEGA,
+  DYNAMAX,
+  Z_MOVE,
 }
