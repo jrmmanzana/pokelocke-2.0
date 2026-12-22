@@ -53,6 +53,7 @@ import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import { targetSleptOrComatoseCondition, userSleptOrComatoseCondition } from "#moves/move-condition";
 import { isWeatherInstantCharge } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
+import { isUnfairMove } from "#pokelocke/rules/fair-moves";
 import type { Move, StatStageChangeAttr } from "#types/move-types";
 import { NumberHolder, randSeedInt, randSeedItem } from "#utils/common";
 import { willTerastallize } from "#utils/pokemon-utils";
@@ -365,6 +366,7 @@ function filterMovePool(pool: Map<MoveId, number>, isBoss: boolean, hasTrainer: 
     const move = allMoves[moveId];
     if (
       weight <= 0
+      || isUnfairMove(pokemon, move)
       || move.name.endsWith(" (N)") // Forbid unimplemented moves
       || move.hasAttr("SacrificialAttrOnHit") // No one gets Memento or Final Gambit
       || (isBoss && (move.hasAttr("SacrificialAttr") || move.hasAttr("HpSplitAttr"))) // Bosses never get self ko moves or Pain Split
