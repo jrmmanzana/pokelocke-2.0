@@ -638,7 +638,8 @@ function loadAnimAssets(anims: AnimConfig[], startLoad?: boolean): Promise<void>
         backgrounds.add(abg);
       }
       if (a.graphic) {
-        globalScene.loadSpritesheet(a.graphic, "battle_anims", 96);
+        // Some hosts read a plain "+" in an address as a space
+        globalScene.loadSpritesheet(a.graphic, "battle_anims", 96, `${a.graphic.replaceAll("+", "%2B")}.png`);
       }
     }
     for (const bg of backgrounds) {
