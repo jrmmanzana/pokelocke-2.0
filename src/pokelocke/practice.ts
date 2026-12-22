@@ -5,7 +5,7 @@
  */
 
 import { globalScene } from "#app/global-scene";
-import { isDev } from "#constants/app-constants";
+import { isApp, isDev } from "#constants/app-constants";
 import type { PlayerPokemon } from "#field/pokemon";
 import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
@@ -22,9 +22,12 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 /**
  * Practice runs jump straight to a late challenge with a random team, for trying out its difficulty.
- * They only exist in development, are never saved, and leave through a page reload,
+ * They are never saved, and leave through a page reload,
  * so that nothing they change in memory can end up in a real save.
  */
+
+/** Whether this build offers practice: development servers and the hosted version do. */
+export const canPractice = isDev || isApp;
 
 export type PracticeGoal = "gym8" | "elite4";
 
@@ -77,7 +80,7 @@ export function isPractice(): boolean {
 
 /** The practice run that the page address asks for. It is only reported once, so that a reload leads to the title. */
 export function takePracticeRequest(): { goal: PracticeGoal; seed: string } | null {
-  if (!isDev) {
+  if (!canPractice) {
     return null;
   }
   const url = new URL(window.location.href);

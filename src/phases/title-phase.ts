@@ -5,7 +5,7 @@ import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
 import { Phase } from "#app/phase";
-import { bypassLogin, isDev } from "#constants/app-constants";
+import { bypassLogin } from "#constants/app-constants";
 import { getDailyRunStarters, startDailyEventChallenges } from "#data/daily-seed/daily-run";
 import { modifierTypes } from "#data/data-lists";
 import { Gender } from "#data/gender";
@@ -16,7 +16,13 @@ import { UiMode } from "#enums/ui-mode";
 import { getBiomeKey } from "#field/arena";
 import type { Modifier } from "#modifiers/modifier";
 import { getDailyRunStarterModifiers, regenerateModifierPoolThresholds } from "#modifiers/modifier-type";
-import { choosePractice, type PracticeGoal, setUpPractice, takePracticeRequest } from "#pokelocke/practice";
+import {
+  canPractice,
+  choosePractice,
+  type PracticeGoal,
+  setUpPractice,
+  takePracticeRequest,
+} from "#pokelocke/practice";
 import { vouchers } from "#system/voucher";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
@@ -155,7 +161,7 @@ export class TitlePhase extends Phase {
         keepOpen: true,
       },
     );
-    if (isDev) {
+    if (canPractice) {
       options.splice(-1, 0, {
         label: "Practice",
         handler: () => {

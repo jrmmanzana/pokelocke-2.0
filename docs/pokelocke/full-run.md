@@ -55,7 +55,7 @@ just picked. They never look at the rest of the player's party.
 
 ### Practice
 
-On a development server, the title menu has a Practice entry that starts in the town before gym 8 or the Elite Four with a
+On a development server and in the hosted version, the title menu has a Practice entry that starts in the town before gym 8 or the Elite Four with a
 random team (`practice.ts`). `?practice=gym8` or `?practice=elite4` in the address does the same, and `&seed=` repeats a
 team. Practice runs are never saved, and end with a page reload.
 
@@ -69,7 +69,8 @@ town visit, a winning run takes between 2 and 4.5 hours, and around 3 for most p
 
 `vercel.json` builds in `app` mode, which needs no login or server: saves stay in the player's browser. The assets are too
 large to upload, so `scripts/deploy/fetch-submodules.sh` downloads them during the build at the commits pinned there.
-Update those pins whenever the submodules move. Practice is not part of hosted builds.
+Update those pins whenever the submodules move. The menu
+links to the source, which the AGPL asks for wherever the game is hosted.
 
 ## Held Items
 

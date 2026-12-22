@@ -26,8 +26,18 @@ enum MenuOptions {
   ACHIEVEMENTS,
   STATS,
   MANAGE_DATA,
+  SOURCE_CODE,
   SAVE_AND_QUIT,
   LOG_OUT,
+}
+
+/** The license asks for the source to be on offer wherever the game is hosted. */
+const SOURCE_CODE_URL = "https://github.com/jrmmanzana/pokelocke-2.0/tree/feat/pokelocke-mvp";
+
+function getMenuLabel(option: MenuOptions): string {
+  return option === MenuOptions.SOURCE_CODE
+    ? "Source code"
+    : i18next.t(`menuUiHandler:${toCamelCase(MenuOptions[option])}`);
 }
 
 export class MenuUiHandler extends MessageUiHandler {
@@ -110,13 +120,9 @@ export class MenuUiHandler extends MessageUiHandler {
       return !this.excludedMenus().some(exclusion => exclusion.condition && exclusion.options.includes(m));
     });
 
-    this.optionSelectText = addTextObject(
-      0,
-      0,
-      this.menuOptions.map(o => `${i18next.t(`menuUiHandler:${toCamelCase(MenuOptions[o])}`)}`).join("\n"),
-      TextStyle.WINDOW,
-      { maxLines: this.menuOptions.length },
-    );
+    this.optionSelectText = addTextObject(0, 0, this.menuOptions.map(getMenuLabel).join("\n"), TextStyle.WINDOW, {
+      maxLines: this.menuOptions.length,
+    });
     this.optionSelectText.setLineSpacing(12);
 
     this.scale = getTextStyleOptions(TextStyle.WINDOW).scale;
@@ -418,6 +424,10 @@ export class MenuUiHandler extends MessageUiHandler {
           break;
         case MenuOptions.STATS:
           ui.setOverlayMode(UiMode.GAME_STATS);
+          success = true;
+          break;
+        case MenuOptions.SOURCE_CODE:
+          window.open(SOURCE_CODE_URL, "_blank", "noopener");
           success = true;
           break;
         case MenuOptions.MANAGE_DATA:
