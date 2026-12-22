@@ -2,7 +2,7 @@ import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
-import { getBattleFind } from "#pokelocke/content/battle-finds";
+import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getBiomeLabel } from "#pokelocke/content/biome-route-pools";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
@@ -99,8 +99,7 @@ export class PokelockeTransitionPhase extends Phase {
     if (isWildStep(battle)) {
       await this.claimRouteItem(session, battle.node);
     }
-    const find = getBattleFind(session, battle);
-    if (find) {
+    for (const find of getBattleFinds(session, battle)) {
       addPokelockeBagItem(session, find.itemId, find.quantity);
       const label = getPokelockeItemLabel(find.itemId);
       globalScene.playSound("item_fanfare");
@@ -161,6 +160,10 @@ export class PokelockeTransitionPhase extends Phase {
 
     if (node.kind === PokelockeNodeKind.CHAMPION) {
       await say("Only the Champion remains.");
+    } else if (node.kind === PokelockeNodeKind.LEGENDARY) {
+      await say(
+        "Something stirs in a chamber behind the hideout...$A legendary Pokemon! You have one chance to catch it.",
+      );
     } else {
       const type = node.type === undefined ? "" : ` (${getTypeName(node.type)})`;
       await say(`${node.label}${type}: there is no turning back until it is over.`);

@@ -73,7 +73,7 @@ The long-run target structure is:
 7. Town preparation
 8. Gym commitment
 9. Repeat until 8 badges
-10. Evil team segment around badge 4
+10. Evil team segment around badge 4, followed by a guaranteed legendary
 11. Victory Road or final gauntlet
 12. Elite Four draft
 13. Elite Four
@@ -165,6 +165,9 @@ Later systems:
 - TM shop after gym 4
 - advanced stock after the evil team arc
 - final draft tools before the Elite Four
+
+A mall sells everything early: one is guaranteed per run, with a chance of a second. Ordinary marts sometimes have one
+of these counters open for a single visit.
 
 Town upgrades are milestone-based. They must not be tied to raw run count because that encourages fast-reset grinding.
 

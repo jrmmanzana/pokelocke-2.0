@@ -8,9 +8,11 @@ import { defaultStarterSpecies } from "#app/constants";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import { speciesStarterCosts } from "#balance/starters";
 import type { SpeciesId } from "#enums/species-id";
+import { isLegendary } from "#pokelocke/content/legendaries";
 import { getAchievementFor } from "#pokelocke/rules/achievements";
 import { CATCHES_PER_EGG, getAllStarterSpecies, getProgress } from "#pokelocke/rules/unlocks";
 import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 export type StarterSource = "base" | "legacy" | "unlocked" | "locked";
 
@@ -76,7 +78,8 @@ export function recordFinishedRun(system: PokelockeSystemData, session: Pokelock
   system.previousRunLegacyStarterOptions = [...new Set(families.map(getStarterForm))].filter(
     speciesId =>
       Object.hasOwn(speciesStarterCosts, speciesId) // These are on offer anyway
-      && !defaultStarterSpecies.includes(speciesId)
+      && !defaultStarterSpecies.includes(speciesId) // A legendary starter has to be earned with its achievement
+      && !isLegendary(getPokemonSpecies(speciesId))
       && !system.permanentStarterUnlocks.includes(speciesId),
   );
 }

@@ -29,7 +29,8 @@ export function generateTmStock(picker: SeededPicker): PokelockeTmOffer[] {
   }));
 }
 
-export function getTmsOnSale(stock: readonly PokelockeTmOffer[], badges: number): PokelockeTmOffer[] {
+/** @param shelves - How many shelves the shop has; the later ones hold what other shops get after the next gym */
+export function getTmsOnSale(stock: readonly PokelockeTmOffer[], badges: number, shelves = 1): PokelockeTmOffer[] {
   const shelf = Math.min(Math.max(badges - 4, 0), RESTOCKS - 1);
-  return stock.slice(shelf * TMS_ON_SALE, (shelf + 1) * TMS_ON_SALE);
+  return stock.slice(shelf * TMS_ON_SALE, (shelf + shelves) * TMS_ON_SALE);
 }

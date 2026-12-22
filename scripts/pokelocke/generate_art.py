@@ -170,6 +170,47 @@ def sign_mart(img, d):
                     d.point((21 + i * 6 + x, 17 + y), fill=(40, 96, 200, 255))
 
 
+def mall():
+    """A department store: three glass floors under a big sign."""
+    w, h = 74, 74
+    img = Image.new("RGBA", (w, h), CLEAR)
+    d = ImageDraw.Draw(img)
+    pink, light, dark = (226, 92, 150, 255), (252, 156, 196, 255), (150, 44, 96, 255)
+    cream = (244, 234, 226, 255)
+    shaded_rect(d, [5, 20, 68, 70], cream, WHITE, (196, 180, 182, 255))
+    # floors of windows, with a pink ledge above each
+    for y in (24, 38):
+        for x in (9, 21, 33, 45, 57):
+            window_pane(d, x, y, 8, 9)
+        shaded_rect(d, [3, y + 11, 70, y + 13], pink, light, dark)
+    # awnings and shop windows on the ground floor
+    for x in (8, 50):
+        window_pane(d, x, 56, 15, 11)
+        for i in range(8):
+            d.rectangle([x + i * 2, 52, x + i * 2 + 1, 56], fill=WHITE if i % 2 else pink)
+    # doors
+    d.rectangle([27, 53, 46, 70], fill=INK)
+    d.rectangle([28, 54, 36, 69], fill=(146, 212, 244, 255))
+    d.rectangle([38, 54, 45, 69], fill=(120, 190, 232, 255))
+    d.line([29, 65, 34, 56], fill=(226, 248, 255, 255))
+    d.rectangle([24, 69, 49, 71], fill=dark)
+    # sign on the roof
+    shaded_rect(d, [2, 17, 71, 21], pink, light, dark)
+    d.rounded_rectangle([16, 3, 57, 18], 2, fill=INK)
+    d.rounded_rectangle([17, 4, 56, 17], 2, fill=(255, 226, 110, 255))
+    rows = {
+        "M": ["10001", "11011", "10101", "10001", "10001", "10001", "10001"],
+        "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+        "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+    }
+    for i, letter in enumerate("MALL"):
+        for y, row in enumerate(rows[letter]):
+            for x, bit in enumerate(row):
+                if bit == "1":
+                    d.point((22 + i * 8 + x, 7 + y), fill=dark)
+    return outline(img, INK, diagonal=False)
+
+
 def sign_pc(img, d):
     d.rounded_rectangle([20, 9, 45, 27], 2, fill=INK)
     d.rounded_rectangle([21, 10, 44, 26], 2, fill=(204, 210, 224, 255))
@@ -387,6 +428,7 @@ def main():
     logo()
     building((226, 76, 74, 255), (252, 136, 122, 255), (160, 40, 56, 255), sign_center).save(OUT / "pokemon-center.png")
     building((66, 128, 226, 255), (134, 186, 250, 255), (36, 74, 160, 255), sign_mart).save(OUT / "mart.png")
+    mall().save(OUT / "mall.png")
     building((138, 98, 206, 255), (188, 152, 240, 255), (88, 56, 148, 255), sign_pc).save(OUT / "pc.png")
     gate().save(OUT / "gate.png")
     grand_building(

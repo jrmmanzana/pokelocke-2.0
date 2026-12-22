@@ -13,6 +13,8 @@ export enum PokelockeNodeKind {
   ROUTE = "route",
   GYM = "gym",
   EVIL_TEAM = "evilTeam",
+  /** A single wild battle against a legendary. */
+  LEGENDARY = "legendary",
   VICTORY_ROAD = "victoryRoad",
   ELITE_FOUR = "eliteFour",
   CHAMPION = "champion",

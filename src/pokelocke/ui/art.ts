@@ -12,6 +12,7 @@ import hideoutUrl from "../assets/hideout.png?no-inline";
 import itemIconsUrl from "../assets/item-icons.png?no-inline";
 import leagueUrl from "../assets/league.png?no-inline";
 import logoUrl from "../assets/logo.png?no-inline";
+import mallUrl from "../assets/mall.png?no-inline";
 import martUrl from "../assets/mart.png?no-inline";
 import memorialUrl from "../assets/memorial.png?no-inline";
 import pcUrl from "../assets/pc.png?no-inline";
@@ -24,6 +25,7 @@ const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_town: townUrl,
   pokelocke_center: centerUrl,
   pokelocke_mart: martUrl,
+  pokelocke_mall: mallUrl,
   pokelocke_pc: pcUrl,
   pokelocke_gate: gateUrl,
   pokelocke_gym: gymUrl,

@@ -61,7 +61,7 @@ team. Practice runs are never saved, and end with a page reload.
 
 ### Length
 
-A full run is 86 battles against about 210 Pokemon. Automated play took roughly 500 turns, at about 4.5 seconds per turn
+A full run is 87 battles against about 210 Pokemon. Automated play took roughly 500 turns, at about 4.5 seconds per turn
 and 9 seconds between battles on the default game speed. With 5 to 12 seconds of thought per turn and 2 to 5 minutes per
 town visit, a winning run takes between 2 and 4.5 hours, and around 3 for most players.
 
@@ -93,6 +93,13 @@ box does to move Pokemon. Ask for confirmation only when the player may have for
 ## Rules Worth Knowing
 
 - Wild levels come from `getWildLevel` in `run-generator.ts`, and are refreshed when a save is loaded.
+- One mall is guaranteed in every run, in a town before gym 3 or 4, and half of the runs have a second one after gym 5.
+  Malls open every counter and carry twice the TMs. After gym 1, a Pokemart has a 45% chance of a special: held items,
+  TMs or evolutions that it does not normally sell. The town marks either with a "!" until the shop is visited. All of it
+  follows from the seed (`town/town-shop.ts`), so reloading changes nothing.
+- The evil team's boss gives up a Master Ball, and a legendary waits right behind them. From route 11 on, each wild
+  Pokemon has a 10% chance of being a lesser legendary (`content/legendaries.ts`). Caught legendaries never carry over as
+  a starter.
 - Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, a held item the player does
   not have yet, or a rare held item from leaders and bosses.
 - An evolution can be stopped. The PC offers it again at any level.

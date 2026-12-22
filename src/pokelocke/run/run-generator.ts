@@ -95,6 +95,7 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
       nodes.push(createEvilTeam(picker, evilTeam));
     }
   });
+  addLegendary(nodes);
   nodes.push(createVictoryRoad(picker), createEliteFour(picker, eliteFourTypes), createChampion(picker));
 
   return {
@@ -105,6 +106,27 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
     nodes,
     tmStock: generateTmStock(picker),
   };
+}
+
+/**
+ * Put a guaranteed legendary behind the evil team's boss, after a chance to recover.
+ * @returns Its place in the list of nodes
+ */
+function addLegendary(nodes: PokelockeNodePlan[]): number {
+  const index = nodes.findIndex(node => node.kind === PokelockeNodeKind.EVIL_TEAM) + 1;
+  const { biome, steps } = nodes[index - 1];
+  steps.at(-1)!.healAfter = true;
+  nodes.splice(index, 0, {
+    id: "legendary",
+    kind: PokelockeNodeKind.LEGENDARY,
+    label: "Hidden Chamber",
+    // The next town comes after it, so nobody can be trained in between.
+    levelCap: EVIL_TEAM_LEVEL_CAP,
+    townBefore: false,
+    ...(biome === undefined ? {} : { biome }),
+    steps: [{ id: "legendary-catch", kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: EVIL_TEAM_LEVEL_CAP }],
+  });
+  return index;
 }
 
 function pickGymTypes(picker: SeededPicker): PokemonType[] {
@@ -453,6 +475,22 @@ function refreshWildLevels({ nodes }: PokelockeGeneratedRunPlan): void {
   }
 }
 
+/** Give runs from before the guaranteed legendary one as well, unless they are already past it. */
+function addMissingLegendary({ generatedPlan: { nodes }, progress, bag }: PokelockeSessionData): void {
+  if (nodes.some(node => node.kind === PokelockeNodeKind.LEGENDARY)) {
+    return;
+  }
+  const index = addLegendary(nodes);
+  const battlesBefore = nodes.slice(0, index).reduce((total, { steps }) => total + steps.length, 0);
+  if (progress.nextBattleIndex > battlesBefore) {
+    progress.nextBattleIndex++;
+    progress.settledBattleIndex++;
+  } else if (progress.settledBattleIndex === battlesBefore) {
+    // The boss was beaten back when there was no Master Ball to win.
+    bag.push({ itemId: "master-ball", quantity: 1 });
+  }
+}
+
 /**
  * Bring a saved session up to date with the current plan format.
  * Runs saved in an older format restart from the first town, keeping their party.
@@ -460,6 +498,7 @@ function refreshWildLevels({ nodes }: PokelockeGeneratedRunPlan): void {
 export function upgradePokelockeSession(session: PokelockeSessionData): PokelockeSessionData {
   if (session.generatedPlan?.version === POKELOCKE_PLAN_VERSION) {
     refreshWildLevels(session.generatedPlan);
+    addMissingLegendary(session);
     return session;
   }
   console.warn("Pokelocke session uses an old plan format; restarting it from the first town.");

@@ -321,103 +321,107 @@ export class AttemptCapturePhase extends PokemonPhase {
             }
           });
         };
-        Promise.all([pokemon.hideInfo(), globalScene.gameData.setPokemonCaught(pokemon)]).then(() => {
-          if (!addStatus.value) {
-            removePokemon();
-            end();
-            return;
-          }
-          if (globalScene.gameMode.isNuzlockeRoguelite) {
-            this.catchForPokelocke(pokemon, removePokemon, end);
-          } else if (globalScene.getPlayerParty().length === PLAYER_PARTY_MAX_SIZE) {
-            const promptRelease = () => {
-              globalScene.ui.showText(
-                i18next.t("battle:partyFull", {
-                  pokemonName: pokemon.getNameToRender(),
-                }),
-                null,
-                () => {
-                  globalScene.pokemonInfoContainer.makeRoomForConfirmUi(1, true);
-                  globalScene.ui.setMode(
-                    UiMode.CONFIRM,
-                    () => {
-                      const newPokemon = globalScene.addPlayerPokemon(
-                        pokemon.species,
-                        pokemon.level,
-                        pokemon.abilityIndex,
-                        pokemon.formIndex,
-                        pokemon.gender,
-                        pokemon.shiny,
-                        pokemon.variant,
-                        pokemon.ivs,
-                        pokemon.nature,
-                        pokemon,
-                      );
-                      globalScene.ui.setMode(
-                        UiMode.SUMMARY,
-                        newPokemon,
-                        0,
-                        SummaryUiMode.DEFAULT,
-                        () => {
-                          globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
-                            promptRelease();
-                          });
-                        },
-                        false,
-                      );
-                    },
-                    () => {
-                      const attributes = {
-                        shiny: pokemon.shiny,
-                        variant: pokemon.variant,
-                        form: pokemon.formIndex,
-                        female: pokemon.gender === Gender.FEMALE,
-                      };
-                      globalScene.ui.setOverlayMode(
-                        UiMode.POKEDEX_PAGE,
-                        pokemon.species,
-                        attributes,
-                        null,
-                        null,
-                        () => {
-                          globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
-                            promptRelease();
-                          });
-                        },
-                      );
-                    },
-                    () => {
-                      globalScene.ui.setMode(
-                        UiMode.PARTY,
-                        PartyUiMode.RELEASE,
-                        this.fieldIndex,
-                        (slotIndex: number, _option: PartyOption) => {
-                          globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
-                            if (slotIndex < 6) {
-                              addToParty(slotIndex);
-                            } else {
+        // Pokelocke has unlocks of its own, so a catch does not add a starter there.
+        const showUnlock = !globalScene.gameMode.isNuzlockeRoguelite;
+        Promise.all([pokemon.hideInfo(), globalScene.gameData.setPokemonCaught(pokemon, true, false, showUnlock)]).then(
+          () => {
+            if (!addStatus.value) {
+              removePokemon();
+              end();
+              return;
+            }
+            if (globalScene.gameMode.isNuzlockeRoguelite) {
+              this.catchForPokelocke(pokemon, removePokemon, end);
+            } else if (globalScene.getPlayerParty().length === PLAYER_PARTY_MAX_SIZE) {
+              const promptRelease = () => {
+                globalScene.ui.showText(
+                  i18next.t("battle:partyFull", {
+                    pokemonName: pokemon.getNameToRender(),
+                  }),
+                  null,
+                  () => {
+                    globalScene.pokemonInfoContainer.makeRoomForConfirmUi(1, true);
+                    globalScene.ui.setMode(
+                      UiMode.CONFIRM,
+                      () => {
+                        const newPokemon = globalScene.addPlayerPokemon(
+                          pokemon.species,
+                          pokemon.level,
+                          pokemon.abilityIndex,
+                          pokemon.formIndex,
+                          pokemon.gender,
+                          pokemon.shiny,
+                          pokemon.variant,
+                          pokemon.ivs,
+                          pokemon.nature,
+                          pokemon,
+                        );
+                        globalScene.ui.setMode(
+                          UiMode.SUMMARY,
+                          newPokemon,
+                          0,
+                          SummaryUiMode.DEFAULT,
+                          () => {
+                            globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
                               promptRelease();
-                            }
-                          });
-                        },
-                      );
-                    },
-                    () => {
-                      globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
-                        removePokemon();
-                        end();
-                      });
-                    },
-                    "fullParty",
-                  );
-                },
-              );
-            };
-            promptRelease();
-          } else {
-            addToParty();
-          }
-        });
+                            });
+                          },
+                          false,
+                        );
+                      },
+                      () => {
+                        const attributes = {
+                          shiny: pokemon.shiny,
+                          variant: pokemon.variant,
+                          form: pokemon.formIndex,
+                          female: pokemon.gender === Gender.FEMALE,
+                        };
+                        globalScene.ui.setOverlayMode(
+                          UiMode.POKEDEX_PAGE,
+                          pokemon.species,
+                          attributes,
+                          null,
+                          null,
+                          () => {
+                            globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
+                              promptRelease();
+                            });
+                          },
+                        );
+                      },
+                      () => {
+                        globalScene.ui.setMode(
+                          UiMode.PARTY,
+                          PartyUiMode.RELEASE,
+                          this.fieldIndex,
+                          (slotIndex: number, _option: PartyOption) => {
+                            globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
+                              if (slotIndex < 6) {
+                                addToParty(slotIndex);
+                              } else {
+                                promptRelease();
+                              }
+                            });
+                          },
+                        );
+                      },
+                      () => {
+                        globalScene.ui.setMode(UiMode.MESSAGE).then(() => {
+                          removePokemon();
+                          end();
+                        });
+                      },
+                      "fullParty",
+                    );
+                  },
+                );
+              };
+              promptRelease();
+            } else {
+              addToParty();
+            }
+          },
+        );
       },
       0,
       true,

@@ -1,6 +1,6 @@
 import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
-import { getBattleFind } from "#pokelocke/content/battle-finds";
+import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { EVIL_TEAM_AFTER_BADGE, POKELOCKE_GYM_LEVEL_CAPS } from "#pokelocke/content/gym-plan";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
 import { getFinalForm, getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
@@ -131,14 +131,14 @@ describe("Pokelocke run generator", () => {
   it("rewards every trainer but the Champion, and bosses with a held item", () => {
     const session = createInitialPokelockeSessionData("finds");
     for (const battle of getPokelockeBattleSequence(session.generatedPlan)) {
-      const find = getBattleFind(session, battle);
+      const [find] = getBattleFinds(session, battle);
       if (!battle.step.opponent || battle.node.kind === PokelockeNodeKind.CHAMPION) {
-        expect(find, battle.step.id).toBeNull();
+        expect(find, battle.step.id).toBeUndefined();
         continue;
       }
-      const item = getPokelockeItemDefinition(find!.itemId);
-      expect(item, find!.itemId).not.toBeNull();
-      expect(getBattleFind(session, battle)).toEqual(find);
+      const item = getPokelockeItemDefinition(find.itemId);
+      expect(item, find.itemId).not.toBeNull();
+      expect(getBattleFinds(session, battle)[0]).toEqual(find);
       if (battle.endsNode && battle.node.kind === PokelockeNodeKind.GYM) {
         expect(item!.category).toBe("heldItem");
       }

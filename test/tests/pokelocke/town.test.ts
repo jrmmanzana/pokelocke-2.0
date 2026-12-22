@@ -3,10 +3,12 @@ import { getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
+import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { buyPokelockeItem, getHeldItemStock, getMartStock } from "#pokelocke/town/shop-inventory";
 import { getTmsOnSale } from "#pokelocke/town/tm-stock";
-import { hasTownUpgrade, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
+import { getTownShop } from "#pokelocke/town/town-shop";
+import { hasTownUpgrade, TOWN_UPGRADES, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
 import { describe, expect, it, vi } from "vitest";
 
 function createSystem(): PokelockeSystemData {
@@ -55,6 +57,66 @@ describe("Pokelocke shops", () => {
     expect(getTmsOnSale(tmStock, 4)).toHaveLength(8);
     expect(getTmsOnSale(tmStock, 5)).not.toEqual(getTmsOnSale(tmStock, 4));
     expect(getTmsOnSale(tmStock, 8)).toHaveLength(8);
+  });
+});
+
+describe("Pokelocke malls and specials", () => {
+  const SEEDS = Array.from({ length: 200 }, (_, index) => `mall-${index}`);
+
+  /** Every shop of a run, visited in order. */
+  function visitShops(seed: string, system = createSystem()) {
+    const session = createInitialPokelockeSessionData(seed);
+    return getPokelockeBattleSequence(session.generatedPlan)
+      .filter(({ node, step }) => node.townBefore && step === node.steps[0])
+      .map(({ waveIndex }) => {
+        session.progress.nextBattleIndex = waveIndex - 1;
+        session.badges = getPokelockeBattleSequence(session.generatedPlan)
+          .slice(0, waveIndex - 1)
+          .filter(({ node, endsNode }) => endsNode && node.badgeNumber).length;
+        return { badges: session.badges, shop: getTownShop(session, system) };
+      });
+  }
+
+  it("guarantees a mall before gym 4 and has a second one in about half of the runs", () => {
+    const malls = SEEDS.map(seed => visitShops(seed).filter(({ shop }) => shop.isMall));
+    for (const [first, second, ...others] of malls) {
+      expect([2, 3]).toContain(first.badges);
+      expect(second?.badges ?? 5).toBeGreaterThanOrEqual(5);
+      expect(others).toEqual([]);
+      expect(first.shop).toMatchObject({ hasEvolutions: true, hasReminder: true });
+      expect(first.shop.heldItems).toEqual(getHeldItemStock(true));
+      expect(first.shop.tms).toHaveLength(16);
+      expect(second?.shop.tms.length ?? 16).toBe(16);
+    }
+    const share = malls.filter(({ length }) => length === 2).length / SEEDS.length;
+    expect(share).toBeGreaterThan(0.38);
+    expect(share).toBeLessThan(0.62);
+  });
+
+  it("sometimes stocks something special in an ordinary Pokemart, except in the first town", () => {
+    const marts = SEEDS.flatMap(seed => visitShops(seed)).filter(({ shop }) => !shop.isMall);
+    expect(marts.filter(({ badges, shop }) => badges === 0 && shop.special)).toEqual([]);
+    const later = marts.filter(({ badges }) => badges > 0).map(({ shop }) => shop);
+    const specials = later.filter(({ special }) => special);
+    expect(specials.length / later.length).toBeGreaterThan(0.4);
+    expect(specials.length / later.length).toBeLessThan(0.5);
+    for (const { special, heldItems, tms, hasEvolutions } of later) {
+      expect(heldItems).toHaveLength(special === "heldItems" ? 6 : 0);
+      expect(tms).toHaveLength(special === "tms" ? 4 : 0);
+      expect(hasEvolutions).toBe(special === "evolutions");
+    }
+    expect(new Set(specials.map(({ special }) => special)).size).toBe(3);
+  });
+
+  it("does not call something special that is always on sale", () => {
+    const system = createSystem();
+    system.townUpgradeUnlocks.push(...Object.keys(TOWN_UPGRADES));
+    const marts = SEEDS.flatMap(seed => visitShops(seed, system)).filter(({ shop }) => !shop.isMall);
+    expect(marts.every(({ shop }) => shop.special === null && shop.hasEvolutions && shop.tms.length === 8)).toBe(true);
+  });
+
+  it("keeps its stock when the player comes back", () => {
+    expect(visitShops("again")).toEqual(visitShops("again"));
   });
 });
 

@@ -9,6 +9,7 @@ import { TrainerSlot } from "#enums/trainer-slot";
 import { TrainerVariant } from "#enums/trainer-variant";
 import type { EnemyPokemon } from "#field/pokemon";
 import { Trainer } from "#field/trainer";
+import { getLegendaryEncounter, isLegendary } from "#pokelocke/content/legendaries";
 import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
 import type { PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { type PokelockeBattlePlan, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -50,7 +51,7 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
           enemy.teraType = teraType;
         }
       } else {
-        enemy = createWildPokemon(battle.waveIndex, getPlannedEnemyLevels(battle)[0]);
+        enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0]);
       }
     },
     (battle.waveIndex << 4) + index,
@@ -58,12 +59,16 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
   return enemy!;
 }
 
-function createWildPokemon(waveIndex: number, level: number): EnemyPokemon {
+function createWildPokemon(battle: PokelockeBattlePlan, level: number): EnemyPokemon {
+  const { waveIndex } = battle;
+  const legendary = globalScene.pokelocke ? getLegendaryEncounter(globalScene.pokelocke, battle) : null;
+  if (legendary) {
+    return globalScene.addEnemyPokemon(legendary, level, TrainerSlot.NONE);
+  }
   const owned = new Set(globalScene.pokelocke?.caughtFamilies);
   let species = globalScene.arena.randomSpecies(waveIndex, level);
   for (let i = 0; i < MAX_ENCOUNTER_REROLLS; i++) {
-    const isLegendary = species.legendary || species.subLegendary || species.mythical;
-    if (!isLegendary && !owned.has(species.getRootSpeciesId(true))) {
+    if (!isLegendary(species) && !owned.has(species.getRootSpeciesId(true))) {
       break;
     }
     species = globalScene.arena.randomSpecies(waveIndex, level);

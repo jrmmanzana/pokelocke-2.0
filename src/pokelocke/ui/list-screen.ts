@@ -34,6 +34,8 @@ export interface ListTab<V> {
   entries: () => ListEntry<V>[];
   /** Shown instead of a list without entries. */
   empty: string;
+  /** Marked with a dot, for something out of the ordinary. */
+  isNew?: boolean;
 }
 
 export interface ListScreenConfig<V> {
@@ -106,6 +108,9 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
       this.image(x + (TAB_WIDTH - 2) / 2, y + 9.5, "items", tab.icon)
         .setScale(0.5)
         .setAlpha(isOpen ? 1 : 0.55);
+      if (tab.isNew) {
+        this.add(globalScene.add.circle(x + TAB_WIDTH - 4, y + 2, 3, 0xf83838).setStrokeStyle(1, 0xffffff));
+      }
     });
     this.text(62, 50, tabs[this.tab].name, 66).setOrigin(0.5, 0);
   }

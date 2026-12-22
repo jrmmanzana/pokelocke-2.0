@@ -89,9 +89,16 @@ const RARE_HELD_ITEMS: readonly string[] = [
 /**
  * What winning a trainer battle yields: supplies, or a held item the player does not have yet.
  * Leaders and bosses always give a rare one.
- * @returns `null` for battles that give nothing; the wild catch of a route has its own reward
+ * The boss of the evil team also gives up a Master Ball, just in time for the legendary.
+ * @returns Nothing for some battles; the wild catch of a route has its own reward
  */
-export function getBattleFind(
+export function getBattleFinds(session: PokelockeSessionData, battle: PokelockeBattlePlan): PokelockeFind[] {
+  const find = getBattleFind(session, battle);
+  const isEvilBoss = battle.endsNode && battle.node.kind === PokelockeNodeKind.EVIL_TEAM;
+  return [...(find ? [find] : []), ...(isEvilBoss ? [{ itemId: "master-ball", quantity: 1 }] : [])];
+}
+
+function getBattleFind(
   session: PokelockeSessionData,
   { node, step, endsNode }: PokelockeBattlePlan,
 ): PokelockeFind | null {

@@ -12,6 +12,7 @@ import { describeOpposition } from "#pokelocke/run/opposition-report";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { getTownShop, type ShopSpecial, type TownShop } from "#pokelocke/town/town-shop";
 import { formatPrice } from "#pokelocke/ui/format";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { getTypeName } from "#pokelocke/ui/menu";
@@ -48,6 +49,27 @@ const EXITS: Partial<Record<PokelockeNodeKind, typeof DEFAULT_EXIT>> = {
   [PokelockeNodeKind.ELITE_FOUR]: { name: "Enter the League", texture: "pokelocke_league" },
 };
 
+const SPECIAL_LABELS: Readonly<Record<ShopSpecial, string>> = {
+  heldItems: "held items",
+  tms: "TMs",
+  evolutions: "evolutions",
+};
+
+function describeShop({ isMall, special, heldItems, tms, hasEvolutions }: TownShop): string {
+  if (isMall) {
+    return "Every counter is open: held items, TMs, evolutions and more!";
+  }
+  if (special) {
+    return `Balls and medicine. In stock for this visit only: ${SPECIAL_LABELS[special]}!`;
+  }
+  const others = [
+    ...(heldItems.length > 0 ? [SPECIAL_LABELS.heldItems] : []),
+    ...(tms.length > 0 ? [SPECIAL_LABELS.tms] : []),
+    ...(hasEvolutions ? [SPECIAL_LABELS.evolutions] : []),
+  ];
+  return `${["Balls", "medicine", ...others].join(", ")}.`;
+}
+
 /** The town square: every service is a place to click on. */
 export class TownScreen extends PokelockeScreen<TownPlace> {
   private cursor = 0;
@@ -55,11 +77,19 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   /** What stands at the way out depends on where it leads. */
   private readonly places: readonly Place[];
 
+  private readonly shop: TownShop;
+
   constructor(private readonly session: PokelockeSessionData) {
     super("town");
+    this.shop = getTownShop(session, globalScene.gameData.pokelocke);
     const next = peekNextPokelockeBattle(session)?.node;
     const exit = (next && EXITS[next.kind]) ?? DEFAULT_EXIT;
-    this.places = PLACES.map(place => (place.id === "leave" ? { ...place, ...exit } : place));
+    this.places = PLACES.map(place => {
+      if (place.id === "mart" && this.shop.isMall) {
+        return { ...place, name: "Mall", texture: "pokelocke_mall" };
+      }
+      return place.id === "leave" ? { ...place, ...exit } : place;
+    });
     this.root.add(globalScene.add.image(0, 0, "pokelocke_town").setOrigin(0));
   }
 
@@ -76,10 +106,27 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
         globalScene.tweens.add({ targets: arrow, y: arrow.y - 3, duration: 260, yoyo: true, repeat: -1 });
       }
     });
+    this.drawShopNotice();
     this.drawGymType();
     this.drawParty();
     this.drawHeader();
     this.drawDescription();
+  }
+
+  /** A mark on the shop while it has something out of the ordinary that the player has not seen yet. */
+  private drawShopNotice(): void {
+    const { shop, session } = this;
+    const isSeen = session.progress.seenShopNodeId === peekNextPokelockeBattle(session)?.node.id;
+    if (isSeen || !(shop.isMall || shop.special)) {
+      return;
+    }
+    const { x, y, texture } = this.places.find(({ id }) => id === "mart")!;
+    const { width, height } = globalScene.textures.getFrame(texture);
+    const notice = this.add(globalScene.add.container(x + width / 2 - 5, y - height + 6));
+    const bubble = globalScene.add.circle(0, 0, 7, 0xf83838).setStrokeStyle(1.5, 0xffffff);
+    const mark = this.text(0, 0, "!", 84, TextStyle.MESSAGE).setOrigin(0.5);
+    notice.add([bubble, mark]);
+    globalScene.tweens.add({ targets: notice, scale: 1.2, duration: 400, yoyo: true, repeat: -1 });
   }
 
   /** The gym's sign tells which type it specialises in. */
@@ -128,7 +175,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
         return hurt > 0 ? `Heal your party. ${hurt} of them could use it.` : "Your party is in perfect shape.";
       }
       case "mart":
-        return "Balls, medicine, held items, TMs and evolutions.";
+        return describeShop(this.shop);
       case "pc":
         return `Your party and box: level up, swap moves and give items. ${session.livingBox.length} in the box.`;
       case "bag":

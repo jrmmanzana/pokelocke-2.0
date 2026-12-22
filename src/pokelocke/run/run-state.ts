@@ -48,6 +48,8 @@ export interface PokelockeRunProgress {
   claimedRouteItemRewardIds: string[];
   /** Nodes whose town visit has been completed. */
   visitedTownNodeIds: string[];
+  /** The town whose shop was visited last, by the node it comes before. */
+  seenShopNodeId?: string;
   /** Routes whose catch has been counted towards achievements and eggs. */
   countedCatchRouteIds?: string[];
   /** Whether the run was last saved between battles rather than in one. */

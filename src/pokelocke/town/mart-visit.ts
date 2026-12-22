@@ -13,12 +13,13 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { addTaughtMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
-import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
+import type { PokelockeSessionData, PokelockeTmOffer } from "#pokelocke/run/run-state";
 import { pickPartyMember } from "#pokelocke/town/bag-visit";
 import { openMoves } from "#pokelocke/town/pc-visit";
-import { buyPokelockeItem, getHeldItemStock, getMartStock } from "#pokelocke/town/shop-inventory";
-import { getTmsOnSale } from "#pokelocke/town/tm-stock";
-import { hasTownUpgrade, TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
+import { buyPokelockeItem, getMartStock } from "#pokelocke/town/shop-inventory";
+import { getTownShop, type ShopSpecial } from "#pokelocke/town/town-shop";
+import { TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { describePokemon, formatPrice } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
@@ -35,18 +36,26 @@ type Purchase = () => Promise<TownVisitResult>;
 type Evolution = (typeof pokemonEvolutions)[keyof typeof pokemonEvolutions][number];
 
 export async function visitMart(session: PokelockeSessionData): Promise<TownVisitResult> {
+  const shop = getTownShop(session, globalScene.gameData.pokelocke);
+  session.progress.seenShopNodeId = peekNextPokelockeBattle(session)?.node.id ?? "";
+  const special = (name: ShopSpecial) => ({ isNew: shop.special === name });
   const screen = new ListScreen<Purchase>({
     name: "mart",
-    title: "Pokemart",
+    title: shop.isMall ? "Mall" : "Pokemart",
     status: () => formatPrice(globalScene.money),
-    art: "pokelocke_mart",
-    colors: { page: 0x4080c8, stripe: 0x4c8cd4, panel: 0x204880 },
+    art: shop.isMall ? "pokelocke_mall" : "pokelocke_mart",
+    colors: shop.isMall
+      ? { page: 0xb85890, stripe: 0xc4689c, panel: 0x702858 }
+      : { page: 0x4080c8, stripe: 0x4c8cd4, panel: 0x204880 },
     tabs: [
       createItemTab(session, "Supplies", "pb", () => getMartStock(session.badges)),
-      whenUnlocked("held-item-shop", createItemTab(session, "Held items", "leftovers", getHeldItems)),
-      whenUnlocked("tm-shop", createTmTab(session)),
-      whenUnlocked("evolution-shop", createEvolutionTab()),
-      whenUnlocked("move-relearner", createReminderTab(session)),
+      whenOpen(shop.heldItems.length > 0, "held-item-shop", {
+        ...createItemTab(session, "Held items", "leftovers", () => shop.heldItems),
+        ...special("heldItems"),
+      }),
+      whenOpen(shop.tms.length > 0, "tm-shop", { ...createTmTab(session, shop.tms), ...special("tms") }),
+      whenOpen(shop.hasEvolutions, "evolution-shop", { ...createEvolutionTab(), ...special("evolutions") }),
+      whenOpen(shop.hasReminder, "move-relearner", createReminderTab(session)),
     ],
   });
 
@@ -59,17 +68,17 @@ export async function visitMart(session: PokelockeSessionData): Promise<TownVisi
   }
 }
 
-function getHeldItems(): string[] {
-  return getHeldItemStock(hasTownUpgrade(globalScene.gameData.pokelocke, "advanced-stock"));
-}
-
-/** Keep a counter closed, but visible, until its milestone has been reached. */
-function whenUnlocked(upgrade: TownUpgradeId, tab: ListTab<Purchase>): ListTab<Purchase> {
-  if (hasTownUpgrade(globalScene.gameData.pokelocke, upgrade)) {
+/** Show a counter that is closed in this town as well, with what it takes to open it everywhere. */
+function whenOpen(isOpen: boolean, upgrade: TownUpgradeId, tab: ListTab<Purchase>): ListTab<Purchase> {
+  if (isOpen) {
     return tab;
   }
   const { milestone } = TOWN_UPGRADES[upgrade];
-  return { ...tab, entries: () => [], empty: `Closed for now. This counter opens once you ${milestone}.` };
+  return {
+    ...tab,
+    entries: () => [],
+    empty: `Closed today. Malls always have this counter, and every Pokemart will once you ${milestone}.`,
+  };
 }
 
 function createItemTab(
@@ -127,13 +136,13 @@ async function buyItem(
   return "stay";
 }
 
-function createTmTab(session: PokelockeSessionData): ListTab<Purchase> {
+function createTmTab(session: PokelockeSessionData, offers: readonly PokelockeTmOffer[]): ListTab<Purchase> {
   return {
     name: "TMs",
     icon: "tm_normal",
     empty: "Sold out.",
     entries: () =>
-      getTmsOnSale(session.generatedPlan.tmStock, session.badges).map(({ moveId, price }) => {
+      offers.map(({ moveId, price }) => {
         const move = allMoves[moveId];
         const students = globalScene.getPlayerParty().filter(pokemon => canLearnTm(pokemon, moveId));
         const names = students.map(pokemon => pokemon.getNameToRender()).join(", ");

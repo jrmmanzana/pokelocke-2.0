@@ -8,6 +8,8 @@ import type { PokelockeNodePlan, PokelockeStepPlan } from "#pokelocke/run/run-no
 import { PokelockeNodeKind, PokelockeStepKind } from "#pokelocke/run/run-node";
 import type { PokelockeGeneratedRunPlan, PokelockeSessionData } from "#pokelocke/run/run-state";
 
+const WILD_NODES: readonly PokelockeNodeKind[] = [PokelockeNodeKind.ROUTE, PokelockeNodeKind.LEGENDARY];
+
 export interface PokelockeBattlePlan {
   node: PokelockeNodePlan;
   step: PokelockeStepPlan;
@@ -81,12 +83,12 @@ export function isWildStep(battle: PokelockeBattlePlan): boolean {
   return battle.step.kind === PokelockeStepKind.WILD_ENCOUNTER;
 }
 
-/** The next node that is not a route: the challenge the player is preparing for. */
+/** The next node that is not about catching something: the challenge the player is preparing for. */
 export function getNextChallenge(session: PokelockeSessionData): PokelockeNodePlan | null {
   const next = peekNextPokelockeBattle(session);
   if (!next) {
     return null;
   }
   const { nodes } = session.generatedPlan;
-  return nodes.slice(nodes.indexOf(next.node)).find(node => node.kind !== PokelockeNodeKind.ROUTE) ?? null;
+  return nodes.slice(nodes.indexOf(next.node)).find(node => !WILD_NODES.includes(node.kind)) ?? null;
 }
