@@ -19,6 +19,7 @@ import memorialUrl from "../assets/memorial.png?no-inline";
 import pcUrl from "../assets/pc.png?no-inline";
 import pinUrl from "../assets/pin.png?no-inline";
 import centerUrl from "../assets/pokemon-center.png?no-inline";
+import roadUrl from "../assets/road.png?no-inline";
 import stopsUrl from "../assets/stops.png?no-inline";
 import townUrl from "../assets/town.png?no-inline";
 import skinLayout from "../assets/ui-skin.json";
@@ -28,6 +29,7 @@ import skinUrl from "../assets/ui-skin.png?no-inline";
 const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_logo: logoUrl,
   pokelocke_town: townUrl,
+  pokelocke_road: roadUrl,
   pokelocke_center: centerUrl,
   pokelocke_mart: martUrl,
   pokelocke_mall: mallUrl,

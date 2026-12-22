@@ -8,10 +8,11 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 
 1. settles the last battle (used-up held items, deaths, route item, badge, town upgrade)
 2. ends the run after the Champion
-3. opens town if one is due
-4. shows the region map to pick the next place at the start of a route, or commits to a gym
-5. opens the field kit (party, healing items and held items side by side) when there is no town in between, since items cannot be used in battle
-6. starts the next battle
+3. may run into somebody on the road, on the way to the next place
+4. opens town if one is due
+5. shows the region map to pick the next place at the start of a route, or commits to a gym
+6. opens the field kit (party, healing items and held items side by side) when there is no town in between, since items cannot be used in battle
+7. starts the next battle
 
 ## Where Things Live
 
@@ -23,6 +24,8 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/content/` | Level caps, gym leaders, biomes, route items, species strength limits |
 | `src/pokelocke/town/` | Shop stock, TMs, upgrades |
 | `src/pokelocke/town/*-visit.ts` | What each place in town does |
+| `src/pokelocke/encounters/` | People on the road: who can appear and when (`encounter-plan.ts`), what they offer (`encounter-gifts.ts`) and how each meeting goes (`road-encounter.ts`) |
+| `src/pokelocke/items/evolution-items.ts` | Who can use which evolution item |
 | `src/pokelocke/rules/legacy-starters.ts` | The starter list and the one Pokemon carried over from the last run |
 | `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
 | `src/pokelocke/rules/unlocks.ts` | Counting catches and wins, granting achievements and eggs |
@@ -115,9 +118,15 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 
 - Wild levels come from `getWildLevel` in `run-generator.ts`, and are refreshed when a save is loaded.
 - One mall is guaranteed in every run, in a town before gym 3 or 4, and half of the runs have a second one after gym 5.
-  Malls open every counter and carry twice the TMs. After gym 1, a Pokemart has a 45% chance of a special: held items,
-  TMs or evolutions that it does not normally sell. The town marks either with a "!" until the shop is visited. All of it
-  follows from the seed (`town/town-shop.ts`), so reloading changes nothing.
+  Malls open every counter and carry twice the TMs. After gym 1, a Pokemart has a 45% chance of a special: held items
+  or TMs that it does not normally sell. The town marks either with a "!" until the shop is visited. All of it follows
+  from the seed (`town/town-shop.ts`), so reloading changes nothing.
+- Evolution items only turn up if somebody in the party or the box can use them. Each has a 30% chance of being in a
+  Pokemart (55% with the town upgrade), and malls have them all. Trainers who are not bosses have a 15% chance of handing
+  one over instead of their usual prize, as long as it is not in the bag yet. They can be used right away or from the bag.
+- On the way to a place there is a 30% chance of meeting somebody (`encounters/encounter-plan.ts`). Every run is sure to
+  have a big help on the way to route 2, gym 1 or route 3, all of which come before gym 2: the professor, stone collector,
+  rich kid, move tutor or veteran. Nobody shows up twice in a row, or when they would be of no use. Practice has none.
 - The evil team's boss gives up a Master Ball, and a legendary waits right behind them. From route 11 on, each wild
   Pokemon has a 10% chance of being a lesser legendary (`content/legendaries.ts`). Caught legendaries never carry over as
   a starter.

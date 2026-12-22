@@ -338,8 +338,9 @@ def memorial():
     return outline(img, INK, diagonal=False)
 
 
-def town():
-    rng = random.Random(7)
+def town(name="town.png", seed=7, doors=(45, 121, 197, 279)):
+    """The town square, or the open road if there are no doors for the path to lead to."""
+    rng = random.Random(seed)
     img = Image.new("RGBA", (320, 180), CLEAR)
     d = ImageDraw.Draw(img)
     for y in range(0, 70):
@@ -365,7 +366,7 @@ def town():
     d.rectangle([0, 114, 320, 134], fill=(226, 202, 146, 255))
     d.line([0, 113, 320, 113], fill=(174, 142, 92, 255))
     d.rectangle([0, 133, 320, 134], fill=(196, 166, 110, 255))
-    for x in (45, 121, 197, 279):
+    for x in doors:
         d.rectangle([x - 9, 104, x + 9, 114], fill=(226, 202, 146, 255))
         d.line([x - 10, 104, x - 10, 113], fill=(174, 142, 92, 255))
         d.line([x + 10, 104, x + 10, 113], fill=(174, 142, 92, 255))
@@ -381,7 +382,7 @@ def town():
         color = rng.choice([(250, 110, 120, 255), (255, 224, 100, 255), (244, 244, 255, 255)])
         d.point([(x, y - 1), (x - 1, y), (x + 1, y), (x, y + 1)], fill=color)
         d.point((x, y), fill=(255, 250, 200, 255))
-    img.save(OUT / "town.png")
+    img.save(OUT / name)
 
 
 # Where each biome is: keep in step with MAP_SPOTS in route-screen.ts. The color is that of the land around it.
@@ -666,6 +667,7 @@ def main():
     bag().save(OUT / "bag.png")
     memorial().save(OUT / "memorial.png")
     town()
+    town("road.png", 11, ())
     region_map()
     pin()
     journey_stops()

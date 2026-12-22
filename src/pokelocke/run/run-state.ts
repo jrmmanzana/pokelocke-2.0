@@ -41,6 +41,17 @@ export interface PokelockeNewMove {
   moveId: MoveId;
 }
 
+/** Somebody to meet on the road; see `encounter-plan.ts`. */
+export type RoadEncounterId =
+  | "professor"
+  | "stoneCollector"
+  | "richKid"
+  | "moveTutor"
+  | "veteran"
+  | "abilityExpert"
+  | "peddler"
+  | "nurse";
+
 export interface PokelockeRunProgress {
   /** Index of the next battle to start. */
   nextBattleIndex: number;
@@ -53,6 +64,8 @@ export interface PokelockeRunProgress {
   seenShopNodeId?: string;
   /** Routes whose catch has been counted towards achievements and eggs. */
   countedCatchRouteIds?: string[];
+  /** Who the player met on the road so far, by the node they were on the way to. Missing in older runs. */
+  roadEncounters?: { nodeId: string; id: RoadEncounterId }[];
   /** Whether the run was last saved between battles rather than in one. */
   inPrep: boolean;
 }

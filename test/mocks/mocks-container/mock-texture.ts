@@ -41,6 +41,11 @@ export class MockTexture implements MockGameObject {
     return null;
   }
 
+  /** Every frame exists as far as tests are concerned. */
+  has(_frame: string): boolean {
+    return true;
+  }
+
   setActive(active: boolean): this {
     this.active = active;
     return this;

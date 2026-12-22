@@ -4,7 +4,9 @@ import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
+import { travelTowards } from "#pokelocke/encounters/road-encounter";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
+import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { isPractice } from "#pokelocke/practice";
@@ -65,6 +67,14 @@ export class PokelockeTransitionPhase extends Phase {
       return this.end();
     }
 
+    const upcoming = peekNextPokelockeBattle(session)!;
+    const isLeavingForNode =
+      upcoming.step === upcoming.node.steps[0] && (isTownDue(session) || !upcoming.node.townBefore);
+    if (isLeavingForNode && !isPractice() && (await travelTowards(session, upcoming.node)) === "left") {
+      phaseManager.unshiftNew("PokelockeTransitionPhase");
+      return this.end();
+    }
+
     if (isTownDue(session)) {
       this.recallParty();
       phaseManager.unshiftNew("PokelockeTownPhase", "arrive");
@@ -103,7 +113,7 @@ export class PokelockeTransitionPhase extends Phase {
     if (isWildStep(battle)) {
       await this.claimRouteItem(session, battle.node);
     }
-    for (const find of getBattleFinds(session, battle)) {
+    for (const find of getBattleFinds(session, battle, getMissingEvolutionItems(session))) {
       addPokelockeBagItem(session, find.itemId, find.quantity);
       const label = getPokelockeItemLabel(find.itemId);
       globalScene.playSound("item_fanfare");
