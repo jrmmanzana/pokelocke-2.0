@@ -21,6 +21,8 @@ import { UiMode } from "#enums/ui-mode";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getMoveTargets } from "#moves/move-utils";
 import { FieldPhase } from "#phases/field-phase";
+import { getPokelockePokeballQuantity } from "#pokelocke/items/pokeball-bag";
+import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import type { MoveTargetSet } from "#types/move-target-set";
 import type { TurnMove } from "#types/turn-move";
 import i18next from "i18next";
@@ -321,11 +323,15 @@ export class CommandPhase extends FieldPhase {
    * @param key - The i18next key for the text to show
    */
   private queueShowText(key: string): void {
+    this.queueShowMessage(i18next.t(key));
+  }
+
+  private queueShowMessage(message: string): void {
     globalScene.ui.setMode(UiMode.COMMAND, this.fieldIndex);
     globalScene.ui.setMode(UiMode.MESSAGE);
 
     globalScene.ui.showText(
-      i18next.t(key),
+      message,
       null,
       () => {
         globalScene.ui.showText("", 0);
@@ -389,6 +395,8 @@ export class CommandPhase extends FieldPhase {
       this.queueShowText("battle:noPokeballTrainer");
     } else if (currentBattle.isBattleMysteryEncounter() && !currentBattle.mysteryEncounter!.catchAllowed) {
       this.queueShowText("battle:noPokeballMysteryEncounter");
+    } else if (gameMode.isNuzlockeRoguelite && !canThrowBallOnCurrentPokelockeRoute(globalScene.pokelocke)) {
+      this.queueShowMessage("This route's encounter has already been used.");
     } else {
       return true;
     }
@@ -409,6 +417,11 @@ export class CommandPhase extends FieldPhase {
       .map(p => p.getBattlerIndex());
 
     if (!this.checkCanUseBall()) {
+      return false;
+    }
+
+    if (globalScene.gameMode.isNuzlockeRoguelite && getPokelockePokeballQuantity(globalScene.pokelocke, cursor) <= 0) {
+      this.queueShowMessage("You do not have that Ball in your bag.");
       return false;
     }
 

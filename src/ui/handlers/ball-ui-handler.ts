@@ -5,6 +5,7 @@ import { Command } from "#enums/command";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { CommandPhase } from "#phases/command-phase";
+import { getPokelockePokeballQuantity } from "#pokelocke/items/pokeball-bag";
 import { addTextObject, getTextStyleOptions } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
 import { addWindow } from "#ui/ui-theme";
@@ -82,7 +83,7 @@ export class BallUiHandler extends UiHandler {
       const commandPhase = globalScene.phaseManager.getCurrentPhase() as CommandPhase;
       success = true;
       if (button === Button.ACTION && this.cursor < pokeballTypeCount) {
-        if (globalScene.pokeballCounts[this.cursor]) {
+        if (this.getBallCount(this.cursor)) {
           if (commandPhase.handleCommand(Command.BALL, this.cursor)) {
             globalScene.ui.setMode(UiMode.COMMAND, commandPhase.getFieldIndex());
             globalScene.ui.setMode(UiMode.MESSAGE);
@@ -115,10 +116,20 @@ export class BallUiHandler extends UiHandler {
 
   updateCounts() {
     this.countsText.setText(
-      Object.values(globalScene.pokeballCounts)
+      Object.keys(globalScene.pokeballCounts)
+        .map(Number)
+        .map(pokeballType => this.getBallCount(pokeballType))
         .map(c => `×${c}`)
         .join("\n"),
     );
+  }
+
+  private getBallCount(pokeballType: number): number {
+    if (globalScene.gameMode.isNuzlockeRoguelite) {
+      return getPokelockePokeballQuantity(globalScene.pokelocke, pokeballType);
+    }
+
+    return globalScene.pokeballCounts[pokeballType] ?? 0;
   }
 
   setCursor(cursor: number): boolean {

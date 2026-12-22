@@ -1,6 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { ChallengeType } from "#enums/challenge-type";
 import { BattlePhase } from "#phases/battle-phase";
+import { isPokemonInDeathBox } from "#pokelocke/run/death-box";
 import { applyChallenges } from "#utils/challenge-utils";
 import { BooleanHolder, fixedInt } from "#utils/common";
 
@@ -25,6 +26,10 @@ export class PartyHealPhase extends BattlePhase {
       const preventRevive = new BooleanHolder(false);
       applyChallenges(ChallengeType.PREVENT_REVIVE, preventRevive);
       for (const pokemon of globalScene.getPlayerParty()) {
+        if (globalScene.gameMode.isNuzlockeRoguelite && isPokemonInDeathBox(globalScene.pokelocke, pokemon.id)) {
+          continue;
+        }
+
         // Prevent reviving fainted pokemon during certain challenges
         if (pokemon.isFainted() && preventRevive.value) {
           continue;

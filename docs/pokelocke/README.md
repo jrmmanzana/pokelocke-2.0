@@ -13,4 +13,5 @@ This folder is the working map for turning the current PokeRogue codebase into P
   Pokelocke run orchestration.
 - [mvp-execution-plan.md](./mvp-execution-plan.md): implementation milestones, acceptance checks, and the recommended first
   code slice.
-
+- [item-system-migration.md](./item-system-migration.md): plan for replacing stacked PokeRogue modifiers with a bag and
+  one held item per Pokemon.

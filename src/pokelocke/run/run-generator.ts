@@ -146,7 +146,13 @@ export function createInitialPokelockeSessionData(seed: string): PokelockeSessio
     routeCatchLedger: [],
     deathBox: [],
     livingBox: [],
+    bag: [],
+    heldItemSlots: [],
     generatedPlan,
+    progress: {
+      nextBattleIndex: 0,
+      claimedRouteItemRewardIds: [],
+    },
     townState: {
       unlockedSystems: ["heal", "pc", "level-to-cap", "basic-mart"],
     },

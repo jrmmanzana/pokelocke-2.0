@@ -24,8 +24,23 @@ export interface PokelockeDeathBoxEntry {
   cause?: string;
 }
 
+export interface PokelockeBagEntry {
+  itemId: string;
+  quantity: number;
+}
+
+export interface PokelockeHeldItemSlot {
+  pokemonId: number;
+  itemId: string;
+}
+
 export interface PokelockeTownState {
   unlockedSystems: string[];
+}
+
+export interface PokelockeRunProgress {
+  nextBattleIndex: number;
+  claimedRouteItemRewardIds: string[];
 }
 
 export interface PokelockeGeneratedRunPlan {
@@ -46,7 +61,10 @@ export interface PokelockeSessionData {
   routeCatchLedger: PokelockeRouteCatchLedgerEntry[];
   deathBox: PokelockeDeathBoxEntry[];
   livingBox: PokemonData[];
+  bag: PokelockeBagEntry[];
+  heldItemSlots: PokelockeHeldItemSlot[];
   generatedPlan: PokelockeGeneratedRunPlan;
+  progress: PokelockeRunProgress;
   townState: PokelockeTownState;
 }
 

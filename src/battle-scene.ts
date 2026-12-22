@@ -105,6 +105,8 @@ import {
 import { MysteryEncounter } from "#mystery-encounters/mystery-encounter";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
 import { allMysteryEncounters, mysteryEncountersByBiome } from "#mystery-encounters/mystery-encounters";
+import { hasPokelockeOccupiedHeldItemSlot, syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
+import { consumeNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { expSpriteKeys } from "#sprites/sprite-keys";
 import { hasExpSprite } from "#sprites/sprite-utils";
@@ -1343,6 +1345,9 @@ export class BattleScene extends SceneBase {
     if (!fromSession?.waveIndex && lastBattle) {
       this.doPostBattleCleanup(lastBattle, maxExpLevel);
     }
+    if (this.gameMode.isNuzlockeRoguelite) {
+      syncPokelockeHeldItemModifiers(this);
+    }
     return this.currentBattle;
   }
 
@@ -1455,6 +1460,11 @@ export class BattleScene extends SceneBase {
    */
   private handleNonFixedBattle(resolved: NewBattleInitialProps): void {
     const { waveIndex } = resolved;
+    if (this.gameMode.isNuzlockeRoguelite) {
+      this.handlePokelockeBattle(resolved);
+      return;
+    }
+
     resolved.battleType =
       !this.gameMode.hasTrainers || Overrides.DISABLE_STANDARD_TRAINERS_OVERRIDE
         ? BattleType.WILD
@@ -1477,6 +1487,30 @@ export class BattleScene extends SceneBase {
     }
 
     const trainer = this.generateNewBattleTrainer(waveIndex);
+    this.field.add(trainer);
+    resolved.trainer = trainer;
+  }
+
+  private handlePokelockeBattle(resolved: NewBattleInitialProps): void {
+    if (!this.pokelocke) {
+      throw new Error("Cannot generate a Pokelocke battle without Pokelocke session data.");
+    }
+
+    const battlePlan = consumeNextPokelockeBattle(this.pokelocke);
+    if (!battlePlan) {
+      resolved.battleType = BattleType.WILD;
+      return;
+    }
+
+    resolved.waveIndex = battlePlan.waveIndex;
+    resolved.battleType = battlePlan.battleType;
+    resolved.double = false;
+
+    if (battlePlan.battleType !== BattleType.TRAINER) {
+      return;
+    }
+
+    const trainer = this.generateNewBattleTrainer(battlePlan.waveIndex);
     this.field.add(trainer);
     resolved.trainer = trainer;
   }
@@ -2914,6 +2948,10 @@ export class BattleScene extends SceneBase {
       return false;
     }
 
+    if (target.isPlayer() && this.gameMode.isNuzlockeRoguelite && hasPokelockeOccupiedHeldItemSlot(target)) {
+      return false;
+    }
+
     const newItemModifier = itemModifier.clone() as PokemonHeldItemModifier;
     newItemModifier.pokemonId = target.id;
     const matchingModifier = this.findModifier(
@@ -2997,6 +3035,10 @@ export class BattleScene extends SceneBase {
     }
 
     if (cancelled.value) {
+      return false;
+    }
+
+    if (target.isPlayer() && this.gameMode.isNuzlockeRoguelite && hasPokelockeOccupiedHeldItemSlot(target)) {
       return false;
     }
 

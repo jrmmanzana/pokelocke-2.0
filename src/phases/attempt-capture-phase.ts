@@ -20,6 +20,8 @@ import { UiMode } from "#enums/ui-mode";
 import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonHeldItemModifier } from "#modifiers/modifier";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { spendPokelockePokeball } from "#pokelocke/items/pokeball-bag";
+import { recordPokelockeRouteCatch } from "#pokelocke/run/route-catch-ledger";
 import { achvs } from "#system/achv";
 import type { PartyOption } from "#ui/party-ui-handler";
 import { PartyUiMode } from "#ui/party-ui-handler";
@@ -55,7 +57,11 @@ export class AttemptCapturePhase extends PokemonPhase {
       substitute.sprite.setVisible(false);
     }
 
-    globalScene.pokeballCounts[this.pokeballType]--;
+    if (globalScene.gameMode.isNuzlockeRoguelite) {
+      spendPokelockePokeball(globalScene.pokelocke, this.pokeballType);
+    } else {
+      globalScene.pokeballCounts[this.pokeballType]--;
+    }
 
     this.originalY = pokemon.y;
 
@@ -241,6 +247,13 @@ export class AttemptCapturePhase extends PokemonPhase {
 
   catch() {
     const pokemon = this.getPokemon() as EnemyPokemon;
+    if (globalScene.gameMode.isNuzlockeRoguelite) {
+      recordPokelockeRouteCatch(
+        globalScene.pokelocke,
+        pokemon.species.getRootSpeciesId(true),
+        pokemon.species.speciesId,
+      );
+    }
 
     const speciesForm = pokemon.fusionSpecies ? pokemon.getFusionSpeciesForm() : pokemon.getSpeciesForm();
 

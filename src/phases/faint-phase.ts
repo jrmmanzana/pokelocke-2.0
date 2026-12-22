@@ -17,6 +17,9 @@ import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
 import { PokemonInstantReviveModifier } from "#modifiers/modifier";
 import { PokemonMove } from "#moves/pokemon-move";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { addPokelockeDeathEntry } from "#pokelocke/run/death-box";
+import { peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
+import { PokemonData } from "#system/pokemon-data";
 import { inSpeedOrder } from "#utils/speed-order-generator";
 import i18next from "i18next";
 
@@ -210,6 +213,7 @@ export class FaintPhase extends PokemonPhase {
           pokemon.y -= 150;
           pokemon.doSetStatus(StatusEffect.FAINT);
           if (pokemon.isPlayer()) {
+            this.recordPokelockeDeath(pokemon as PlayerPokemon);
             globalScene.currentBattle.removeFaintedParticipant(pokemon as PlayerPokemon);
           } else {
             globalScene.addFaintedEnemyScore(pokemon as EnemyPokemon);
@@ -220,6 +224,25 @@ export class FaintPhase extends PokemonPhase {
         },
       });
     });
+  }
+
+  private recordPokelockeDeath(pokemon: PlayerPokemon): void {
+    const session = globalScene.pokelocke;
+
+    if (!globalScene.gameMode.isNuzlockeRoguelite || !session) {
+      return;
+    }
+
+    const battle = peekPreviousPokelockeBattle(session);
+    const cause = this.source ? `Knocked out by ${this.source.getNameToRender({ useIllusion: false })}` : undefined;
+
+    const entry = {
+      pokemon: new PokemonData(pokemon),
+      levelDied: pokemon.level,
+      battleNodeId: battle?.nodeId ?? session.currentNodeId,
+    };
+
+    addPokelockeDeathEntry(session, cause ? { ...entry, cause } : entry);
   }
 
   private handleFinalBossFaint(): void {

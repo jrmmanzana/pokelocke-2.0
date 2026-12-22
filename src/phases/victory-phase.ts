@@ -6,6 +6,7 @@ import type { BattlerIndex } from "#enums/battler-index";
 import { ClassicFixedBossWaves } from "#enums/fixed-boss-waves";
 import { handleMysteryEncounterVictory } from "#mystery-encounters/encounter-phase-utils";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { getPokelockePostBattleTransition } from "#pokelocke/run/run-progress";
 
 export class VictoryPhase extends PokemonPhase {
   public readonly phaseName = "VictoryPhase";
@@ -48,6 +49,11 @@ export class VictoryPhase extends PokemonPhase {
 
       const gameMode = globalScene.gameMode;
       const currentWaveIndex = globalScene.currentBattle.waveIndex;
+
+      if (gameMode.isNuzlockeRoguelite) {
+        this.queuePokelockePostBattleTransition();
+        return this.end();
+      }
 
       if (gameMode.isEndless || !gameMode.isWaveFinal(currentWaveIndex)) {
         globalScene.phaseManager.pushNew("EggLapsePhase");
@@ -120,5 +126,27 @@ export class VictoryPhase extends PokemonPhase {
     }
 
     this.end();
+  }
+
+  private queuePokelockePostBattleTransition(): void {
+    const pokelockeSession = globalScene.pokelocke;
+    if (!pokelockeSession) {
+      throw new Error("Cannot queue a Pokelocke post-battle transition without Pokelocke session data.");
+    }
+
+    const transition = getPokelockePostBattleTransition(pokelockeSession);
+    for (const message of transition.messages) {
+      globalScene.phaseManager.pushNew("MessagePhase", message, null, true);
+    }
+
+    if (transition.mvpComplete) {
+      globalScene.currentBattle.battleType = BattleType.CLEAR;
+      globalScene.phaseManager.pushNew("GameOverPhase", true);
+    } else {
+      if (transition.opensTown) {
+        globalScene.phaseManager.pushNew("PokelockeTownPhase");
+      }
+      globalScene.phaseManager.pushNew("NewBattlePhase");
+    }
   }
 }
