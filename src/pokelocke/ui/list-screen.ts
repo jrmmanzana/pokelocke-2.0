@@ -36,6 +36,8 @@ export interface ListTab<V> {
   empty: string;
   /** Marked with a dot, for something out of the ordinary. */
   isNew?: boolean;
+  /** Drawn as a button with its name in the title bar, instead of as an icon. At most one tab can be. */
+  isButton?: boolean;
 }
 
 export interface ListScreenConfig<V> {
@@ -54,6 +56,7 @@ const ROWS = 7;
 const ROW_HEIGHT = 15;
 const LIST = { x: 126, y: 25, width: 188 };
 const TAB_WIDTH = 23;
+const TAB_BUTTON = { x: 126, y: 2.5, width: 44, height: 14 };
 
 /** Tabs on the left, a list on the right and a description below, like the bag of the fifth generation. */
 export class ListScreen<V> extends PokelockeScreen<V | null> {
@@ -103,6 +106,10 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
     const { tabs, colors } = this.config;
     tabs.forEach((tab, index) => {
       const isOpen = index === this.tab;
+      if (tab.isButton) {
+        this.button(TAB_BUTTON.x, TAB_BUTTON.y, TAB_BUTTON.width, tab.name, isOpen);
+        return;
+      }
       const { x, y } = this.getTabPosition(index);
       this.panel(x, y, TAB_WIDTH - 2, 19, isOpen ? 0xf8f8f8 : colors.panel, isOpen ? 0xf8d858 : 0x181828);
       this.image(x + (TAB_WIDTH - 2) / 2, y + 9.5, "items", tab.icon)
@@ -116,7 +123,8 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
   }
 
   private getTabPosition(index: number): { x: number; y: number } {
-    return { x: 62 - (this.config.tabs.length * TAB_WIDTH) / 2 + index * TAB_WIDTH, y: 26 };
+    const count = this.config.tabs.filter(({ isButton }) => !isButton).length;
+    return { x: 62 - (count * TAB_WIDTH) / 2 + index * TAB_WIDTH, y: 26 };
   }
 
   private drawSpotlight(): void {
@@ -235,10 +243,8 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
       selected: this.scroll + row === this.cursor,
       select: () => this.moveTo(this.scroll + row),
     }));
-    const tabs = this.config.tabs.map((_, index) => ({
-      ...this.getTabPosition(index),
-      width: TAB_WIDTH,
-      height: 19,
+    const tabs = this.config.tabs.map(({ isButton }, index) => ({
+      ...(isButton ? TAB_BUTTON : { ...this.getTabPosition(index), width: TAB_WIDTH, height: 19 }),
       selected: false,
       select: () => this.openTab(index).refresh(),
       direct: true,

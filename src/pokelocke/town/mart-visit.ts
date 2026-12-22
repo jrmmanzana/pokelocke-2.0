@@ -10,14 +10,14 @@ import { allMoves } from "#data/data-lists";
 import type { MoveId } from "#enums/move-id";
 import { PokemonType } from "#enums/pokemon-type";
 import type { PlayerPokemon } from "#field/pokemon";
-import { getPokelockeBagQuantity } from "#pokelocke/items/bag";
+import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { addTaughtMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeTmOffer } from "#pokelocke/run/run-state";
 import { pickPartyMember } from "#pokelocke/town/bag-visit";
 import { openMoves } from "#pokelocke/town/pc-visit";
-import { buyPokelockeItem, getMartStock } from "#pokelocke/town/shop-inventory";
+import { buyPokelockeItem, getMartStock, getSellPrice, sellPokelockeItem } from "#pokelocke/town/shop-inventory";
 import { getTownShop, type ShopSpecial } from "#pokelocke/town/town-shop";
 import { TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
@@ -56,6 +56,7 @@ export async function visitMart(session: PokelockeSessionData): Promise<TownVisi
       whenOpen(shop.tms.length > 0, "tm-shop", { ...createTmTab(session, shop.tms), ...special("tms") }),
       whenOpen(shop.hasEvolutions, "evolution-shop", { ...createEvolutionTab(), ...special("evolutions") }),
       whenOpen(shop.hasReminder, "move-relearner", createReminderTab(session)),
+      createSellTab(session),
     ],
   });
 
@@ -121,6 +122,7 @@ async function buyItem(
     icon: getItemFrame(itemId),
     price: item.price,
     max: Math.min(affordable, MAX_PER_PURCHASE),
+    action: "Buy",
   });
   const quantity = await popup.ask();
   popup.close();
@@ -131,6 +133,65 @@ async function buyItem(
     }
   }
   if (quantity > 0) {
+    globalScene.playSound("se/buy");
+  }
+  return "stay";
+}
+
+/** Everything in the bag and in the hands of the party, starting with what pays best. */
+function createSellTab(session: PokelockeSessionData): ListTab<Purchase> {
+  const createEntry = (itemId: string, quantity: number, holder?: PlayerPokemon): ListEntry<Purchase> => {
+    const { label, description } = getPokelockeItemDefinition(itemId)!;
+    const price = getSellPrice(itemId);
+    return {
+      label: holder ? `${label} (${holder.getNameToRender()})` : `${label} x${quantity}`,
+      detail: price > 0 ? formatPrice(price) : "Not for sale",
+      description: `${description}${holder ? ` ${holder.getNameToRender()} is holding it.` : ""}`,
+      icon: getItemFrame(itemId),
+      dimmed: price === 0,
+      value: () => sellItem(session, itemId, quantity, holder),
+    };
+  };
+  return {
+    name: "Sell",
+    icon: "nugget",
+    isButton: true,
+    empty: "You have nothing to sell.",
+    entries: () => {
+      const inBag = session.bag
+        .filter(({ itemId }) => getPokelockeItemDefinition(itemId))
+        .map(({ itemId, quantity }) => ({ itemId, quantity, holder: undefined }));
+      const held = globalScene.getPlayerParty().flatMap(holder => {
+        const slot = getPokelockeHeldItemSlot(session, holder.id);
+        return slot ? [{ itemId: slot.itemId, quantity: 1, holder }] : [];
+      });
+      return [...inBag, ...held]
+        .sort((a, b) => getSellPrice(b.itemId) - getSellPrice(a.itemId))
+        .map(({ itemId, quantity, holder }) => createEntry(itemId, quantity, holder));
+    },
+  };
+}
+
+async function sellItem(
+  session: PokelockeSessionData,
+  itemId: string,
+  available: number,
+  holder?: PlayerPokemon,
+): Promise<TownVisitResult> {
+  const { label } = getPokelockeItemDefinition(itemId)!;
+  const price = getSellPrice(itemId);
+  if (price === 0) {
+    await say(`The ${label} is one of a kind. The shop cannot take it.`);
+    return "stay";
+  }
+  const popup = new QuantityScreen({ label, icon: getItemFrame(itemId), price, max: available, action: "Sell" });
+  const quantity = await popup.ask();
+  popup.close();
+  if (quantity > 0) {
+    if (holder) {
+      unequipPokelockeHeldItem(session, holder.id);
+    }
+    globalScene.money += sellPokelockeItem(session, itemId, quantity);
     globalScene.playSound("se/buy");
   }
   return "stay";

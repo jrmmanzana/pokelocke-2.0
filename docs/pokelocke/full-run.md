@@ -118,6 +118,7 @@ listed down the left side (`team-column.ts`): everyone keeps their place there w
   a starter.
 - Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, a held item the player does
   not have yet, or a rare held item from leaders and bosses.
+- Every shop buys items for half their price, including what the party is holding. Only the Master Ball cannot be sold.
 - An evolution can be stopped. The PC offers it again at any level.
 - Levelling up never asks about moves. Moves fill empty slots, and the rest wait in the PC's move screen.
 - Two routes run back to back without a town visit.

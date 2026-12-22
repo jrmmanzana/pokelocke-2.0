@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { addPokelockeBagItem } from "#pokelocke/items/bag";
+import { addPokelockeBagItem, removePokelockeBagItem } from "#pokelocke/items/bag";
 import {
   getPokelockeItemDefinition,
   type PokelockeItemDefinition,
@@ -15,6 +15,9 @@ import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 export type PokelockePurchaseResult =
   | { success: true; item: PokelockeItemDefinition; newMoney: number }
   | { success: false; reason: "insufficient-funds" | "unknown-item" };
+
+/** Shops pay half of what they charge. */
+const SELL_SHARE = 0.5;
 
 /** Stock and the number of badges needed before each item appears. */
 const MART_STOCK: readonly [itemId: string, badges: number][] = [
@@ -94,4 +97,15 @@ export function buyPokelockeItem(
 
   addPokelockeBagItem(session, itemId, 1);
   return { success: true, item, newMoney: money - item.price };
+}
+
+/** What a shop pays for an item. The Master Ball is one of a kind, so nobody buys it. */
+export function getSellPrice(itemId: string): number {
+  return itemId === "master-ball" ? 0 : Math.floor((getPokelockeItemDefinition(itemId)?.price ?? 0) * SELL_SHARE);
+}
+
+/** @returns The money earned; nothing is sold if the bag does not hold that many */
+export function sellPokelockeItem(session: PokelockeSessionData, itemId: string, quantity: number): number {
+  const price = getSellPrice(itemId);
+  return price > 0 && removePokelockeBagItem(session, itemId, quantity).success ? price * quantity : 0;
 }

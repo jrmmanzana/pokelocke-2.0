@@ -1,11 +1,17 @@
 import { StatusEffect } from "#enums/status-effect";
-import { getPokelockeBagQuantity } from "#pokelocke/items/bag";
+import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
-import { buyPokelockeItem, getHeldItemStock, getMartStock } from "#pokelocke/town/shop-inventory";
+import {
+  buyPokelockeItem,
+  getHeldItemStock,
+  getMartStock,
+  getSellPrice,
+  sellPokelockeItem,
+} from "#pokelocke/town/shop-inventory";
 import { getTmsOnSale } from "#pokelocke/town/tm-stock";
 import { getTownShop } from "#pokelocke/town/town-shop";
 import { hasTownUpgrade, TOWN_UPGRADES, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
@@ -50,6 +56,28 @@ describe("Pokelocke shops", () => {
     expect(getPokelockeBagQuantity(session, "potion")).toBe(before + 1);
     expect(buyPokelockeItem(session, 50, ["potion"], "potion")).toMatchObject({ reason: "insufficient-funds" });
     expect(buyPokelockeItem(session, 9999, ["potion"], "leftovers")).toMatchObject({ reason: "unknown-item" });
+  });
+
+  it("buys items back for half the price, and never more than there are", () => {
+    const session = createInitialPokelockeSessionData("sell");
+    const { price } = getPokelockeItemDefinition("choice-band")!;
+    expect(sellPokelockeItem(session, "choice-band", 1)).toBe(0);
+    addPokelockeBagItem(session, "choice-band", 2);
+    expect(sellPokelockeItem(session, "choice-band", 3)).toBe(0);
+    expect(sellPokelockeItem(session, "choice-band", 2)).toBe(price);
+    expect(getPokelockeBagQuantity(session, "choice-band")).toBe(0);
+
+    for (const itemId of [...getMartStock(8), ...getHeldItemStock(true)]) {
+      expect(getSellPrice(itemId), itemId).toBeGreaterThan(0);
+      expect(getSellPrice(itemId), itemId).toBeLessThan(getPokelockeItemDefinition(itemId)!.price);
+    }
+  });
+
+  it("does not take the Master Ball", () => {
+    const session = createInitialPokelockeSessionData("master");
+    addPokelockeBagItem(session, "master-ball", 1);
+    expect(sellPokelockeItem(session, "master-ball", 1)).toBe(0);
+    expect(getPokelockeBagQuantity(session, "master-ball")).toBe(1);
   });
 
   it("changes the TM shelf after each gym", () => {
