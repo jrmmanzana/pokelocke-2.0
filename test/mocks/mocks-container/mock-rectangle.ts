@@ -16,6 +16,10 @@ export class MockRectangle implements MockGameObject {
     return this;
   }
 
+  setStrokeStyle(_lineWidth?, _color?, _alpha?): this {
+    return this;
+  }
+
   setAlpha(_alpha): this {
     return this;
   }

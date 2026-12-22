@@ -88,10 +88,13 @@ async function giveCandy(session: PokelockeSessionData, pokemon: PlayerPokemon):
 async function managePartyMember(session: PokelockeSessionData, pokemon: PlayerPokemon): Promise<TownVisitResult> {
   const party = globalScene.getPlayerParty();
   const newMoves = getNewMoves(session, pokemon.id).length;
-  const action = await choose<"candy" | "moves" | "item" | "summary" | "lead" | "deposit" | "back">(
+  // An evolution that was stopped before can be caught up on, even at the level cap.
+  const evolution = pokemon.getEvolution();
+  const action = await choose<"candy" | "evolve" | "moves" | "item" | "summary" | "lead" | "deposit" | "back">(
     `What about ${pokemon.getNameToRender()}?`,
     [
       { label: "Rare Candy", value: "candy" },
+      ...(evolution ? [{ label: "Evolve", value: "evolve" } as const] : []),
       { label: newMoves > 0 ? `Moves (${newMoves} new)` : "Moves", value: "moves" },
       { label: "Held item", value: "item" },
       { label: "Summary", value: "summary" },
@@ -104,6 +107,9 @@ async function managePartyMember(session: PokelockeSessionData, pokemon: PlayerP
   switch (action) {
     case "candy":
       return giveCandy(session, pokemon);
+    case "evolve":
+      globalScene.phaseManager.unshiftNew("EvolutionPhase", pokemon, evolution, pokemon.level);
+      return "left";
     case "moves":
       await openMoves(session, pokemon);
       break;

@@ -4,6 +4,9 @@ import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { addTextObject } from "#ui/text";
+import { findHotspot } from "#ui/utils/hotspots";
+
+const STOP_BUTTON = { x: 246, y: 4, width: 70, height: 15 };
 
 export class EvolutionSceneUiHandler extends MessageUiHandler {
   public evolutionContainer: Phaser.GameObjects.Container;
@@ -11,6 +14,7 @@ export class EvolutionSceneUiHandler extends MessageUiHandler {
   public messageContainer: Phaser.GameObjects.Container;
   public canCancel: boolean;
   public cancelled: boolean;
+  private stopButton: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super(UiMode.EVOLUTION_SCENE);
@@ -55,9 +59,32 @@ export class EvolutionSceneUiHandler extends MessageUiHandler {
     return true;
   }
 
-  // A click must not count as the cancel button, which would stop the evolution.
-  override processClick(): boolean {
-    return this.processInput(Button.ACTION);
+  /** The button that stops an evolution with the mouse. */
+  showStopButton(visible: boolean): void {
+    this.stopButton?.destroy();
+    this.stopButton = null;
+    if (visible) {
+      const { x, y, width, height } = STOP_BUTTON;
+      const background = globalScene.add
+        .rectangle(0, 0, width, height, 0x404868)
+        .setOrigin(0)
+        .setStrokeStyle(1, 0xf8f8f8);
+      const label = addTextObject(width / 2, height / 2, "Stop evolving", TextStyle.WINDOW, { fontSize: "54px" });
+      this.stopButton = globalScene.add.container(x, y - globalScene.scaledCanvas.height, [
+        background,
+        label.setOrigin(0.5),
+      ]);
+      this.getUi().add(this.stopButton);
+    }
+  }
+
+  /** Only the button stops an evolution; a click anywhere else merely continues. */
+  override processClick(x: number, y: number): boolean {
+    const isOnButton = this.stopButton !== null && findHotspot([STOP_BUTTON], x, y) !== null;
+    if (isOnButton) {
+      this.showStopButton(false);
+    }
+    return this.processInput(isOnButton ? Button.CANCEL : Button.ACTION);
   }
 
   processInput(button: Button): boolean {
@@ -83,6 +110,7 @@ export class EvolutionSceneUiHandler extends MessageUiHandler {
   }
 
   clear() {
+    this.showStopButton(false);
     this.clearText();
     this.canCancel = false;
     this.cancelled = false;

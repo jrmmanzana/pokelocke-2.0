@@ -259,7 +259,9 @@ export class EvolutionPhase extends Phase {
     globalScene.time.delayedCall(1500, () => {
       this.pokemonEvoTintSprite.setScale(0.25).setVisible(true);
       this.evolutionHandler.canCancel = this.canCancel;
+      this.evolutionHandler.showStopButton(this.canCancel);
       globalScene.animations.doCycle(1, 15, this.pokemonTintSprite, this.pokemonEvoTintSprite).then(() => {
+        this.evolutionHandler.showStopButton(false);
         if (this.evolutionHandler.cancelled) {
           this.handleFailedEvolution(evolvedPokemon);
         } else {
@@ -341,20 +343,22 @@ export class EvolutionPhase extends Phase {
       }),
       null,
       () => {
+        const end = () => {
+          globalScene.ui.showText("", 0);
+          globalScene.playBgm();
+          evolvedPokemon.destroy();
+          this.end();
+        };
+        if (globalScene.gameMode.isNuzlockeRoguelite) {
+          // Evolving is always possible from the PC, so there is nothing to ask.
+          return end();
+        }
         globalScene.ui.showText(
           i18next.t("menu:pauseEvolutionsQuestion", {
             pokemonName: this.preEvolvedPokemonName,
           }),
           null,
-          () => {
-            const end = () => {
-              globalScene.ui.showText("", 0);
-              globalScene.playBgm();
-              evolvedPokemon.destroy();
-              this.end();
-            };
-            this.showPauseEvolutionConfirmation(end);
-          },
+          () => this.showPauseEvolutionConfirmation(end),
         );
       },
       null,
