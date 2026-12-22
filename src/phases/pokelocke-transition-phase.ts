@@ -127,7 +127,8 @@ export class PokelockeTransitionPhase extends Phase {
     if (upgrade) {
       await say(`New in town, for this run and every run after: ${TOWN_UPGRADES[upgrade].label}!`);
     }
-    await announceUnlocks(recordClearedNode(system, session, battle));
+    const team = globalScene.getPlayerParty().map(pokemon => pokemon.species.speciesId);
+    await announceUnlocks(recordClearedNode(system, session, battle, team));
   }
 
   private async claimRouteItem(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {

@@ -1,7 +1,6 @@
 import { defaultStarterSpecies } from "#app/constants";
 import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
-import { POKELOCKE_GYM_TYPE_POOL } from "#pokelocke/content/gym-plan";
 import { POKELOCKE_ACHIEVEMENTS } from "#pokelocke/rules/achievements";
 import {
   chooseCarryOver,
@@ -23,6 +22,7 @@ import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator"
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
 import { filterStarters, type StarterFilters } from "#pokelocke/ui/starter-screen";
+import { getEnumValues } from "#utils/enums";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import { describe, expect, it } from "vitest";
 
@@ -45,9 +45,9 @@ function createSession(seed: string, ...catches: SpeciesId[]): PokelockeSessionD
   return session;
 }
 
-function clearNode(system: PokelockeSystemData, session: PokelockeSessionData, nodeId: string) {
+function clearNode(system: PokelockeSystemData, session: PokelockeSessionData, nodeId: string, team: SpeciesId[] = []) {
   const battle = getPokelockeBattleSequence(session.generatedPlan).findLast(({ node }) => node.id === nodeId)!;
-  return recordClearedNode(system, session, battle).map(event =>
+  return recordClearedNode(system, session, battle, team).map(event =>
     event.kind === "achievement" ? event.achievement.speciesId : null,
   );
 }
@@ -66,12 +66,32 @@ describe("Pokelocke achievements", () => {
     expect(goals.filter((goal, index) => goals.indexOf(goal) !== index)).toEqual([]);
   });
 
-  it("only ask for gyms that exist", () => {
-    const impossible = POKELOCKE_ACHIEVEMENTS.filter(({ counter }) => {
-      const type = counter.startsWith("beat-type-") ? (Number(counter.slice(10)) as PokemonType) : null;
-      return type !== null && !POKELOCKE_GYM_TYPE_POOL.includes(type);
-    });
-    expect(impossible.map(({ description }) => description)).toEqual([]);
+  it("make every legendary take a win in a run with a caught legendary", () => {
+    const easy = POKELOCKE_ACHIEVEMENTS.filter(
+      ({ speciesId, counter }) => isLegendaryStarter(speciesId) && !counter.startsWith("legend-"),
+    );
+    expect(easy.map(({ description }) => description)).toEqual([]);
+  });
+
+  it("can all be earned", () => {
+    const system = createSystem();
+    for (const type of getEnumValues(PokemonType).filter(t => t >= 0 && t < PokemonType.STELLAR)) {
+      const ofType = getAllStarterSpecies().filter(id => getPokemonSpecies(id).isOfType(type));
+      const legendary = ofType.find(id => {
+        const { legendary, subLegendary, mythical, baseTotal } = getPokemonSpecies(id);
+        return (legendary || subLegendary) && !mythical && baseTotal >= 570 && baseTotal <= 680;
+      });
+      expect(legendary, PokemonType[type]).toBeDefined();
+      const session = createSession("all", legendary!);
+      session.caughtFamilies = [ofType[0]];
+      const team = [legendary!, ...ofType.filter(id => id !== legendary).slice(0, 5)];
+      clearNode(system, session, "champion", team);
+      clearNode(system, session, "champion", team);
+    }
+    const missing = POKELOCKE_ACHIEVEMENTS.filter(
+      ({ speciesId }) => isLegendaryStarter(speciesId) && !system.permanentStarterUnlocks.includes(speciesId),
+    );
+    expect(missing.map(({ description }) => description)).toEqual([]);
   });
 
   it("add up catches of a type across runs, counting each route once", () => {
@@ -85,25 +105,61 @@ describe("Pokelocke achievements", () => {
     expect(getSource(system, SpeciesId.POLIWAG)).toBe("unlocked");
   });
 
-  it("reward cleared stages, and flawless ones more", () => {
+  it("reward cleared stages with ordinary species only", () => {
     const system = createSystem();
-    const session = createSession("stages");
-    expect(clearNode(system, session, "gym-1")).toContain(SpeciesId.WO_CHIEN);
-    session.deathBox.push({} as PokelockeSessionData["deathBox"][number]);
-    expect(clearNode(system, session, "gym-2")).not.toContain(SpeciesId.CHIEN_PAO);
-    expect(clearNode(system, session, "gym-3")).toContain(SpeciesId.RIOLU);
-    expect(clearNode(system, session, "evil-team")).toContain(SpeciesId.LARVITAR);
-    expect(clearNode(system, session, "victory-road")).toContain(SpeciesId.DRATINI);
+    const session = createSession("stages", SpeciesId.ZAPDOS);
+    expect(clearNode(system, session, "gym-1")).toEqual([]);
+    expect(clearNode(system, session, "gym-3")).toEqual([SpeciesId.RIOLU]);
+    expect(clearNode(system, session, "evil-team")).toEqual([SpeciesId.LARVITAR]);
+    expect(clearNode(system, session, "victory-road")).toEqual([SpeciesId.DRATINI]);
   });
 
-  it("reward wins by starter type and by losses", () => {
-    const system = createSystem();
-    const session = createSession("champion");
-    session.deathBox = Array.from({ length: 3 }, () => ({}) as PokelockeSessionData["deathBox"][number]);
-    const unlocked = clearNode(system, session, "champion");
-    expect(unlocked).toEqual(expect.arrayContaining([SpeciesId.BELDUM, SpeciesId.HO_OH, SpeciesId.RESHIRAM]));
-    expect(unlocked).not.toContain(SpeciesId.ARCEUS);
-    expect(unlocked).not.toContain(SpeciesId.KYOGRE);
+  describe("for legendaries", () => {
+    const team = [SpeciesId.CHARIZARD, SpeciesId.ZAPDOS, SpeciesId.GYARADOS];
+    const lose = (session: PokelockeSessionData, count: number) => {
+      session.deathBox = Array.from({ length: count }, () => ({}) as PokelockeSessionData["deathBox"][number]);
+    };
+    const win = (losses: number, party = team, ...catches: SpeciesId[]) => {
+      const system = createSystem();
+      const session = createSession("champion", ...catches);
+      lose(session, losses);
+      clearNode(system, session, "champion", party);
+      return system.achievementProgress;
+    };
+
+    it("need one to be caught in the same run", () => {
+      const system = createSystem();
+      expect(clearNode(system, createSession("none", SpeciesId.PIDGEY), "champion", team)).toEqual([SpeciesId.BELDUM]);
+      const escaped = createSession("escaped", SpeciesId.ZAPDOS);
+      escaped.routeCatchLedger[0].caught = false;
+      expect(clearNode(system, escaped, "champion", team)).toEqual([]);
+    });
+
+    it("look at the starter, the losses and the team", () => {
+      const progress = win(3, team, SpeciesId.ZAPDOS);
+      expect(progress).toMatchObject({
+        "legend-wins": 1,
+        "legend-losing-3": 1,
+        [`legend-start-${PokemonType.FIRE}`]: 1,
+        [`legend-start-${PokemonType.FIRE}-losing-3`]: 1,
+        [`legend-of-type-${PokemonType.ELECTRIC}`]: 1,
+      });
+      expect(progress).not.toHaveProperty("legend-losing-2");
+      expect(progress).not.toHaveProperty(`legend-start-${PokemonType.FIRE}-losing-1`);
+      expect(progress).not.toHaveProperty(`legend-start-${PokemonType.WATER}`);
+      expect(progress).not.toHaveProperty(`legend-team-${PokemonType.FLYING}`);
+
+      const themed = win(9, [...team, SpeciesId.PIDGEOT], SpeciesId.ZAPDOS);
+      expect(themed).toHaveProperty(`legend-team-${PokemonType.FLYING}`, 1);
+      expect(themed).not.toHaveProperty(`legend-team-${PokemonType.FLYING}-losing-3`);
+      expect(themed).not.toHaveProperty(`legend-full-team-${PokemonType.FLYING}`);
+    });
+
+    it("want the legendary itself on the team where they say so", () => {
+      const progress = win(0, [SpeciesId.CHARIZARD, SpeciesId.PIKACHU], SpeciesId.ZAPDOS);
+      expect(progress).toHaveProperty("legend-losing-0", 1);
+      expect(progress).not.toHaveProperty(`legend-of-type-${PokemonType.ELECTRIC}`);
+    });
   });
 });
 

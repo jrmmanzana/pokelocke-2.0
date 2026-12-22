@@ -215,6 +215,7 @@ Examples:
 - beat evil team boss: unlock Larvitar
 - enter Elite Four: unlock Dratini
 - win a run: unlock Beldum
+- catch a legendary and win that run under a condition: unlock a legendary, each with its own condition
 
 ## Seeded Run Generation
 

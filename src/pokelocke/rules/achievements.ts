@@ -19,59 +19,53 @@ export interface PokelockeAchievement {
 
 type Goal = Omit<PokelockeAchievement, "speciesId">;
 
+/** How few losses a win may have for the goals that ask for that. */
+export const LEGEND_LOSS_LIMITS = [0, 1, 2, 3] as const;
+type LossLimit = (typeof LEGEND_LOSS_LIMITS)[number];
+/** How many of the winning team have to share a type for the goals that ask for that. */
+export const THEMED_TEAM_SIZE = 4;
+
 const typeName = (type: PokemonType) => toTitleCase(PokemonType[type]);
-const times = (count: number, one: string, many: string) => (count === 1 ? one : `${many} ${count} times`);
+const aType = (type: PokemonType) => `${/^[EI]/.test(typeName(type)) ? "an" : "a"} ${typeName(type)} type`;
 
 const catchType = (type: PokemonType, goal: number): Goal => ({
   counter: `caught-type-${type}`,
   goal,
   description: `Catch ${goal} ${typeName(type)} types`,
 });
-const beatType = (type: PokemonType, goal: number): Goal => ({
-  counter: `beat-type-${type}`,
-  goal,
-  description: `Beat ${goal} ${typeName(type)} gym${goal === 1 ? "" : "s"} or Elite Four members`,
-});
-const winWith = (type: PokemonType): Goal => ({
-  counter: `win-type-${type}`,
-  goal: 1,
-  description: `Win a run started with a ${typeName(type)} type`,
-});
 const clear = (nodeId: string, place: string): Goal => ({
   counter: `clear-${nodeId}`,
   goal: 1,
   description: `Beat ${place}`,
 });
-const evilTeams = (goal: number): Goal => ({
-  counter: "clear-evil-team",
-  goal,
-  description: times(goal, "Beat the evil team", "Beat the evil team"),
-});
-const eliteFour = (goal: number): Goal => ({
-  counter: "reach-elite-four",
-  goal,
-  description: times(goal, "Reach the Elite Four", "Reach the Elite Four"),
-});
-const wins = (goal: number): Goal => ({
-  counter: "clear-champion",
-  goal,
-  description: goal === 1 ? "Win a run" : `Win ${goal} runs`,
-});
-const flawless = (goal: number): Goal => ({
-  counter: "flawless-badges",
-  goal,
-  description: `Earn ${goal} badge${goal === 1 ? "" : "s"} in one run without losing anyone`,
-});
-const winLosing = (losses: number): Goal => ({
-  counter: `win-losing-${losses}`,
-  goal: 1,
-  description: losses === 0 ? "Win a run without losing anyone" : `Win a run losing at most ${losses} Pokemon`,
-});
-const catches = (goal: number): Goal => ({ counter: "caught-total", goal, description: `Catch ${goal} Pokemon` });
-const eggs = (goal: number): Goal => ({ counter: "eggs-hatched", goal, description: `Hatch ${goal} eggs` });
+const firstWin: Goal = { counter: "clear-champion", goal: 1, description: "Win a run" };
 
-/** Loss limits that {@linkcode winLosing} goals exist for. */
-export const WIN_LOSS_LIMITS: readonly number[] = [0, 1, 2, 3, 4, 6, 8];
+// Every legendary takes a win in a run where the player caught a legendary, and more.
+const losing = (losses: number) => (losses === 0 ? "without losing anyone" : `losing at most ${losses} Pokemon`);
+const legendWin = (counter: string, condition: string, goal = 1): Goal => ({
+  counter: `legend-${counter}`,
+  goal,
+  description: `Catch a legendary and win ${condition}`,
+});
+const wins = (goal: number) => legendWin("wins", `the run, ${goal} times`, goal);
+const winLosing = (losses: number) => legendWin(`losing-${losses}`, `the run ${losing(losses)}`);
+const startWith = (type: PokemonType, losses?: LossLimit) =>
+  legendWin(
+    `start-${type}${losses === undefined ? "" : `-losing-${losses}`}`,
+    `a run started with ${aType(type)}${losses === undefined ? "" : `, ${losing(losses)}`}`,
+  );
+const startTwice = (type: PokemonType) => legendWin(`start-${type}`, `a run started with ${aType(type)}, twice`, 2);
+const teamOf = (type: PokemonType, losses?: LossLimit) =>
+  legendWin(
+    `team-${type}${losses === undefined ? "" : `-losing-${losses}`}`,
+    `with ${THEMED_TEAM_SIZE} ${typeName(type)} types on your team${losses === undefined ? "" : `, ${losing(losses)}`}`,
+  );
+const fullTeamOf = (type: PokemonType) => legendWin(`full-team-${type}`, `with a full team of ${typeName(type)} types`);
+const winWithLegendary = (type: PokemonType): Goal => ({
+  counter: `legend-of-type-${type}`,
+  goal: 1,
+  description: `Catch ${aType(type)} legendary and win with it on your team`,
+});
 
 const T = PokemonType;
 const S = SpeciesId;
@@ -81,148 +75,148 @@ const GOALS: readonly [speciesId: SpeciesId, goal: Goal][] = [
   [S.POLIWAG, catchType(T.WATER, 3)],
   [S.ARON, catchType(T.STEEL, 3)],
   [S.RIOLU, clear("gym-3", "gym 3")],
-  [S.LARVITAR, evilTeams(1)],
-  [S.DRATINI, eliteFour(1)],
-  [S.BELDUM, wins(1)],
+  [S.LARVITAR, clear("evil-team", "the evil team")],
+  [S.DRATINI, { counter: "reach-elite-four", goal: 1, description: "Reach the Elite Four" }],
+  [S.BELDUM, firstWin],
 
   // Kanto and Johto
-  [S.ARTICUNO, catchType(T.ICE, 4)],
-  [S.ZAPDOS, catchType(T.ELECTRIC, 5)],
-  [S.MOLTRES, catchType(T.FIRE, 5)],
-  [S.MEWTWO, winWith(T.PSYCHIC)],
-  [S.MEW, catches(100)],
-  [S.RAIKOU, beatType(T.ELECTRIC, 2)],
-  [S.ENTEI, beatType(T.FIRE, 2)],
-  [S.SUICUNE, beatType(T.WATER, 2)],
-  [S.LUGIA, winWith(T.FLYING)],
-  [S.HO_OH, winWith(T.FIRE)],
-  [S.CELEBI, eggs(5)],
+  [S.ARTICUNO, startWith(T.ICE, 3)],
+  [S.ZAPDOS, teamOf(T.FLYING)],
+  [S.MOLTRES, startWith(T.FIRE, 3)],
+  [S.MEWTWO, winLosing(1)],
+  [S.MEW, wins(10)],
+  [S.RAIKOU, startWith(T.ELECTRIC, 3)],
+  [S.ENTEI, teamOf(T.FIRE)],
+  [S.SUICUNE, startWith(T.WATER, 3)],
+  [S.LUGIA, teamOf(T.FLYING, 3)],
+  [S.HO_OH, startWith(T.FIRE, 1)],
+  [S.CELEBI, startWith(T.GRASS, 1)],
 
   // Hoenn
-  [S.REGIROCK, catchType(T.ROCK, 4)],
-  [S.REGICE, beatType(T.ICE, 1)],
-  [S.REGISTEEL, catchType(T.STEEL, 5)],
-  [S.LATIAS, catchType(T.DRAGON, 3)],
-  [S.LATIOS, beatType(T.DRAGON, 1)],
-  [S.KYOGRE, winWith(T.WATER)],
-  [S.GROUDON, winWith(T.GROUND)],
-  [S.RAYQUAZA, winWith(T.DRAGON)],
-  [S.JIRACHI, eggs(10)],
-  [S.DEOXYS, beatType(T.PSYCHIC, 3)],
+  [S.REGIROCK, startWith(T.ROCK, 3)],
+  [S.REGICE, teamOf(T.ICE, 3)],
+  [S.REGISTEEL, startWith(T.STEEL, 3)],
+  [S.LATIAS, startTwice(T.DRAGON)],
+  [S.LATIOS, teamOf(T.DRAGON, 3)],
+  [S.KYOGRE, startWith(T.WATER, 1)],
+  [S.GROUDON, startWith(T.GROUND, 1)],
+  [S.RAYQUAZA, startWith(T.FLYING, 1)],
+  [S.JIRACHI, startWith(T.STEEL, 1)],
+  [S.DEOXYS, teamOf(T.PSYCHIC, 3)],
 
   // Sinnoh
-  [S.UXIE, catchType(T.PSYCHIC, 4)],
-  [S.MESPRIT, catchType(T.PSYCHIC, 6)],
-  [S.AZELF, catchType(T.PSYCHIC, 8)],
+  [S.UXIE, startWith(T.PSYCHIC, 3)],
+  [S.MESPRIT, teamOf(T.PSYCHIC)],
+  [S.AZELF, startTwice(T.PSYCHIC)],
   [S.DIALGA, wins(3)],
   [S.PALKIA, wins(4)],
-  [S.HEATRAN, catchType(T.FIRE, 8)],
-  [S.REGIGIGAS, winWith(T.NORMAL)],
-  [S.GIRATINA, winWith(T.GHOST)],
-  [S.CRESSELIA, beatType(T.PSYCHIC, 1)],
-  [S.PHIONE, catchType(T.WATER, 6)],
-  [S.MANAPHY, catchType(T.WATER, 12)],
-  [S.DARKRAI, winWith(T.DARK)],
-  [S.SHAYMIN, catchType(T.GRASS, 10)],
+  [S.HEATRAN, teamOf(T.STEEL, 3)],
+  [S.REGIGIGAS, startWith(T.NORMAL, 1)],
+  [S.GIRATINA, startWith(T.GHOST, 1)],
+  [S.CRESSELIA, winWithLegendary(T.PSYCHIC)],
+  [S.PHIONE, startWith(T.WATER)],
+  [S.MANAPHY, teamOf(T.WATER, 3)],
+  [S.DARKRAI, teamOf(T.DARK, 3)],
+  [S.SHAYMIN, teamOf(T.GRASS, 3)],
   [S.ARCEUS, winLosing(0)],
 
   // Unova
   [S.VICTINI, wins(2)],
-  [S.COBALION, beatType(T.STEEL, 1)],
-  [S.TERRAKION, beatType(T.ROCK, 1)],
-  [S.VIRIZION, beatType(T.GRASS, 1)],
-  [S.TORNADUS, catchType(T.FLYING, 6)],
-  [S.THUNDURUS, catchType(T.ELECTRIC, 8)],
-  [S.RESHIRAM, winLosing(3)],
-  [S.ZEKROM, winLosing(4)],
-  [S.LANDORUS, catchType(T.GROUND, 8)],
-  [S.KYUREM, winWith(T.ICE)],
-  [S.KELDEO, beatType(T.WATER, 3)],
-  [S.MELOETTA, catchType(T.NORMAL, 10)],
-  [S.GENESECT, winWith(T.BUG)],
+  [S.COBALION, startTwice(T.FIGHTING)],
+  [S.TERRAKION, startTwice(T.ROCK)],
+  [S.VIRIZION, startWith(T.GRASS, 3)],
+  [S.TORNADUS, startWith(T.FLYING, 3)],
+  [S.THUNDURUS, startTwice(T.FLYING)],
+  [S.RESHIRAM, startWith(T.DRAGON, 1)],
+  [S.ZEKROM, fullTeamOf(T.DRAGON)],
+  [S.LANDORUS, startTwice(T.GROUND)],
+  [S.KYUREM, startWith(T.ICE, 1)],
+  [S.KELDEO, teamOf(T.WATER)],
+  [S.MELOETTA, teamOf(T.NORMAL, 3)],
+  [S.GENESECT, teamOf(T.BUG, 3)],
 
   // Kalos
-  [S.XERNEAS, winWith(T.FAIRY)],
-  [S.YVELTAL, winLosing(6)],
-  [S.ZYGARDE, flawless(5)],
-  [S.DIANCIE, catchType(T.ROCK, 8)],
-  [S.HOOPA, eggs(15)],
-  [S.VOLCANION, beatType(T.FIRE, 3)],
-  [S.ETERNAL_FLOETTE, catchType(T.FAIRY, 4)],
+  [S.XERNEAS, startWith(T.FAIRY, 1)],
+  [S.YVELTAL, startWith(T.DARK, 1)],
+  [S.ZYGARDE, teamOf(T.GROUND, 3)],
+  [S.DIANCIE, startWith(T.ROCK, 1)],
+  [S.HOOPA, teamOf(T.GHOST, 3)],
+  [S.VOLCANION, teamOf(T.FIRE, 3)],
+  [S.ETERNAL_FLOETTE, startWith(T.FAIRY)],
 
   // Alola
-  [S.TYPE_NULL, evilTeams(2)],
-  [S.TAPU_KOKO, beatType(T.ELECTRIC, 1)],
-  [S.TAPU_LELE, beatType(T.FAIRY, 1)],
-  [S.TAPU_BULU, catchType(T.GRASS, 6)],
-  [S.TAPU_FINI, beatType(T.WATER, 1)],
-  [S.COSMOG, eggs(3)],
-  [S.NIHILEGO, catchType(T.POISON, 6)],
-  [S.BUZZWOLE, catchType(T.BUG, 6)],
-  [S.PHEROMOSA, catchType(T.BUG, 9)],
-  [S.XURKITREE, beatType(T.ELECTRIC, 3)],
-  [S.CELESTEELA, catchType(T.FLYING, 10)],
-  [S.KARTANA, beatType(T.GRASS, 2)],
-  [S.GUZZLORD, catchType(T.DARK, 8)],
-  [S.NECROZMA, flawless(6)],
-  [S.MAGEARNA, winWith(T.STEEL)],
-  [S.MARSHADOW, catchType(T.GHOST, 6)],
-  [S.POIPOLE, catchType(T.POISON, 3)],
-  [S.STAKATAKA, beatType(T.ROCK, 2)],
-  [S.BLACEPHALON, catchType(T.GHOST, 4)],
-  [S.ZERAORA, winWith(T.ELECTRIC)],
-  [S.MELTAN, catchType(T.STEEL, 7)],
+  [S.TYPE_NULL, winWithLegendary(T.NORMAL)],
+  [S.TAPU_KOKO, winWithLegendary(T.ELECTRIC)],
+  [S.TAPU_LELE, teamOf(T.FAIRY)],
+  [S.TAPU_BULU, teamOf(T.GRASS)],
+  [S.TAPU_FINI, winWithLegendary(T.WATER)],
+  [S.COSMOG, startWith(T.PSYCHIC)],
+  [S.NIHILEGO, startWith(T.POISON, 3)],
+  [S.BUZZWOLE, teamOf(T.BUG)],
+  [S.PHEROMOSA, winWithLegendary(T.BUG)],
+  [S.XURKITREE, startWith(T.ELECTRIC)],
+  [S.CELESTEELA, winWithLegendary(T.STEEL)],
+  [S.KARTANA, teamOf(T.STEEL)],
+  [S.GUZZLORD, winWithLegendary(T.DRAGON)],
+  [S.NECROZMA, startWith(T.PSYCHIC, 1)],
+  [S.MAGEARNA, teamOf(T.FAIRY, 3)],
+  [S.MARSHADOW, startTwice(T.GHOST)],
+  [S.POIPOLE, startWith(T.POISON)],
+  [S.STAKATAKA, winWithLegendary(T.ROCK)],
+  [S.BLACEPHALON, winWithLegendary(T.GHOST)],
+  [S.ZERAORA, teamOf(T.ELECTRIC, 3)],
+  [S.MELTAN, startWith(T.STEEL)],
 
   // Galar and Hisui
-  [S.ZACIAN, winLosing(1)],
-  [S.ZAMAZENTA, winLosing(2)],
-  [S.ETERNATUS, winWith(T.POISON)],
-  [S.KUBFU, catchType(T.FIGHTING, 3)],
-  [S.ZARUDE, beatType(T.GRASS, 3)],
-  [S.REGIELEKI, catchType(T.ELECTRIC, 11)],
-  [S.REGIDRAGO, catchType(T.DRAGON, 6)],
-  [S.GLASTRIER, catchType(T.ICE, 7)],
-  [S.SPECTRIER, beatType(T.GHOST, 1)],
-  [S.CALYREX, flawless(7)],
-  [S.ENAMORUS, catchType(T.FAIRY, 7)],
-  [S.GALAR_ARTICUNO, beatType(T.ICE, 2)],
-  [S.GALAR_ZAPDOS, beatType(T.FLYING, 1)],
-  [S.GALAR_MOLTRES, beatType(T.DARK, 1)],
+  [S.ZACIAN, fullTeamOf(T.FAIRY)],
+  [S.ZAMAZENTA, startWith(T.FIGHTING, 1)],
+  [S.ETERNATUS, winLosing(2)],
+  [S.KUBFU, startWith(T.FIGHTING)],
+  [S.ZARUDE, startTwice(T.DARK)],
+  [S.REGIELEKI, teamOf(T.ELECTRIC)],
+  [S.REGIDRAGO, teamOf(T.DRAGON)],
+  [S.GLASTRIER, startTwice(T.ICE)],
+  [S.SPECTRIER, startWith(T.GHOST, 3)],
+  [S.CALYREX, fullTeamOf(T.PSYCHIC)],
+  [S.ENAMORUS, startWith(T.FAIRY, 3)],
+  [S.GALAR_ARTICUNO, winWithLegendary(T.FLYING)],
+  [S.GALAR_ZAPDOS, startWith(T.FIGHTING, 3)],
+  [S.GALAR_MOLTRES, startWith(T.DARK, 3)],
 
   // Paldea
-  [S.GREAT_TUSK, beatType(T.GROUND, 1)],
-  [S.SCREAM_TAIL, beatType(T.FAIRY, 2)],
-  [S.BRUTE_BONNET, catchType(T.GRASS, 14)],
-  [S.FLUTTER_MANE, beatType(T.GHOST, 3)],
-  [S.SLITHER_WING, beatType(T.BUG, 1)],
-  [S.SANDY_SHOCKS, beatType(T.GROUND, 2)],
-  [S.IRON_TREADS, beatType(T.STEEL, 2)],
-  [S.IRON_BUNDLE, beatType(T.ICE, 3)],
-  [S.IRON_HANDS, beatType(T.FIGHTING, 1)],
-  [S.IRON_JUGULIS, beatType(T.DARK, 2)],
-  [S.IRON_MOTH, beatType(T.POISON, 1)],
-  [S.IRON_THORNS, catchType(T.ROCK, 11)],
-  [S.WO_CHIEN, flawless(1)],
-  [S.CHIEN_PAO, flawless(2)],
-  [S.TING_LU, flawless(3)],
-  [S.CHI_YU, flawless(4)],
-  [S.ROARING_MOON, beatType(T.DRAGON, 3)],
-  [S.IRON_VALIANT, beatType(T.FIGHTING, 3)],
-  [S.KORAIDON, winWith(T.FIGHTING)],
-  [S.MIRAIDON, flawless(8)],
-  [S.WALKING_WAKE, beatType(T.WATER, 4)],
-  [S.IRON_LEAVES, winWith(T.GRASS)],
-  [S.OKIDOGI, beatType(T.POISON, 2)],
-  [S.MUNKIDORI, catchType(T.POISON, 9)],
-  [S.FEZANDIPITI, catchType(T.FAIRY, 10)],
-  [S.OGERPON, eliteFour(3)],
-  [S.GOUGING_FIRE, beatType(T.FIRE, 4)],
-  [S.RAGING_BOLT, beatType(T.ELECTRIC, 4)],
-  [S.IRON_BOULDER, winWith(T.ROCK)],
-  [S.IRON_CROWN, beatType(T.STEEL, 3)],
+  [S.GREAT_TUSK, teamOf(T.GROUND)],
+  [S.SCREAM_TAIL, winWithLegendary(T.FAIRY)],
+  [S.BRUTE_BONNET, winWithLegendary(T.GRASS)],
+  [S.FLUTTER_MANE, teamOf(T.GHOST)],
+  [S.SLITHER_WING, startWith(T.BUG, 3)],
+  [S.SANDY_SHOCKS, winWithLegendary(T.GROUND)],
+  [S.IRON_TREADS, startWith(T.GROUND, 3)],
+  [S.IRON_BUNDLE, winWithLegendary(T.ICE)],
+  [S.IRON_HANDS, teamOf(T.FIGHTING)],
+  [S.IRON_JUGULIS, teamOf(T.DARK)],
+  [S.IRON_MOTH, winWithLegendary(T.FIRE)],
+  [S.IRON_THORNS, teamOf(T.ROCK)],
+  [S.WO_CHIEN, winWithLegendary(T.DARK)],
+  [S.CHIEN_PAO, teamOf(T.ICE)],
+  [S.TING_LU, startWith(T.DARK)],
+  [S.CHI_YU, startWith(T.FIRE)],
+  [S.ROARING_MOON, startWith(T.DRAGON, 3)],
+  [S.IRON_VALIANT, startTwice(T.FAIRY)],
+  [S.KORAIDON, teamOf(T.FIGHTING, 3)],
+  [S.MIRAIDON, startWith(T.ELECTRIC, 1)],
+  [S.WALKING_WAKE, startTwice(T.WATER)],
+  [S.IRON_LEAVES, startTwice(T.GRASS)],
+  [S.OKIDOGI, winWithLegendary(T.FIGHTING)],
+  [S.MUNKIDORI, winWithLegendary(T.POISON)],
+  [S.FEZANDIPITI, teamOf(T.POISON)],
+  [S.OGERPON, startWith(T.GRASS)],
+  [S.GOUGING_FIRE, startTwice(T.FIRE)],
+  [S.RAGING_BOLT, startTwice(T.ELECTRIC)],
+  [S.IRON_BOULDER, teamOf(T.ROCK, 3)],
+  [S.IRON_CROWN, startTwice(T.STEEL)],
   [S.TERAPAGOS, wins(5)],
-  [S.PECHARUNT, evilTeams(3)],
-  [S.BLOODMOON_URSALUNA, catchType(T.GROUND, 5)],
+  [S.PECHARUNT, teamOf(T.POISON, 3)],
+  [S.BLOODMOON_URSALUNA, startWith(T.GROUND)],
 ];
 
 export const POKELOCKE_ACHIEVEMENTS: readonly PokelockeAchievement[] = GOALS.map(([speciesId, goal]) => ({

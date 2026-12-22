@@ -4,14 +4,17 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defaultStarterSpecies } from "#app/constants";
+import { defaultStarterSpecies, PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { speciesStarterCosts } from "#balance/starters";
+import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
+import { isLegendary } from "#pokelocke/content/legendaries";
 import {
   getAchievementFor,
+  LEGEND_LOSS_LIMITS,
   POKELOCKE_ACHIEVEMENTS,
   type PokelockeAchievement,
-  WIN_LOSS_LIMITS,
+  THEMED_TEAM_SIZE,
 } from "#pokelocke/rules/achievements";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import type { PokelockeBattlePlan } from "#pokelocke/run/run-progress";
@@ -62,11 +65,8 @@ export function recordCatches(system: PokelockeSystemData, session: PokelockeSes
       continue;
     }
     countedCatchRouteIds.push(routeNodeId);
-    const { type1, type2 } = getPokemonSpecies(familyId);
-    for (const type of new Set([type1, type2])) {
-      if (type !== null) {
-        count(system, `caught-type-${type}`);
-      }
+    for (const type of getTypes(familyId)) {
+      count(system, `caught-type-${type}`);
     }
     if (count(system, "caught-total") % CATCHES_PER_EGG === 0) {
       const speciesId = hatchEgg(system, session);
@@ -78,42 +78,72 @@ export function recordCatches(system: PokelockeSystemData, session: PokelockeSes
   return [...events, ...claimAchievements(system)];
 }
 
-/** Count a cleared stage of the run towards achievements. Call once for each battle that ends a stage. */
+/**
+ * Count a cleared stage of the run towards achievements. Call once for each battle that ends a stage.
+ * @param team - The Pokemon still in the party
+ */
 export function recordClearedNode(
   system: PokelockeSystemData,
   session: PokelockeSessionData,
   { node }: PokelockeBattlePlan,
+  team: readonly SpeciesId[],
 ): PokelockeUnlockEvent[] {
-  const losses = session.deathBox.length;
   count(system, `clear-${node.id}`);
-
-  // Each Elite Four member is a single battle, so their types are only known from the plan.
-  const types = node.kind === PokelockeNodeKind.ELITE_FOUR ? session.generatedPlan.eliteFourTypes : [node.type];
-  for (const type of types) {
-    if (type !== undefined && node.kind !== PokelockeNodeKind.CHAMPION) {
-      count(system, `beat-type-${type}`);
-    }
-  }
-
-  if (node.badgeNumber && losses === 0) {
-    raise(system, "flawless-badges", node.badgeNumber);
-  }
   if (node.kind === PokelockeNodeKind.VICTORY_ROAD) {
     count(system, "reach-elite-four");
   }
   if (node.kind === PokelockeNodeKind.CHAMPION) {
-    for (const limit of WIN_LOSS_LIMITS.filter(maximum => losses <= maximum)) {
-      count(system, `win-losing-${limit}`);
-    }
-    // The starter's family is recorded before any catch.
-    const { type1, type2 } = getPokemonSpecies(session.caughtFamilies[0]);
-    for (const type of new Set([type1, type2])) {
-      if (type !== null) {
-        count(system, `win-type-${type}`);
-      }
-    }
+    recordLegendaryWin(system, session, team);
   }
   return claimAchievements(system);
+}
+
+/** Count a win towards the achievements for legendaries, if the player caught one along the way. */
+function recordLegendaryWin(
+  system: PokelockeSystemData,
+  session: PokelockeSessionData,
+  team: readonly SpeciesId[],
+): void {
+  const legendaries = session.routeCatchLedger
+    .filter(({ caught, speciesId }) => caught && isLegendary(getPokemonSpecies(speciesId)))
+    .map(({ speciesId }) => speciesId);
+  if (legendaries.length === 0) {
+    return;
+  }
+
+  const limits = LEGEND_LOSS_LIMITS.filter(maximum => session.deathBox.length <= maximum);
+  const countWithLosses = (counter: string) => {
+    count(system, counter);
+    for (const limit of limits) {
+      count(system, `${counter}-losing-${limit}`);
+    }
+  };
+
+  count(system, "legend-wins");
+  for (const limit of limits) {
+    count(system, `legend-losing-${limit}`);
+  }
+  // The starter's family is recorded before any catch.
+  for (const type of getTypes(session.caughtFamilies[0])) {
+    countWithLosses(`legend-start-${type}`);
+  }
+  for (const type of new Set(team.flatMap(getTypes))) {
+    const members = team.filter(speciesId => getTypes(speciesId).includes(type));
+    if (members.length >= THEMED_TEAM_SIZE) {
+      countWithLosses(`legend-team-${type}`);
+    }
+    if (members.length >= PLAYER_PARTY_MAX_SIZE) {
+      count(system, `legend-full-team-${type}`);
+    }
+    if (members.some(speciesId => legendaries.includes(speciesId))) {
+      count(system, `legend-of-type-${type}`);
+    }
+  }
+}
+
+function getTypes(speciesId: SpeciesId): PokemonType[] {
+  const { type1, type2 } = getPokemonSpecies(speciesId);
+  return type2 === null || type2 === type1 ? [type1] : [type1, type2];
 }
 
 function claimAchievements(system: PokelockeSystemData): PokelockeUnlockEvent[] {
@@ -146,8 +176,4 @@ function count(system: PokelockeSystemData, counter: string): number {
   const total = getProgress(system, counter) + 1;
   system.achievementProgress[counter] = total;
   return total;
-}
-
-function raise(system: PokelockeSystemData, counter: string, value: number): void {
-  system.achievementProgress[counter] = Math.max(getProgress(system, counter), value);
 }

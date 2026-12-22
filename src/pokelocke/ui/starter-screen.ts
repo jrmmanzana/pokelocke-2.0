@@ -264,8 +264,9 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
 
     const { speciesId, source, note } = option;
     const species = getPokemonSpecies(speciesId);
-    this.text(113, 157, SOURCE_NAMES[source], 54, TextStyle.SUMMARY_GOLD);
-    this.text(113, 166, note, 54, TextStyle.MESSAGE);
+    this.text(113, 155, SOURCE_NAMES[source], 48, TextStyle.SUMMARY_GOLD);
+    // Up to two lines
+    this.text(113, 162, note, 48, TextStyle.MESSAGE).setWordWrapWidth(1220).setLineSpacing(-6);
     this.text(6, 2, `No. ${`${speciesId % 2000}`.padStart(4, "0")}`, 54, TextStyle.MESSAGE);
     this.text(53, 91, species.name, 72, TextStyle.MESSAGE).setOrigin(0.5, 0);
     [species.type1, species.type2]

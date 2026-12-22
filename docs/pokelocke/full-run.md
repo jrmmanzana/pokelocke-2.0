@@ -95,7 +95,10 @@ box does to move Pokemon. Ask for confirmation only when the player may have for
 
 - One Pokemon caught in the last run can be a starter in the next. With several to choose from, the player picks one
   before the starter list opens. It is replaced after every run.
-- Achievements unlock starters for good. Every legendary has one.
+- Achievements unlock starters for good. Every legendary has one, and each takes a win in a run where the player caught
+  a legendary, under a condition of its own: the starter's type, the types on the winning team, few losses or several
+  wins. The stronger the legendary, the harder the condition.
+- Opponents' held items are not shown. The town only says how many of a boss's Pokemon hold one.
 - Every fifth catch (`CATCHES_PER_EGG`) is an egg that unlocks a random other starter for good.
 - Progress adds up across runs. A route's catch counts once, even if the save is reloaded.
 
