@@ -3,8 +3,10 @@ import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { type EvolutionItem, pokemonEvolutions } from "#balance/pokemon-evolutions";
 import { allMoves } from "#data/data-lists";
+import { BiomeId } from "#enums/biome-id";
 import { LearnMoveType } from "#enums/learn-move-type";
 import { UiMode } from "#enums/ui-mode";
+import { getBiomeKey } from "#field/arena";
 import type { PlayerPokemon } from "#field/pokemon";
 import { useMedicineMenu } from "#phases/pokelocke-medicine-phase";
 import {
@@ -72,6 +74,7 @@ export class PokelockeTownPhase extends Phase {
 
     if (this.arriving) {
       this.session.progress.inPrep = true;
+      await this.enterTown();
       await this.save();
       if (next?.node.kind === PokelockeNodeKind.ELITE_FOUR) {
         await say(
@@ -149,6 +152,23 @@ export class PokelockeTownPhase extends Phase {
       this.session.progress.visitedTownNodeIds.push(next.node.id);
     }
     return true;
+  }
+
+  /** Fade from the last battlefield, if there was one, to the town itself. */
+  private async enterTown(): Promise<void> {
+    const { ui, arena, arenaBg, arenaPlayer, arenaEnemy, currentBattle } = globalScene;
+    if (globalScene.pokelockeStaged && arena.biomeId !== BiomeId.TOWN) {
+      await ui.fadeOut(400);
+      // Only hidden: the next biome switch still slides the trainer away and destroys it.
+      currentBattle.trainer?.setVisible(false);
+      globalScene.newArena(BiomeId.TOWN);
+      arenaBg.setTexture(`${getBiomeKey(BiomeId.TOWN)}_bg`);
+      arenaPlayer.setBiome(BiomeId.TOWN);
+      arenaEnemy.setBiome(BiomeId.TOWN);
+      await ui.fadeIn(400);
+    }
+    globalScene.updateBiomeWaveText();
+    globalScene.playBgm();
   }
 
   private async save(): Promise<void> {
@@ -534,7 +554,7 @@ export class PokelockeTownPhase extends Phase {
     const { session } = this;
     const challenge = getNextChallenge(session);
     const lines = [
-      "Town",
+      `Town   ${price(globalScene.money)}`,
       `Badges: ${session.badges}/8   Level cap: ${session.currentLevelCap}`,
       `Next: ${challenge?.label ?? "???"}${challenge?.type === undefined ? "" : ` (${getTypeName(challenge.type)})`}`,
       `Party: ${globalScene.getPlayerParty().length}   Box: ${session.livingBox.length}   Lost: ${session.deathBox.length}`,

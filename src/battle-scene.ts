@@ -2170,14 +2170,17 @@ export class BattleScene extends SceneBase {
   }
 
   updateBiomeWaveText(): void {
-    const pokelockeBattle = getCurrentPokelockeBattle();
+    const isInTown = this.pokelocke?.progress.inPrep;
+    const pokelockeBattle = isInTown ? null : getCurrentPokelockeBattle();
     const isBoss = pokelockeBattle
       ? pokelockeBattle.step.trainer?.threatBand === "boss"
       : !(this.currentBattle.waveIndex % 10);
     const biomeString: string = getBiomeName(this.arena.biomeId);
     this.fieldUI.moveAbove(this.biomeWaveText, this.luckText);
     this.biomeWaveText
-      .setText(biomeString + " - " + (pokelockeBattle?.node.label ?? this.currentBattle.waveIndex.toString()))
+      .setText(
+        isInTown ? biomeString : `${biomeString} - ${pokelockeBattle?.node.label ?? this.currentBattle.waveIndex}`,
+      )
       .setColor(isBoss ? "#f89890" : "#ffffff")
       .setShadowColor(isBoss ? "#984038" : "#636363")
       .setVisible(true);
@@ -2393,7 +2396,8 @@ export class BattleScene extends SceneBase {
 
     bgmName = timedEventManager.getEventBgmReplacement(bgmName);
 
-    if (this.bgm && bgmName === this.bgm.key) {
+    // A track that was faded out may have been destroyed, in which case it has to be loaded again
+    if (this.bgm && !this.bgm.pendingRemove && bgmName === this.bgm.key) {
       if (!this.bgm.isPlaying) {
         this.bgm.play({
           volume: this.masterVolume * this.bgmVolume,
