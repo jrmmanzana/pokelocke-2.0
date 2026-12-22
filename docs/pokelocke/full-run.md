@@ -65,6 +65,12 @@ A full run is 87 battles against about 210 Pokemon. Automated play took roughly 
 and 9 seconds between battles on the default game speed. With 5 to 12 seconds of thought per turn and 2 to 5 minutes per
 town visit, a winning run takes between 2 and 4.5 hours, and around 3 for most players.
 
+## Hosting
+
+`vercel.json` builds in `app` mode, which needs no login or server: saves stay in the player's browser. The assets are too
+large to upload, so `scripts/deploy/fetch-submodules.sh` downloads them during the build at the commits pinned there.
+Update those pins whenever the submodules move. Practice is not part of hosted builds.
+
 ## Held Items
 
 A Pokemon holds one item at most, on both sides. A thief with full hands steals nothing.

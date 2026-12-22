@@ -1,0 +1,8 @@
+# Downloaded during the build instead, see scripts/deploy/fetch-submodules.sh
+/assets
+/locales
+/dist
+/node_modules
+/test
+/.codex
+/.git
