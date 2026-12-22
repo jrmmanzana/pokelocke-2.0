@@ -1,15 +1,17 @@
 import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
+import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import { IS_TEST, isBeta, isDev } from "#constants/app-constants";
 import { SubstituteTag } from "#data/battler-tags";
 import { Gender } from "#data/gender";
 import {
   doPokeballBounceAnim,
-  getCatchOdds,
+  getCriticalCaptureChance,
   getPokeballAtlasKey,
   getPokeballCatchMultiplier,
   getPokeballTintColor,
 } from "#data/pokeball";
+import { getStatusEffectCatchRateMultiplier } from "#data/status-effect";
 import { BattlerIndex } from "#enums/battler-index";
 import { ChallengeType } from "#enums/challenge-type";
 import type { PokeballType } from "#enums/pokeball";
@@ -64,14 +66,25 @@ export class AttemptCapturePhase extends PokemonPhase {
 
     this.originalY = pokemon.y;
 
+    const _3m = 3 * pokemon.getMaxHp();
+    const _2h = 2 * pokemon.hp;
+    const catchRate = pokemon.species.catchRate;
     const pokeballMultiplier = getPokeballCatchMultiplier(this.pokeballType);
-    const { modifiedCatchRate, shakeProbability, criticalCaptureChance } = getCatchOdds(pokemon, this.pokeballType);
+    const statusMultiplier = pokemon.status ? getStatusEffectCatchRateMultiplier(pokemon.status.effect) : 1;
+    const shinyMultiplier = pokemon.isShiny() ? timedEventManager.getShinyCatchMultiplier() : 1;
+    const modifiedCatchRate = Math.round(
+      (((_3m - _2h) * catchRate * pokeballMultiplier) / _3m) * statusMultiplier * shinyMultiplier,
+    );
+    const shakeProbability = Math.round(65536 / Math.pow(255 / modifiedCatchRate, 0.1875)); // Formula taken from gen 6
+    const criticalCaptureChance = getCriticalCaptureChance(modifiedCatchRate);
 
     if ((isBeta || isDev) && !IS_TEST) {
       console.log(
-        "Base Catch Rate: %d\nBall Mult: %d\nModified Catch Rate: %d\nShake Probability: %d\nCritical Catch Chance: %d",
-        pokemon.species.catchRate,
+        "Base Catch Rate: %d\nBall Mult: %d\nStatus Mult: %d\nShiny Bonus: %d\nModified Catch Rate: %d\nShake Probability: %d\nCritical Catch Chance: %d",
+        catchRate,
         pokeballMultiplier,
+        statusMultiplier,
+        shinyMultiplier,
         modifiedCatchRate,
         shakeProbability,
         criticalCaptureChance,

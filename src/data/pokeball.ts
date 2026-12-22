@@ -1,8 +1,5 @@
-import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
-import { getStatusEffectCatchRateMultiplier } from "#data/status-effect";
 import { PokeballType } from "#enums/pokeball";
-import type { Pokemon } from "#field/pokemon";
 import { NumberHolder } from "#utils/common";
 import i18next from "i18next";
 
@@ -110,44 +107,6 @@ export function getCriticalCaptureChance(modifiedCatchRate: number): number {
               ? 0.5
               : 0;
   return Math.floor((catchingCharmMultiplier.value * dexMultiplier * Math.min(255, modifiedCatchRate)) / 6);
-}
-
-/** How likely each part of a throw is to go well. */
-export interface CatchOdds {
-  modifiedCatchRate: number;
-  /** Out of 65536, for each shake */
-  shakeProbability: number;
-  /** Out of 256 */
-  criticalCaptureChance: number;
-}
-
-/** Work out the odds of a throw at a Pokemon in its current state. Not meaningful for a Master Ball. */
-export function getCatchOdds(pokemon: Pokemon, ball: PokeballType): CatchOdds {
-  const _3m = 3 * pokemon.getMaxHp();
-  const _2h = 2 * pokemon.hp;
-  const statusMultiplier = pokemon.status ? getStatusEffectCatchRateMultiplier(pokemon.status.effect) : 1;
-  const shinyMultiplier = pokemon.isShiny() ? timedEventManager.getShinyCatchMultiplier() : 1;
-  const modifiedCatchRate = Math.round(
-    (((_3m - _2h) * pokemon.species.catchRate * getPokeballCatchMultiplier(ball)) / _3m)
-      * statusMultiplier
-      * shinyMultiplier,
-  );
-  return {
-    modifiedCatchRate,
-    shakeProbability: Math.round(65536 / Math.pow(255 / modifiedCatchRate, 0.1875)), // Formula taken from gen 6
-    criticalCaptureChance: getCriticalCaptureChance(modifiedCatchRate),
-  };
-}
-
-/** @returns The chance from 0 to 1 that a throw catches the Pokemon: three shakes, or just one if it is critical */
-export function getCatchChance(pokemon: Pokemon, ball: PokeballType): number {
-  if (ball === PokeballType.MASTER_BALL) {
-    return 1;
-  }
-  const { modifiedCatchRate, shakeProbability, criticalCaptureChance } = getCatchOdds(pokemon, ball);
-  const shake = Math.min(shakeProbability / 65536, 1);
-  const critical = Math.min(criticalCaptureChance / 256, 1);
-  return critical * shake + (1 - critical) * (modifiedCatchRate >= 255 ? 1 : shake ** 3);
 }
 
 // TODO: fix Function annotations

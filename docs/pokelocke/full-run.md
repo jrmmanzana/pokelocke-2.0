@@ -134,7 +134,6 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   for opponents. Later moves cost more.
 - Opponents never have one-hit knockout moves. Before badge 3 they do not have Explosion, Destiny Bond and the like
   either (`rules/fair-moves.ts`).
-- The ball menu shows the real chance of each ball, from the same formula as the throw (`getCatchChance`).
 - An evolution can be stopped. The PC offers it again at any level.
 - Levelling up never asks about moves. Moves fill empty slots, and the rest wait in the PC's move screen.
 - Two routes run back to back without a town visit.
