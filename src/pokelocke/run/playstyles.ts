@@ -34,7 +34,7 @@ export interface Playstyle {
   roles: readonly string[];
   /** Moves that everybody should know one of, for each list. */
   moves: readonly (readonly MoveId[])[];
-  /** The same for whoever comes out first. */
+  /** The same for whoever comes out first, if that is somebody with a job of its own. */
   leadMoves: readonly (readonly MoveId[])[];
 }
 
@@ -71,6 +71,11 @@ const PIVOTS = [
   MoveId.PARTING_SHOT,
   MoveId.TELEPORT,
   MoveId.CHILLY_RECEPTION,
+] as const;
+
+const STALLING = [
+  [MoveId.TOXIC, MoveId.WILL_O_WISP, MoveId.LEECH_SEED, MoveId.THUNDER_WAVE],
+  [...RECOVERY, MoveId.BANEFUL_BUNKER, MoveId.SPIKY_SHIELD, MoveId.PROTECT],
 ] as const;
 
 const BALANCED: Playstyle = {
@@ -126,11 +131,8 @@ export const PLAYSTYLES: Readonly<Record<PlaystyleId, Playstyle>> = {
     caution: 1.3,
     setupRisk: 0.25,
     roles: ["Bulky Support", "Bulky Setup", "Bulky Attacker"],
-    moves: [
-      [MoveId.TOXIC, MoveId.WILL_O_WISP, MoveId.LEECH_SEED, MoveId.THUNDER_WAVE],
-      [...RECOVERY, MoveId.BANEFUL_BUNKER, MoveId.SPIKY_SHIELD, MoveId.PROTECT],
-    ],
-    leadMoves: [HAZARDS],
+    moves: STALLING,
+    leadMoves: [HAZARDS, ...STALLING],
   },
   // Always the right Pokemon in front
   pivot: {
@@ -147,6 +149,11 @@ export const PLAYSTYLES: Readonly<Record<PlaystyleId, Playstyle>> = {
   sand: createWeatherStyle("sand", WeatherType.SANDSTORM, MoveId.SANDSTORM),
   snow: createWeatherStyle("snow", WeatherType.SNOW, MoveId.SNOWSCAPE),
 };
+
+/** What a member of the team should know, one of each list. */
+export function getWantedMoves({ moves, leadMoves }: Playstyle, isLead: boolean): readonly (readonly MoveId[])[] {
+  return isLead && leadMoves.length > 0 ? leadMoves : moves;
+}
 
 /** The ways in which a specialist of a type may play. Which one it is differs from run to run. */
 export const PLAYSTYLES_BY_TYPE: Readonly<Partial<Record<PokemonType, readonly PlaystyleId[]>>> = {

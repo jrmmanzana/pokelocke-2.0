@@ -22,6 +22,7 @@ import {
   POKELOCKE_GYM_TYPE_POOL,
   VICTORY_ROAD_LEVEL_CAP,
 } from "#pokelocke/content/gym-plan";
+import { pickPlaystyle, pickPlaystyleTeam } from "#pokelocke/content/playstyle-teams";
 import { getRouteItemRewardPoolSize } from "#pokelocke/content/route-item-rewards";
 import { getFinalForm, getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
 import {
@@ -37,6 +38,7 @@ import {
   ROUTE_TRAINERS,
   VETERAN_TRAINERS,
 } from "#pokelocke/content/trainer-plan";
+import { FREE_PLAYSTYLES, PLAYSTYLES_BY_TYPE, type PlaystyleId } from "#pokelocke/run/playstyles";
 import { moveToPlan, undoRestart } from "#pokelocke/run/resume";
 import { planRoutes, type RouteSpot } from "#pokelocke/run/route-plan";
 import {
@@ -78,6 +80,8 @@ export interface TrainerOptions {
   /** Type the ace Terastallizes into; `"own"` is its first type. */
   aceTera?: PokemonType | "own";
   isPair?: boolean;
+  /** The ways in which a boss may play; one of them is picked, and the team built around it. */
+  playstyles?: readonly PlaystyleId[] | undefined;
 }
 
 export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPlan {
@@ -270,6 +274,7 @@ function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number,
           heldItems: GYM_LEADER_HELD_ITEMS[gymIndex],
           badges: gymIndex,
           minTotal: gymIndex >= 6 ? 470 : gymIndex >= 3 ? 440 : 0,
+          playstyles: PLAYSTYLES_BY_TYPE[gymType],
           ...(badgeNumber >= FIRST_TERA_BADGE ? { aceTera: gymType } : {}),
         }),
       ),
@@ -314,6 +319,7 @@ function createEvilTeam(picker: SeededPicker, team: EvilTeamProfile): PokelockeN
         heldItems,
         badges: EVIL_TEAM_AFTER_BADGE,
         minTotal: 440,
+        ...(trainerType === team.boss ? { playstyles: FREE_PLAYSTYLES } : {}),
       }),
     );
 
@@ -382,6 +388,7 @@ function createEliteFour(picker: SeededPicker, types: PokemonType[]): PokelockeN
           badges: 8,
           minTotal: 480,
           aceTera: type,
+          playstyles: PLAYSTYLES_BY_TYPE[type],
         }),
       ),
       // There is no town until the end, and running out of potions should not decide the finale.
@@ -411,6 +418,7 @@ function createChampion(picker: SeededPicker): PokelockeNodePlan {
           badges: 8,
           minTotal: 510,
           aceTera: "own",
+          playstyles: FREE_PLAYSTYLES,
         }),
       ),
     ],
@@ -438,7 +446,12 @@ export function createTrainer(picker: SeededPicker, options: TrainerOptions): Po
   const pool = getTrainerSpeciesPool(types, maxCost, options.minTotal).filter(
     speciesId => !signatures.includes(speciesId),
   );
-  const species = [...picker.pickUnique(pool, levels.length - signatures.length), ...signatures];
+  const playstyle = options.playstyles && pickPlaystyle(picker, options.playstyles, [...signatures, ...pool]);
+  // A pair takes turns owning the slots, so its team stays as it was dealt out.
+  const species =
+    playstyle && !options.isPair
+      ? pickPlaystyleTeam(picker, playstyle, signatures, pool, levels.length)
+      : [...picker.pickUnique(pool, levels.length - signatures.length), ...signatures];
 
   const team: PokelockeTeamMember[] = species.map((speciesId, index) => ({ speciesId, level: levels[index] }));
   // The ace gets first pick, then the team member before it, and so on.
@@ -459,6 +472,7 @@ export function createTrainer(picker: SeededPicker, options: TrainerOptions): Po
     female: picker.nextInt(2) === 1,
     ...(options.isPair ? { isPair: true } : {}),
     ...(typeHint === undefined ? {} : { typeHint }),
+    ...(playstyle === undefined ? {} : { playstyle }),
     team,
   };
 }

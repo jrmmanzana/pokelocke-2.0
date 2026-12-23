@@ -5,6 +5,7 @@
  */
 
 import { pokemonEvolutions } from "#balance/pokemon-evolutions";
+import { pokemonSpeciesLevelMoves } from "#balance/pokemon-level-moves";
 import { speciesTmMoves } from "#balance/tms";
 import { allMoves } from "#data/data-lists";
 import type { AbilityId } from "#enums/ability-id";
@@ -14,6 +15,7 @@ import type { SpeciesId } from "#enums/species-id";
 import type { Pokemon } from "#field/pokemon";
 import { isUnfairMove } from "#pokelocke/rules/fair-moves";
 import { getReminderLevel } from "#pokelocke/rules/move-levels";
+import { getWantedMoves, PLAYSTYLES, type Playstyle, WEATHER_USES } from "#pokelocke/run/playstyles";
 import type { SeededPicker } from "#pokelocke/run/seeded-picker";
 import type { Move } from "#types/move-types";
 import data from "../data/competitive-sets.json";
@@ -51,7 +53,7 @@ const MAX_MOVES = 4;
 /** A set that needs more changes than this to suit its level has lost its point. */
 const MAX_REPLACEMENTS = 1;
 
-/** The AI does not know yet how to stall or when to set hazards, so it only gets these if there is nothing else. */
+/** Only for bosses whose playstyle asks for them, or if there is nothing else. */
 const SUPPORT_ROLES: readonly string[] = ["Bulky Support", "Fast Support"];
 const SETUP_ROLES: readonly string[] = ["Setup Sweeper", "Bulky Setup", "Fast Bulky Setup"];
 
@@ -64,19 +66,42 @@ export function getSpeciesSets(speciesId: SpeciesId): SpeciesSets | undefined {
 /**
  * Build a competitive set that a Pokemon can have at its level.
  * It uses the sets of its species, or else those of what it evolves into.
+ * @param isLead - Whether it is the first of its team to come out
  * @returns `null` if no set suits it, in which case it should keep the moves that the game generates
  */
-export function buildCompetitiveSet(pokemon: Pokemon, picker: SeededPicker): CompetitiveSet | null {
+export function buildCompetitiveSet(
+  pokemon: Pokemon,
+  picker: SeededPicker,
+  style: Playstyle = PLAYSTYLES.balanced,
+  isLead = false,
+): CompetitiveSet | null {
   const { speciesId } = pokemon.species;
+  const own = speciesSets[speciesId]?.sets ?? [];
+  const borrowed = getEvolutions(speciesId).flatMap(id => speciesSets[id]?.sets ?? []);
+  return pickSet(pokemon, own, picker, style, isLead, false) ?? pickSet(pokemon, borrowed, picker, style, isLead, true);
+}
+
+/** Whether a Pokemon could learn a move at some level, by itself, from a TM or as part of a real set. */
+export function canLearnMove(speciesId: SpeciesId, moveId: MoveId): boolean {
   return (
-    pickSet(pokemon, speciesSets[speciesId]?.sets ?? [], picker, false)
-    ?? pickSet(
-      pokemon,
-      getEvolutions(speciesId).flatMap(id => speciesSets[id]?.sets ?? []),
-      picker,
-      true,
+    !!speciesTmMoves[speciesId]?.includes(moveId)
+    || !!pokemonSpeciesLevelMoves[speciesId]?.some(([, move]) => move === moveId)
+    || [speciesId, ...getEvolutions(speciesId)].some(id =>
+      speciesSets[id]?.sets.some(({ moves }) => moves.includes(moveId)),
     )
   );
+}
+
+/** How well a set suits a playstyle. */
+function rateSet({ role, moves, abilities }: SetTemplate, style: Playstyle, isLead: boolean): number {
+  const wanted = getWantedMoves(style, isLead).filter(list => list.some(moveId => moves.includes(moveId))).length;
+  const weather = style.weatherType === undefined ? undefined : WEATHER_USES[style.weatherType];
+  const isForWeather =
+    !!weather
+    && (abilities.some(ability => weather.setters.includes(ability) || weather.abilities.includes(ability))
+      || moves.some(moveId => weather.moves.includes(moveId)));
+  const isUnwanted = SUPPORT_ROLES.includes(role) && !style.roles.includes(role) && !(isLead && wanted > 0);
+  return 2 * wanted + (isForWeather ? 2 : 0) + (style.roles.includes(role) ? 1 : 0) - (isUnwanted ? 10 : 0);
 }
 
 function getEvolutions(speciesId: SpeciesId): SpeciesId[] {
@@ -88,12 +113,15 @@ function pickSet(
   pokemon: Pokemon,
   templates: readonly SetTemplate[],
   picker: SeededPicker,
+  style: Playstyle,
+  isLead: boolean,
   isBorrowed: boolean,
 ): CompetitiveSet | null {
-  const shuffled = picker.pickUnique(templates, templates.length);
-  const isSupport = ({ role }: SetTemplate) => SUPPORT_ROLES.includes(role);
-  for (const template of [...shuffled.filter(set => !isSupport(set)), ...shuffled.filter(isSupport)]) {
-    const moves = pickMoves(pokemon, template, picker);
+  const ranked = picker
+    .pickUnique(templates, templates.length)
+    .sort((a, b) => rateSet(b, style, isLead) - rateSet(a, style, isLead));
+  for (const template of ranked) {
+    const moves = pickMoves(pokemon, template, picker, getWantedMoves(style, isLead));
     if (moves) {
       return { role: template.role, moves, abilities: template.abilities, isBorrowed };
     }
@@ -113,7 +141,12 @@ export function isMoveAllowed(pokemon: Pokemon, moveId: MoveId): boolean {
   );
 }
 
-function pickMoves(pokemon: Pokemon, { role, moves }: SetTemplate, picker: SeededPicker): MoveId[] | null {
+function pickMoves(
+  pokemon: Pokemon,
+  { role, moves }: SetTemplate,
+  picker: SeededPicker,
+  wanted: readonly (readonly MoveId[])[],
+): MoveId[] | null {
   const size = Math.min(MAX_MOVES, moves.length);
   const allowed = moves.filter(moveId => isMoveAllowed(pokemon, moveId));
   if (allowed.length < size - MAX_REPLACEMENTS) {
@@ -132,6 +165,9 @@ function pickMoves(pokemon: Pokemon, { role, moves }: SetTemplate, picker: Seede
 
   const isStab = (move: Move) => isAttack(move) && pokemon.isOfType(move.type);
   add(isStab);
+  for (const list of wanted) {
+    add(move => list.includes(move.id));
+  }
   if (SETUP_ROLES.includes(role)) {
     add(isSetup);
   }

@@ -14,7 +14,9 @@ import { Trainer } from "#field/trainer";
 import { PokemonMove } from "#moves/pokemon-move";
 import { buildCompetitiveSet } from "#pokelocke/content/competitive-sets";
 import { getLegendaryEncounter, isLegendary } from "#pokelocke/content/legendaries";
+import { teachPlaystyle } from "#pokelocke/content/playstyle-teams";
 import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
+import { PLAYSTYLES, type Playstyle } from "#pokelocke/run/playstyles";
 import { PokelockeNodeKind, type PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { type PokelockeBattlePlan, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
@@ -64,8 +66,12 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
         if (teraType !== undefined) {
           enemy.teraType = teraType;
         }
-        if (hasCompetitiveSet(battle, index)) {
-          giveCompetitiveSet(enemy, `${globalScene.pokelocke?.runSeed}-${opponent.id}-${index}-set`);
+        const style = PLAYSTYLES[opponent.playstyle ?? "balanced"];
+        const isLead = index === 0;
+        const picker = new SeededPicker(`${globalScene.pokelocke?.runSeed}-${opponent.id}-${index}-set`);
+        const hasSet = hasCompetitiveSet(battle, index) && giveCompetitiveSet(enemy, picker, style, isLead);
+        if (opponent.playstyle) {
+          teachPlaystyle(enemy, picker, style, isLead, hasSet);
         }
       } else {
         enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0]);
@@ -95,11 +101,10 @@ export function hasCompetitiveSet({ node, step }: PokelockeBattlePlan, index: nu
 }
 
 /** Without a set that suits its level, a Pokemon keeps the moves that it was created with. */
-function giveCompetitiveSet(enemy: EnemyPokemon, seed: string): void {
-  const picker = new SeededPicker(seed);
-  const set = buildCompetitiveSet(enemy, picker);
+function giveCompetitiveSet(enemy: EnemyPokemon, picker: SeededPicker, style: Playstyle, isLead: boolean): boolean {
+  const set = buildCompetitiveSet(enemy, picker, style, isLead);
   if (!set) {
-    return;
+    return false;
   }
   enemy.moveset = set.moves.map(moveId => new PokemonMove(moveId));
 
@@ -116,6 +121,7 @@ function giveCompetitiveSet(enemy: EnemyPokemon, seed: string): void {
     const isFast = set.role.startsWith("Fast") || set.role === "Setup Sweeper";
     enemy.setNature(isPhysical ? (isFast ? Nature.JOLLY : Nature.ADAMANT) : isFast ? Nature.TIMID : Nature.MODEST);
   }
+  return true;
 }
 
 /** Items are planned before the moves are known, so swap those that would do nothing. */
@@ -161,7 +167,8 @@ export function addPlannedEnemyItems(): void {
     if (!battle || !member.heldItemId || !enemy) {
       return;
     }
-    const itemId = hasCompetitiveSet(battle, index) ? getSuitableItem(member.heldItemId, enemy) : member.heldItemId;
+    const isPlanned = hasCompetitiveSet(battle, index) || !!battle.step.opponent?.playstyle;
+    const itemId = isPlanned ? getSuitableItem(member.heldItemId, enemy) : member.heldItemId;
     const modifier = createHeldItemModifier(itemId, enemy);
     if (modifier) {
       globalScene.addEnemyModifier(modifier, true, true);

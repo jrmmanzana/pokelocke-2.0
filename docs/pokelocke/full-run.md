@@ -67,10 +67,21 @@ The aces of gym leaders, the Elite Four and the Champion get real sets from Poke
 (`content/competitive-sets.ts`), with moves, ability and nature. They are chosen when the battle starts (`run/battle-setup.ts`),
 always the same for a run. A move has to be allowed at the level (`rules/move-levels.ts`); one that is too early is swapped for a
 weaker one of its type. A Pokemon without a set that suits its level keeps its generated moves. That is nearly everybody at gym
-1, under half at gym 4 and hardly anybody from gym 6 on. Support sets are a last resort, because the AI cannot play them yet.
+1, under half at gym 4 and hardly anybody from gym 6 on. Support sets only go to bosses whose playstyle asks for them.
 
 `scripts/pokelocke/import-competitive-sets.js` makes `data/competitive-sets.json` from a pinned version of Showdown.
 `COVERAGE_REPORT=1 pnpm test:silent test/tests/pokelocke/competitive-sets.test.ts` counts who has a set at every gym.
+
+### Playstyles
+
+Gym leaders, the Elite Four, the Champion and the boss of the evil team each have a playstyle (`run/playstyles.ts`): hyper
+offense, stall, pivot, rain, sun, sand, snow or balanced. The type of a boss decides which ones are possible and the seed picks
+one, so a poison gym may stall in one run and rush in the next. All other trainers have none, and use the simpler AI.
+
+A playstyle does three things. It picks the team (`content/playstyle-teams.ts`): the ace stays, whoever of the usual team fits
+stays too, and the rest makes way for species that suit the plan, with somebody in front who can set hazards or bring the
+weather. It picks sets, abilities and moves when the battle starts, never a move too early for the level. And it tells the AI how
+much hazards, setup, status, stalling, pivoting and weather are worth (`run/boss-strategy.ts`). Runs from before have balanced bosses.
 
 ### Double battles
 
