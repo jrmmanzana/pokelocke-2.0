@@ -6,6 +6,7 @@
 
 import { globalScene } from "#app/global-scene";
 import { PokemonType } from "#enums/pokemon-type";
+import { PLAYSTYLES, type Playstyle } from "#pokelocke/run/playstyles";
 import type { PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 
@@ -60,6 +61,11 @@ export function getBossTemper(): BossTemper {
     return TEMPERS[(opponent?.trainerType ?? 1) % TEMPERS.length];
   }
   return TEMPERS[BOLD_TYPES.includes(type) ? 0 : CAREFUL_TYPES.includes(type) ? 2 : 1];
+}
+
+/** Bosses from before there were playstyles are balanced. */
+export function getPlaystyle(): Playstyle {
+  return PLAYSTYLES[getOpponent()?.playstyle ?? "balanced"];
 }
 
 /** The type a team member turns into as soon as it is sent out, if the plan says so. */

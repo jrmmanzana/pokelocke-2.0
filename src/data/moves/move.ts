@@ -3579,7 +3579,7 @@ export class BypassBurnDamageReductionAttr extends MoveAttr {
 }
 
 export class WeatherChangeAttr extends MoveEffectAttr {
-  private readonly weatherType: WeatherType;
+  public readonly weatherType: WeatherType;
 
   constructor(weatherType: WeatherType) {
     super();
@@ -7223,7 +7223,7 @@ export class RevivalBlessingAttr extends MoveEffectAttr {
 }
 
 export class ForceSwitchOutAttr extends MoveEffectAttr {
-  private readonly selfSwitch: boolean;
+  public readonly selfSwitch: boolean;
   private readonly switchType: SwitchType;
 
   constructor(selfSwitch = false, switchType: SwitchType = SwitchType.SWITCH) {

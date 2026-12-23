@@ -8,6 +8,7 @@ import type { BiomeId } from "#enums/biome-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import type { TrainerType } from "#enums/trainer-type";
+import type { PlaystyleId } from "#pokelocke/run/playstyles";
 
 export enum PokelockeNodeKind {
   ROUTE = "route",
@@ -58,6 +59,8 @@ export interface PokelockeTrainerPlan {
   nameKey?: string;
   partnerNameKey?: string | undefined;
   typeHint?: PokemonType;
+  /** How a boss plays. Missing for everybody else, and in older runs. */
+  playstyle?: PlaystyleId;
   team: PokelockeTeamMember[];
 }
 

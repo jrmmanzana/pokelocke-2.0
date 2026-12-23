@@ -22,7 +22,9 @@ import { Move } from "#moves/move";
 import { getMoveTargets } from "#moves/move-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
 import { getFirstStrikeChance, getKnockoutChance, getPressure } from "#pokelocke/run/battle-odds";
-import { getBossTemper } from "#pokelocke/run/enemy-tactics";
+import { getResidualDamage, getStrategicValue, isProtection } from "#pokelocke/run/boss-strategy";
+import { getBossTemper, getPlaystyle } from "#pokelocke/run/enemy-tactics";
+import { WEATHER_USES } from "#pokelocke/run/playstyles";
 import type { TurnMove } from "#types/turn-move";
 import { BooleanHolder } from "#utils/common";
 
@@ -47,6 +49,8 @@ interface Outlook {
   threat: number;
   /** The chance that it faints before it gets to act, unless its move has priority. */
   lateChance: number;
+  /** The chance to act before everyone on the other side. */
+  firstChance: number;
 }
 
 interface Option {
@@ -87,7 +91,10 @@ function getOptions(boss: EnemyPokemon, move: Move): Option[] {
 
 function getValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   const gamble = GAMBLES[move.id];
-  if (move.name.endsWith(" (N)") || (gamble === undefined && !move.applyConditions(boss, target, -1))) {
+  if (
+    move.name.endsWith(" (N)")
+    || (gamble === undefined && !isProtection(move) && !move.applyConditions(boss, target, -1))
+  ) {
     return -100;
   }
 
@@ -101,6 +108,9 @@ function getValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   const isAttack = move.is("AttackMove");
   const hpLeft = Math.max(1, target.hp - (partnerPlan?.damage ?? 0));
   let value = isAttack ? getAttackValue(boss, target, move, hpLeft) : getStatusValue(boss, target, move, outlook);
+  if (isPivot(move)) {
+    value += getPivotGain(boss, outlook, isAttack);
+  }
   if (value > 0) {
     value *= getHitChance(boss, target, move) * (gamble ?? 1);
     if (move.getPriority(boss) <= 0) {
@@ -116,6 +126,26 @@ function getValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   }
   // Hitting its own partner is as bad as hitting the player is good, and pointless if the partner is immune.
   return isAttack && target.isEnemy() && target !== boss ? Math.min(-value, 0) : value;
+}
+
+const isPivot = (move: Move) => move.getAttrs("ForceSwitchOutAttr").some(attr => attr.selfSwitch);
+
+/** What it is worth that somebody else takes over after the move. */
+function getPivotGain(boss: EnemyPokemon, { firstChance }: Outlook, isAttack: boolean): number {
+  const opponents = boss.getOpponents();
+  const bench = getBench(boss);
+  if (bench.length === 0 || opponents.length === 0) {
+    // An attack is still an attack.
+    return isAttack ? 0 : -100;
+  }
+  const { caution, pivot } = getAttitude(opponents);
+  const values = bench.map(({ member }) => {
+    // Whoever comes in before the opponent has acted takes the hit instead.
+    const hit = firstChance > 0.5 ? Math.min(1, getPressure(member, opponents).share) * member.hp : 0;
+    return getForecast(member, opponents, caution, hit).value - (100 * caution * hit) / member.getMaxHp();
+  });
+  const gain = 0.5 * (Math.max(...values) - getForecast(boss, opponents, caution).value);
+  return Math.min(40, Math.max(-15, gain)) * pivot;
 }
 
 interface PartnerPlan {
@@ -215,12 +245,17 @@ function getEffectScore(boss: EnemyPokemon, target: Pokemon, move: Move, targetW
   return Number.isNaN(score) ? 0 : Math.min(20, Math.max(-20, score));
 }
 
-function getStatusValue(boss: EnemyPokemon, target: Pokemon, move: Move, { threat }: Outlook): number {
+function getStatusValue(boss: EnemyPokemon, target: Pokemon, move: Move, { threat, firstChance }: Outlook): number {
+  const style = getPlaystyle();
   if (move.hasAttr("HealAttr") && target === boss) {
     const healed = Math.min(0.5, 1 - boss.getHpRatio());
     // Healing less than the next attack takes only delays the end.
     const isWorthIt = threat * boss.getHpRatio() < 0.45;
-    return healed * (isWorthIt ? 90 : 30) * (move.id === MoveId.REST ? 0.6 : 1);
+    return healed * (isWorthIt ? 90 : 30) * (move.id === MoveId.REST ? 0.6 : 1) * style.stall;
+  }
+  const strategic = getStrategicValue(boss, target, move, { threat, firstChance, style });
+  if (strategic !== undefined) {
+    return strategic;
   }
 
   const score = getEffectScore(boss, target, move);
@@ -231,8 +266,8 @@ function getStatusValue(boss: EnemyPokemon, target: Pokemon, move: Move, { threa
   if (boosts.length > 0) {
     const isBoosted = boosts.some(attr => attr.stats.some(stat => boss.getStatStage(stat) >= 2));
     // Setting up pays off only with the time to use it.
-    const isSafe = threat <= 0.35 && boss.getHpRatio() > 0.5;
-    return isSafe && !isBoosted ? 30 + 6 * score : score;
+    const isSafe = threat <= style.setupRisk && boss.getHpRatio() > 0.5;
+    return isSafe && !isBoosted ? (30 + 6 * score) * style.setup : score;
   }
   return 5 * score * (1 - 0.7 * Math.min(1, threat));
 }
@@ -240,7 +275,8 @@ function getStatusValue(boss: EnemyPokemon, target: Pokemon, move: Move, { threa
 function getOutlook(boss: EnemyPokemon): Outlook {
   const opponents = boss.getOpponents();
   const { share, faintChance } = getPressure(boss, opponents);
-  return { threat: share, lateChance: faintChance * (1 - getLowestFirstChance(boss, opponents)) };
+  const firstChance = getLowestFirstChance(boss, opponents);
+  return { threat: share, lateChance: faintChance * (1 - firstChance), firstChance };
 }
 
 /** The chance to act before everyone on the other side, or rather before the fastest of them. */
@@ -248,11 +284,31 @@ function getLowestFirstChance(boss: EnemyPokemon, opponents: readonly Pokemon[])
   return Math.min(1, ...opponents.map(opponent => getFirstStrikeChance(boss, opponent)));
 }
 
+/** The team members that could take over. In a pair, everyone sends out their own Pokemon. */
+function getBench(boss: EnemyPokemon): { member: EnemyPokemon; index: number }[] {
+  return globalScene
+    .getEnemyParty()
+    .map((member, index) => ({ member, index }))
+    .filter(
+      ({ member }) => !member.isOnField() && member.isAllowedInBattle() && member.trainerSlot === boss.trainerSlot,
+    );
+}
+
+/** How much the boss minds losing HP right now, and how much it likes to pivot. */
+function getAttitude(opponents: readonly Pokemon[]): { caution: number; pivot: number } {
+  const { caution, stall, pivot } = getPlaystyle();
+  // Time is on the side of whoever has poisoned the other. A stalling boss brings in who can wait the longest.
+  const isWaiting = stall > 1 && opponents.some(opponent => getResidualDamage(opponent) > 0);
+  return { caution: getBossTemper().caution * caution * (isWaiting ? 1.3 : 1), pivot };
+}
+
 /** What sacrificing a Pokemon gains: the next one comes in without taking a hit. */
 const TEMPO = 10;
 /** The most a newcomer may risk on its way in: its chance to faint, and the share of its HP that the hit takes. */
 const MAX_ENTRY_RISK = 0.1;
 const MAX_ENTRY_SHARE = 0.7;
+/** The most a Pokemon may risk by staying in for U-turn or the like instead of switching right away. */
+const MAX_PIVOT_RISK = 0.25;
 
 /**
  * Decide whether to pull a Pokemon out, and for whom, by weighing the next two turns of either choice.
@@ -268,23 +324,24 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
   if (opponents.length === 0) {
     return null;
   }
-  const { name, caution } = getBossTemper();
-  const bench = globalScene
-    .getEnemyParty()
-    .map((member, index) => ({ member, index }))
-    .filter(
-      ({ member }) =>
-        !member.isOnField()
-        && member.isAllowedInBattle() // In a pair, everyone sends out their own Pokemon.
-        && member.trainerSlot === boss.trainerSlot,
-    );
+  const { name } = getBossTemper();
+  const { caution } = getAttitude(opponents);
+  const bench = getBench(boss);
   if (bench.length === 0) {
     return null;
   }
 
   const current = getForecast(boss, opponents, caution);
+  if (current.faintChance < MAX_PIVOT_RISK && canPivot(boss, opponents)) {
+    // Leaving with U-turn does the same, and deals damage on the way.
+    return null;
+  }
   const replacement = Math.max(...bench.map(({ member }) => getForecast(member, opponents, caution).value));
-  const stay = current.value + (1 - current.faintChance) * current.value + current.faintChance * (replacement + TEMPO);
+  const stay =
+    current.value
+    + (1 - current.faintChance) * current.value
+    + current.faintChance * (replacement + TEMPO) // Bad poison gets worse every turn, and starts over after a switch.
+    - (boss.status?.effect === StatusEffect.TOXIC ? 150 * getResidualDamage(boss) : 0);
 
   const options = bench.flatMap(({ member, index }) => {
     const entry = getPressure(member, opponents);
@@ -297,7 +354,7 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
     const afterwards =
       (1 - entry.faintChance) * getForecast(member, opponents, caution, hit).value
       + entry.faintChance * (current.value + TEMPO);
-    return [{ index, value: afterwards - (100 * caution * hit) / member.getMaxHp() }];
+    return [{ index, value: afterwards - (100 * caution * hit) / member.getMaxHp() + getWeatherBonus(member) }];
   });
   if (options.length === 0) {
     return null;
@@ -312,6 +369,27 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
       + ` stay ${Math.round(stay)}, switch ${Math.round(best.value)}, chance ${chance}% -> ${isSwitching ? "switch" : "stay"}`,
   );
   return isSwitching ? best.index : null;
+}
+
+/** Bringing back the weather that the whole team relies on. */
+function getWeatherBonus(member: EnemyPokemon): number {
+  const { weatherType } = getPlaystyle();
+  if (weatherType === undefined || globalScene.arena.weather?.weatherType === weatherType) {
+    return 0;
+  }
+  return WEATHER_USES[weatherType]?.setters.some(ability => member.hasAbility(ability)) ? 25 : 0;
+}
+
+function canPivot(boss: EnemyPokemon, opponents: readonly Pokemon[]): boolean {
+  return boss.getMoveset().some(pokemonMove => {
+    const move = pokemonMove.getMove();
+    return (
+      move.is("AttackMove")
+      && isPivot(move)
+      && pokemonMove.isUsable(boss, false, true)[0]
+      && opponents.some(opponent => getHighestDamage(boss, opponent, move) > 0)
+    );
+  });
 }
 
 interface Forecast {
