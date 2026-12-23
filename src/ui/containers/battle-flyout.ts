@@ -33,7 +33,7 @@ export class BattleFlyout extends Phaser.GameObjects.Container {
   /** The restricted width of the flyout which should be drawn to */
   private flyoutWidth = 118;
   /** The restricted height of the flyout which should be drawn to */
-  private flyoutHeight = 23;
+  private flyoutHeight = 17;
 
   /** The amount of translation animation on the x-axis */
   private translationX: number;
@@ -116,7 +116,7 @@ export class BattleFlyout extends Phaser.GameObjects.Container {
         globalScene,
         0,
         this.flyoutHeight / 2,
-        this.flyoutWidth + 6,
+        this.flyoutWidth - 4,
         1,
         0x212121,
       ).setOrigin(0, 0.5),

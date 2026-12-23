@@ -5,9 +5,12 @@ import { Stat } from "#enums/stat";
 import { TextStyle } from "#enums/text-style";
 import type { PlayerPokemon } from "#field/pokemon";
 import type { BattleInfoParamList } from "#ui/battle-info";
-import { BattleInfo, BOX_BLEED } from "#ui/battle-info";
+import { BattleInfo, BOX_BLEED, TYPE_TAB_WIDTH } from "#ui/battle-info";
 import { addTextObject } from "#ui/text";
 import { getLocalizedSpriteKey } from "#utils/common";
+
+/** Where the slanted end of the box begins. */
+const TYPES_X = -119;
 
 export class PlayerBattleInfo extends BattleInfo {
   protected player: true = true;
@@ -23,20 +26,26 @@ export class PlayerBattleInfo extends BattleInfo {
   }
 
   override constructTypeIcons(): void {
-    this.type1Icon = globalScene.add.sprite(-147, -17, "pbinfo_player_type1").setName("icon_type_1").setOrigin(0);
-    this.type2Icon = globalScene.add.sprite(-147, -1, "pbinfo_player_type2").setName("icon_type_2").setOrigin(0);
-    this.type3Icon = globalScene.add.sprite(-162, -17, "pbinfo_player_type").setName("icon_type_3").setOrigin(0);
+    const addTab = (index: number) =>
+      globalScene.add.sprite(0, -5, "pokelocke_skin").setName(`icon_type_${index}`).setOrigin(0).setVisible(false);
+    this.type1Icon = addTab(1);
+    this.type2Icon = addTab(2);
+    this.type3Icon = addTab(3);
     this.add([this.type1Icon, this.type2Icon, this.type3Icon]);
+  }
+
+  protected override getTypeX(index: number, count: number): number {
+    return TYPES_X - (count - index) * TYPE_TAB_WIDTH;
   }
 
   constructor() {
     const posParams: BattleInfoParamList = {
-      nameTextX: -115,
-      nameTextY: -15.2,
-      levelContainerX: -12,
-      levelContainerY: -15.2,
-      hpBarX: -61,
-      hpBarY: -1,
+      nameTextX: -107,
+      nameTextY: -4.8,
+      levelContainerX: -4,
+      levelContainerY: -4.8,
+      hpBarX: -53,
+      hpBarY: 9,
       statBox: {
         xOffset: 8,
         paddingX: 4,
@@ -48,17 +57,17 @@ export class PlayerBattleInfo extends BattleInfo {
     this.box.x = BOX_BLEED;
     this.statsBox.x = BOX_BLEED;
 
-    this.hpText = addTextObject(-12, 9.5, "", TextStyle.BATTLE_INFO).setName("text_hp").setOrigin(1, 0.5);
+    this.hpText = addTextObject(-107, 10.2, "", TextStyle.BATTLE_INFO).setName("text_hp").setOrigin(0, 0.5);
 
     // The HP must be beneath the stat container for overlay to display properly
     this.addAt(this.hpText, this.getIndex(this.statsContainer));
 
     const expBarLabel = globalScene.add
-      .image(-91, 20, getLocalizedSpriteKey("overlay_exp_label"))
+      .image(-83, 20, getLocalizedSpriteKey("overlay_exp_label"))
       .setName("overlay_exp_label")
       .setOrigin(1, 1);
 
-    const expBar = globalScene.add.image(-98, 18, "overlay_exp").setName("overlay_exp").setOrigin(0);
+    const expBar = globalScene.add.image(-90, 18, "overlay_exp").setName("overlay_exp").setOrigin(0);
     // Below the stats, which take the place of everything else
     this.addAt([expBarLabel, expBar], this.getIndex(this.statsContainer));
 
@@ -67,7 +76,7 @@ export class PlayerBattleInfo extends BattleInfo {
       .setScale(6)
       .fillStyle(0xffffff)
       .beginPath()
-      .fillRect(127, 126, 85, 2);
+      .fillRect(135, 126, 85, 2);
 
     const expMask = expMaskRect.createGeometryMask();
 
@@ -85,7 +94,7 @@ export class PlayerBattleInfo extends BattleInfo {
     this.lastExp = pokemon.exp;
     this.lastLevelExp = pokemon.levelExp;
 
-    this.statValuesContainer.setPosition(8, 7);
+    this.statValuesContainer.setPosition(16, 14);
   }
 
   override setMini(mini: boolean): void {
@@ -99,28 +108,9 @@ export class PlayerBattleInfo extends BattleInfo {
     this.statsBox.setTexture(`${this.getTextureName()}_stats`);
 
     if (this.player) {
-      this.y -= 12 * (mini ? 1 : -1);
+      this.y -= 21 * (mini ? 1 : -1);
       this.baseY = this.y;
     }
-
-    const offsetElements = [
-      this.nameText,
-      this.genderText,
-      this.teraIcon,
-      this.splicedIcon,
-      this.shinyIcon,
-      this.statusIndicator,
-      this.levelContainer,
-    ];
-    offsetElements.forEach(el => (el.y += 1.5 * (mini ? -1 : 1)));
-
-    [this.type1Icon, this.type2Icon, this.type3Icon].forEach(el => {
-      el.x += 4 * (mini ? 1 : -1);
-      el.y += -8 * (mini ? 1 : -1);
-    });
-
-    this.statValuesContainer.x += 2 * (mini ? 1 : -1);
-    this.statValuesContainer.y += -7 * (mini ? 1 : -1);
 
     const toggledElements = [this.hpText, this.expBarLabel, this.expBar];
     toggledElements.forEach(el => el.setVisible(!mini));

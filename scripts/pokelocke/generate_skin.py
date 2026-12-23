@@ -34,7 +34,9 @@ SLATE = (56, 64, 80, 255)
 # The plates of the HP boxes, from top to bottom.
 PLATE = [(236, 238, 242, 255), (224, 227, 233, 255), (212, 216, 223, 255), (196, 201, 210, 255)]
 # How much further the end of a plate reaches at the bottom.
-SLANT = 10
+SLANT = 7
+# The tabs for types at the end of a plate. Keep both in step with `battle-info.ts`.
+TYPE_TAB = (17, 21)
 # Border colours, by the window type that players can pick in the settings.
 ACCENTS = [(104, 144, 208, 255), (208, 88, 64, 255), (88, 176, 112, 255), (224, 168, 64, 255), (136, 136, 152, 255)]
 # The frame of name boxes, in the same order.
@@ -117,6 +119,11 @@ def hp_track(img, box):
                 img.putpixel((x0 - 14 + x, top + y), (248, 168, 48, 255))
 
 
+def slant_at(row, last_row):
+    """How far the end of a plate stays back on a row."""
+    return round((last_row - row) * SLANT / last_row)
+
+
 def hp_box(size, body, side, hp=None, exp=None):
     """A metal plate that comes out of the edge of the screen, with a slanted end towards its Pokemon.
 
@@ -129,7 +136,7 @@ def hp_box(size, body, side, hp=None, exp=None):
     def plate(inset, top, bottom):
         """Which pixels are on the plate. The slanted end reaches further out at the bottom."""
         for y in range(top + inset, bottom + 1 - inset):
-            slant = round((y1 - y) * SLANT / (y1 - y0)) + inset
+            slant = slant_at(y - y0, foot - y0) + inset
             cells = range(0, x1 - slant + 1) if side == "left" else range(x0 + slant, size[0])
             for x in cells:
                 yield x, y
@@ -151,32 +158,41 @@ def hp_box(size, body, side, hp=None, exp=None):
     return img
 
 
-def type_badges(name):
-    """The engine's slanted type icons as rounded badges."""
-    source = Image.open(ENGINE / f"{name}.png").convert("RGBA")
-    data = json.loads((ENGINE / f"{name}.json").read_text())
-    height = data["textures"][0]["frames"][0]["frame"]["h"] if "textures" in data else next(
-        iter(data["frames"].values() if isinstance(data["frames"], dict) else data["frames"])
-    )["frame"]["h"]
-    sheet = Image.new("RGBA", source.size, CLEAR)
-    for top in range(0, source.height, height):
-        frame = source.crop((0, top, source.width, top + height))
+def type_tabs():
+    """The engine's type symbols on slanted tabs that carry on from the end of a plate, for each side."""
+    source = Image.open(ENGINE / "pbinfo_enemy_type1.png").convert("RGBA")
+    data = json.loads((ENGINE / "pbinfo_enemy_type1.json").read_text())
+    width, height = TYPE_TAB
+    tabs = {}
+    for entry in data["textures"][0]["frames"]:
+        area = entry["frame"]
+        frame = source.crop((area["x"], area["y"], area["x"] + area["w"], area["y"] + area["h"]))
         colors = {}
-        for count, color in frame.getcolors(source.width * height):
+        for count, color in frame.getcolors(area["w"] * area["h"]):
             if color[3] == 255 and max(color[:3]) > 60 and min(color[:3]) < 235:
                 colors[color] = colors.get(color, 0) + count
         base = max(colors, key=colors.get)
-        badge = Image.new("RGBA", frame.size, CLEAR)
-        d = ImageDraw.Draw(badge)
-        d.rounded_rectangle([1, 0, 18, height - 1], 3, fill=INK)
-        d.rounded_rectangle([2, 1, 17, height - 2], 2, fill=base)
-        for y in range(1, height - 1):
-            for x in range(3, 17):
-                pixel = frame.getpixel((x, y))
-                if pixel[3] == 255 and min(pixel[:3]) >= 235:
-                    badge.putpixel((x, y), WHITE)
-        sheet.paste(badge, (0, top))
-    return sheet
+        symbol = [
+            (x, y) for y in range(1, area["h"] - 1) for x in range(3, 17)
+            if frame.getpixel((x, y))[3] == 255 and min(frame.getpixel((x, y))[:3]) >= 235
+        ]
+        columns, rows = [x for x, _ in symbol] or [0], [y for _, y in symbol] or [0]
+        for side in ("enemy", "player"):
+            tab = Image.new("RGBA", (width + SLANT + 1, height), CLEAR)
+            for y in range(height):
+                slant = slant_at(y, height - 1)
+                left = SLANT - slant if side == "enemy" else slant
+                for x in range(left, left + width + 1):
+                    is_edge = y in (0, height - 1) or x in (left, left + width)
+                    color = INK if is_edge else shade(base, 1.25) if y == 1 else shade(base, 0.8) if y == height - 2 else base
+                    tab.putpixel((x, y), color)
+            middle = (width + SLANT) / 2
+            dx = round(middle - (min(columns) + max(columns)) / 2)
+            dy = round((height - 1) / 2 - (min(rows) + max(rows)) / 2)
+            for x, y in symbol:
+                tab.putpixel((x + dx, y + dy), WHITE)
+            tabs[f"pokelocke_type_{side}_{entry['filename']}"] = tab
+    return tabs
 
 
 def party_background():
@@ -269,14 +285,6 @@ def box_wallpaper():
     return img
 
 
-def ability_bar(side):
-    """The banner that an ability slides in on. It is flush with the edge of the screen that it comes from."""
-    source = Image.open(ENGINE / f"ability_bar_{side}.png").convert("RGBA")
-    x0, y0, x1, y1 = source.getbbox()
-    box = [x0 - 6, y0, x1 - 1, y1 - 1] if side == "left" else [x0, y0, x1 + 5, y1 - 1]
-    return card(source.size, box, TEAL, BAR_ACCENTS[0], 5, light=None)
-
-
 def button():
     """A button to be tinted: light on top, darker at the foot."""
     img = Image.new("RGBA", (16, 16), CLEAR)
@@ -358,22 +366,18 @@ def main():
     pieces["bg"] = stack([message_bar((320, 48), accent) for accent in ACCENTS])
     pieces["overlay_message"] = message_bar((512, 96), ACCENTS[0])
     pieces["namebox"] = row([card((20, 20), [0, 0, 19, 19], TEAL, accent, 5) for accent in BAR_ACCENTS])
-    for side in ("left", "right"):
-        pieces[f"ability_bar_{side}"] = ability_bar(side)
 
     # The engine's boxes, and 10 more pixels to reach the edge of the screen.
     for suffix in ("", "_stats"):
-        hp = None if suffix else [69, 20, 116, 22]
-        pieces[f"pbinfo_player{suffix}"] = hp_box((140, 42), [3, 1, 139, 41], "right", hp, None if suffix else [32, 39, 116, 40])
-        height = Image.open(ENGINE / f"pbinfo_player_mini{suffix}.png").height
-        pieces[f"pbinfo_player_mini{suffix}"] = hp_box((140, height), [3, 1, 139, 27], "right", hp)
-        hp = None if suffix else [69, 20, 116, 22]
-        pieces[f"pbinfo_enemy_mini{suffix}"] = hp_box((140, 31), [0, 0, 128, 27], "left", hp)
-        hp = None if suffix else [79, 18, 164, 21]
-        pieces[f"pbinfo_enemy_boss{suffix}"] = hp_box((188, 31), [0, 0, 176, 27], "left", hp)
-    for side in ("player", "enemy"):
-        for suffix in ("", "1", "2"):
-            pieces[f"pbinfo_{side}_type{suffix}"] = type_badges(f"pbinfo_{side}_type{suffix}")
+        hp = None if suffix else [77, 30, 124, 32]
+        exp = None if suffix else [40, 39, 124, 40]
+        pieces[f"pbinfo_player{suffix}"] = hp_box((140, 42), [11, 16, 139, 41 if exp else 36], "right", hp, exp)
+        pieces[f"pbinfo_player_mini{suffix}"] = hp_box((140, 42), [11, 16, 139, 36], "right", hp)
+        hp = None if suffix else [59, 14, 106, 16]
+        pieces[f"pbinfo_enemy_mini{suffix}"] = hp_box((140, 31), [0, 0, 118, 20], "left", hp)
+        hp = None if suffix else [69, 13, 154, 16]
+        pieces[f"pbinfo_enemy_boss{suffix}"] = hp_box((188, 31), [0, 0, 166, 20], "left", hp)
+    pieces.update(type_tabs())
 
     for name in ("party_bg", "party_bg_double", "party_bg_double_manage"):
         pieces[name] = party_background()

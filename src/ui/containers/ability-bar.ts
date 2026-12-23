@@ -1,184 +1,86 @@
 import { globalScene } from "#app/global-scene";
 import { TextStyle } from "#enums/text-style";
-import { UiTheme } from "#enums/ui-theme";
 import { addTextObject } from "#ui/text";
 import i18next from "i18next";
 
-const defaultBarWidth = 118;
-const defaultLegacyBarWidth = 90;
-const defaultBarHeight = 31;
-const screenLeft = 0;
-const baseY = -116;
-const textPadding = 15;
-const legacyUiPlayerTextPadding = 16;
-const legacyUiEnemyTextPadding = 6;
+/** Room for the name of the Pokemon and that of the ability. */
+const HEIGHT = 30;
+const MIN_WIDTH = 80;
+const PADDING = 9;
+/** How far the bar goes past the edge of the screen that it comes from, to hide its corners there. */
+const BLEED = 6;
+const BASE_Y = -116;
 
+/** Slides in from the side of a Pokemon whose ability does something. It is as wide as its text. */
 export class AbilityBar extends Phaser.GameObjects.Container {
-  private readonly abilityBars: (Phaser.GameObjects.Image | Phaser.GameObjects.NineSlice)[];
-  private abilityBarText: Phaser.GameObjects.Text;
-  private legacyUiPokemonText: Phaser.GameObjects.Text;
-  private legacyUiAbilityText: Phaser.GameObjects.Text;
-  private readonly isLegacyUi: boolean;
-  private player: boolean;
-  private screenRight: number; // hold screenRight in case size changes between show and hide
-  private shown: boolean;
-  private currentBarWidth: number;
+  private bar: Phaser.GameObjects.NineSlice;
+  private text: Phaser.GameObjects.Text;
+  private player = true;
+  private shown = false;
+  private barWidth = MIN_WIDTH;
 
   constructor() {
-    super(globalScene, defaultBarWidth, baseY);
-    this.abilityBars = [];
-    this.player = true;
-    this.shown = false;
-    this.isLegacyUi = globalScene.uiTheme === UiTheme.LEGACY;
-    this.currentBarWidth = this.isLegacyUi ? defaultLegacyBarWidth : defaultBarWidth;
+    super(globalScene, 0, BASE_Y);
   }
 
   setup(): this {
-    if (this.isLegacyUi) {
-      for (const key of ["ability_bar_right", "ability_bar_left"]) {
-        const bar = globalScene.add
-          .nineslice(0, 0, key, undefined, defaultBarWidth, defaultBarHeight, 16, 16)
-          .setOrigin(0)
-          .setVisible(false);
-        this.add(bar);
-        this.abilityBars.push(bar);
-      }
-
-      this.legacyUiPokemonText = addTextObject(legacyUiPlayerTextPadding, 3, "", TextStyle.MESSAGE, {
-        fontSize: "72px",
-      }) //
-        .setOrigin(0);
-
-      this.legacyUiAbilityText = addTextObject(legacyUiPlayerTextPadding, 16, "", TextStyle.MESSAGE, {
-        fontSize: "72px",
-      }) //
-        .setOrigin(0);
-
-      this.legacyUiAbilityText.setColor("#484848");
-      this.legacyUiAbilityText.setShadowColor("#d0d0c8");
-
-      this.add(this.legacyUiPokemonText) //
-        .bringToTop(this.legacyUiPokemonText);
-      this.add(this.legacyUiAbilityText) //
-        .bringToTop(this.legacyUiAbilityText);
-    } else {
-      for (const key of ["ability_bar_right", "ability_bar_left"]) {
-        const bar = globalScene.add //
-          .image(0, 0, key)
-          .setOrigin(0)
-          .setVisible(false);
-        this.add(bar);
-        this.abilityBars.push(bar);
-      }
-
-      this.abilityBarText = addTextObject(textPadding, 3, "", TextStyle.MESSAGE, {
-        fontSize: "72px",
-      })
-        .setOrigin(0)
-        .setWordWrapWidth(600, true);
-
-      this.add(this.abilityBarText) //
-        .bringToTop(this.abilityBarText);
-    }
-
-    this.setVisible(false) //
-      .setX(-this.currentBarWidth); // start hidden (right edge of bar at x=0)
-
-    return this;
+    this.bar = globalScene.add
+      .nineslice(0, 0, "namebox", globalScene.windowType, MIN_WIDTH + BLEED, HEIGHT, 8, 8, 8, 8)
+      .setOrigin(0);
+    this.text = addTextObject(PADDING, HEIGHT / 2, "", TextStyle.MESSAGE, { fontSize: "72px" }).setOrigin(0, 0.5);
+    this.add([this.bar, this.text]);
+    return this.setVisible(false).setX(this.getHiddenX());
   }
 
   public override setVisible(value: boolean): this {
-    this.abilityBars[+this.player].setVisible(value);
     this.shown = value;
-    return this;
+    return super.setVisible(value);
   }
 
-  private updateBarWidth(): void {
-    if (!this.isLegacyUi) {
-      return;
-    }
-    const textMaxWidth = Math.max(this.legacyUiPokemonText.displayWidth, this.legacyUiAbilityText.displayWidth);
-    this.currentBarWidth = Math.max(
-      defaultLegacyBarWidth,
-      textMaxWidth + legacyUiEnemyTextPadding + legacyUiPlayerTextPadding,
-    );
-    this.abilityBars[+this.player].setSize(this.currentBarWidth, defaultBarHeight);
+  private getShownX(): number {
+    return this.player ? 0 : globalScene.scaledCanvas.width - this.barWidth;
   }
 
-  public async startTween(config: any, text?: string): Promise<void> {
-    this.setVisible(true);
-    if (text) {
-      if (this.isLegacyUi) {
-        const lines = text.split("\n");
-        this.legacyUiPokemonText.setText(lines[0]?.trimStart());
-        this.legacyUiAbilityText.setText(lines[1]?.trimStart());
-        this.updateBarWidth();
-        config.x = this.player ? screenLeft : this.screenRight - this.currentBarWidth;
-      } else {
-        this.abilityBarText.setText(text);
-      }
-    }
+  private getHiddenX(): number {
+    return this.player ? -this.barWidth : globalScene.scaledCanvas.width;
+  }
+
+  private slide(config: { x: number; duration: number; ease: string; hold?: number }): Promise<void> {
     return new Promise(resolve => {
-      globalScene.tweens.add({
-        ...config,
-        onComplete: () => {
-          if (config.onComplete) {
-            config.onComplete();
-          }
-          resolve();
-        },
-      });
+      globalScene.tweens.add({ targets: this, ...config, onComplete: () => resolve() });
     });
   }
 
   public async showAbility(pokemonName: string, abilityName: string, passive = false, player = true): Promise<void> {
-    const text = `${i18next.t("fightUiHandler:abilityFlyInText", { pokemonName, passive: passive ? i18next.t("fightUiHandler:passive") : "", abilityName })}`;
-    this.screenRight = globalScene.scaledCanvas.width;
-    if (player !== this.player) {
-      // Move the bar if it has changed from the player to enemy side (or vice versa)
-      this.setX(player ? -this.currentBarWidth : this.screenRight);
-      this.player = player;
-    }
-    globalScene.fieldUI.bringToTop(this);
-
-    if (this.isLegacyUi) {
-      // Handle the empty space being on opposite sides for left and right ability bar images
-      const textX = this.player ? legacyUiPlayerTextPadding : legacyUiEnemyTextPadding;
-      this.legacyUiPokemonText.setX(textX);
-      this.legacyUiAbilityText.setX(textX);
-    }
-
-    let y = baseY;
-    if (this.player) {
-      y += globalScene.currentBattle.double ? 14 : 0;
-    } else {
-      y -= globalScene.currentBattle.double ? 28 : 14;
-    }
-
-    this.setY(y);
-
-    return this.startTween(
-      {
-        targets: this,
-        x: this.player ? screenLeft : this.screenRight - this.currentBarWidth,
-        duration: 500,
-        ease: "Sine.easeOut",
-        hold: 1000,
-      },
-      text,
+    const content = i18next.t("fightUiHandler:abilityFlyInText", {
+      pokemonName,
+      passive: passive ? i18next.t("fightUiHandler:passive") : "",
+      abilityName,
+    });
+    this.text.setText(
+      content
+        .split("\n")
+        .map(line => line.trim())
+        .join("\n"),
     );
+    const isNew = !this.shown || player !== this.player;
+    this.player = player;
+    this.barWidth = Math.max(MIN_WIDTH, Math.ceil(this.text.displayWidth) + PADDING * 2);
+    this.bar.setSize(this.barWidth + BLEED, HEIGHT).setX(player ? -BLEED : 0);
+    if (isNew) {
+      this.setX(this.getHiddenX());
+    }
+
+    const isDouble = globalScene.currentBattle.double;
+    this.setY(BASE_Y + (player ? (isDouble ? 14 : 0) : isDouble ? -28 : -14));
+    globalScene.fieldUI.bringToTop(this);
+    this.setVisible(true);
+    return this.slide({ x: this.getShownX(), duration: 500, ease: "Sine.easeOut", hold: 1000 });
   }
 
   public async hide(): Promise<void> {
-    return this.startTween({
-      targets: this,
-      x: this.player ? -this.currentBarWidth : this.screenRight,
-      duration: 200,
-      ease: "Sine.easeIn",
-      onComplete: () => {
-        this.setVisible(false);
-      },
-    });
+    await this.slide({ x: this.getHiddenX(), duration: 200, ease: "Sine.easeIn" });
+    this.setVisible(false);
   }
 
   public isVisible(): boolean {

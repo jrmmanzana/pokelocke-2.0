@@ -41,6 +41,8 @@ export type BattleInfoParamList = {
 
 /** How much further than their contents the boxes go, to reach the edge of the screen. */
 export const BOX_BLEED = 10;
+/** The slanted tabs with the types, at the end of the box. See `TYPE_TAB` in `generate_skin.py`. */
+export const TYPE_TAB_WIDTH = 17;
 /** The engine's HP bars are 2 pixels high, and the space for them on our boxes is 3. */
 export const HP_BAR_STRETCH = 1.5;
 
@@ -252,8 +254,7 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
       .sprite(0, 0, getLocalizedSpriteKey("statuses"))
       .setName("icon_status")
       .setVisible(false)
-      .setOrigin(0)
-      .setPositionRelative(this.nameText, 0, 11.5);
+      .setOrigin(0);
     this.add(this.statusIndicator);
 
     this.levelContainer = globalScene.add
@@ -427,12 +428,8 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
 
   //#region Update methods and helpers
 
-  /**
-   * Update the status icon to match the pokemon's current status
-   * @param pokemon - The pokemon object attached to this battle info
-   * @param xOffset - The offset from the name text
-   */
-  updateStatusIcon(pokemon: Pokemon, xOffset = 0) {
+  /** Update the status icon to match the pokemon's current status. It takes the place of the HP label. */
+  updateStatusIcon(pokemon: Pokemon) {
     if (this.lastStatus !== (pokemon.status?.effect || StatusEffect.NONE)) {
       this.lastStatus = pokemon.status?.effect || StatusEffect.NONE;
 
@@ -440,8 +437,9 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
         this.statusIndicator.setFrame(StatusEffect[this.lastStatus].toLowerCase());
       }
 
-      this.statusIndicator.setVisible(!!this.lastStatus).setPositionRelative(this.nameText, xOffset, 11.5);
+      this.statusIndicator.setVisible(!!this.lastStatus);
     }
+    this.statusIndicator.setPosition(this.hpBar.x - 22, this.hpBar.y - 3);
   }
 
   /** Update the pokemon name inside the container */
@@ -471,22 +469,21 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
     return true;
   }
 
-  /**
-   * Update the type icons to match the pokemon's types
-   */
+  /** Update the type tabs to match the pokemon's types */
   setTypes(types: PokemonType[]): void {
-    this.type1Icon
-      .setTexture(`pbinfo_${this.player ? "player" : "enemy"}_type${types.length > 1 ? "1" : ""}`)
-      .setFrame(PokemonType[types[0]].toLowerCase());
-    this.type2Icon.setVisible(types.length > 1);
-    this.type3Icon.setVisible(types.length > 2);
-    if (types.length > 1) {
-      this.type2Icon.setFrame(PokemonType[types[1]].toLowerCase());
-    }
-    if (types.length > 2) {
-      this.type3Icon.setFrame(PokemonType[types[2]].toLowerCase());
-    }
+    const side = this.player ? "player" : "enemy";
+    [this.type1Icon, this.type2Icon, this.type3Icon].forEach((icon, index) => {
+      icon.setVisible(index < types.length);
+      if (index < types.length) {
+        icon
+          .setTexture("pokelocke_skin", `pokelocke_type_${side}_${PokemonType[types[index]].toLowerCase()}`)
+          .setX(this.getTypeX(index, types.length));
+      }
+    });
   }
+
+  /** Where a type tab goes, so that they read from left to right on either side. */
+  protected abstract getTypeX(index: number, count: number): number;
 
   /**
    * Called by {@linkcode updateInfo} to update the position of the tera, spliced, and shiny icons

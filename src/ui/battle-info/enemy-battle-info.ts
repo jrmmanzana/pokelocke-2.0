@@ -1,15 +1,19 @@
 import { globalScene } from "#app/global-scene";
+import type { PokemonType } from "#enums/pokemon-type";
 import { Stat } from "#enums/stat";
 import { TextStyle } from "#enums/text-style";
 import { UiTheme } from "#enums/ui-theme";
 import type { EnemyPokemon } from "#field/pokemon";
 import { BattleFlyout } from "#ui/battle-flyout";
 import type { BattleInfoParamList } from "#ui/battle-info";
-import { BattleInfo, HP_BAR_STRETCH } from "#ui/battle-info";
+import { BattleInfo, HP_BAR_STRETCH, TYPE_TAB_WIDTH } from "#ui/battle-info";
 import { addTextObject } from "#ui/text";
 import { addWindow, WindowVariant } from "#ui/ui-theme";
 import i18next from "i18next";
 import type { GameObjects } from "phaser";
+
+/** Where the slanted end of the box begins. */
+const TYPES_X = -29;
 
 export class EnemyBattleInfo extends BattleInfo {
   protected player: false = false;
@@ -35,22 +39,34 @@ export class EnemyBattleInfo extends BattleInfo {
   }
 
   override constructTypeIcons(): void {
-    this.type1Icon = globalScene.add.sprite(-6, -15.5, "pbinfo_enemy_type1").setName("icon_type_1").setOrigin(0);
-    this.type2Icon = globalScene.add.sprite(-6, -2.5, "pbinfo_enemy_type2").setName("icon_type_2").setOrigin(0);
-    this.type3Icon = globalScene.add.sprite(9, -15.5, "pbinfo_enemy_type").setName("icon_type_3").setOrigin(0);
+    const addTab = (index: number) =>
+      globalScene.add.sprite(0, -15.5, "pokelocke_skin").setName(`icon_type_${index}`).setOrigin(0).setVisible(false);
+    this.type1Icon = addTab(1);
+    this.type2Icon = addTab(2);
+    this.type3Icon = addTab(3);
     this.add([this.type1Icon, this.type2Icon, this.type3Icon]);
+  }
+
+  protected override getTypeX(index: number): number {
+    return TYPES_X + index * TYPE_TAB_WIDTH;
+  }
+
+  override setTypes(types: PokemonType[]): void {
+    super.setTypes(types);
+    this.flyoutMenu.setX((types.length - 1) * TYPE_TAB_WIDTH);
+    this.effectivenessContainer.setX(this.getTypeX(types.length) + 10);
   }
 
   constructor() {
     const posParams: BattleInfoParamList = {
-      nameTextX: -124,
-      nameTextY: -11.2,
-      levelContainerX: -24,
-      levelContainerY: -11.2,
-      hpBarX: -71,
-      hpBarY: 4.5,
+      nameTextX: -134,
+      nameTextY: -15.3,
+      levelContainerX: -34,
+      levelContainerY: -15.3,
+      hpBarX: -81,
+      hpBarY: -1.5,
       statBox: {
-        xOffset: 5,
+        xOffset: -5,
         paddingX: 2,
         statOverflow: 0,
       },
@@ -74,15 +90,14 @@ export class EnemyBattleInfo extends BattleInfo {
     // Ensure these two icons are positioned below the stats container
     this.addAt([this.ownedIcon, this.championRibbon], this.getIndex(this.statsContainer));
 
+    this.statValuesContainer.setY(-3);
+
     this.flyoutMenu = new BattleFlyout(this.player);
     this.add(this.flyoutMenu);
 
     this.moveBelow<Phaser.GameObjects.GameObject>(this.flyoutMenu, this.box);
 
-    this.effectivenessContainer = globalScene.add
-      .container(0, 0)
-      .setVisible(false)
-      .setPositionRelative(this.type1Icon, 22, 4);
+    this.effectivenessContainer = globalScene.add.container(0, 0).setVisible(false).setY(-15.5);
     this.add(this.effectivenessContainer);
 
     this.effectivenessText = addTextObject(5, 4.5, "", TextStyle.BATTLE_INFO);
@@ -183,11 +198,10 @@ export class EnemyBattleInfo extends BattleInfo {
         this.shinyIcon,
         this.ownedIcon,
         this.championRibbon,
-        this.statusIndicator,
         this.statValuesContainer,
       ].map(e => (e.x += 48 * (boss ? -1 : 1)));
       this.hpBar.x += 38 * (boss ? -1 : 1);
-      this.hpBar.y += 2 * (this.boss ? -1 : 1);
+      this.hpBar.y += 1 * (this.boss ? -1 : 1);
       this.hpBar.setTexture(`overlay_hp${boss ? "_boss" : ""}`);
       this.hpBar.scaleY = boss ? 1 : HP_BAR_STRETCH;
       this.levelContainer.x += 2 * (boss ? -1 : 1);
@@ -224,10 +238,6 @@ export class EnemyBattleInfo extends BattleInfo {
         this.hpBarSegmentDividers.push(divider);
       }
     }
-  }
-
-  override updateStatusIcon(pokemon: EnemyPokemon): void {
-    super.updateStatusIcon(pokemon, (this.ownedIcon.visible ? 8 : 0) + (this.championRibbon.visible ? 8 : 0));
   }
 
   protected override updatePokemonHp(
