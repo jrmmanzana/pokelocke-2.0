@@ -415,35 +415,12 @@ def town(name="town.png", seed=7, doors=(45, 121, 197, 279)):
     img.save(OUT / name)
 
 
-# Where each biome is: keep in step with MAP_SPOTS in route-screen.ts. The color is that of the land around it.
-MAP_SPOTS = {
-    "snowy_forest": (64, 48, (226, 238, 246)),
-    "ice_cave": (97, 40, (196, 226, 244)),
-    "mountain": (130, 50, (160, 150, 130)),
-    "cave": (161, 42, (150, 122, 98)),
-    "ruins": (194, 50, (198, 184, 134)),
-    "graveyard": (225, 42, (126, 128, 120)),
-    "abyss": (256, 51, (86, 74, 106)),
-    "wasteland": (286, 43, (146, 98, 100)),
-    "forest": (57, 78, (72, 144, 82)),
-    "lake": (87, 71, (118, 192, 112)),
-    "grass": (117, 81, (132, 206, 110)),
-    "plains": (147, 73, (162, 216, 122)),
-    "tall_grass": (177, 82, (98, 180, 88)),
-    "construction_site": (207, 74, (204, 176, 122)),
-    "factory": (236, 83, (164, 164, 168)),
-    "power_plant": (265, 75, (188, 188, 150)),
-    "volcano": (293, 78, (128, 82, 74)),
-    "jungle": (59, 109, (50, 126, 70)),
-    "swamp": (88, 102, (120, 134, 88)),
-    "meadow": (117, 112, (160, 222, 132)),
-    "fairy_cave": (147, 104, (220, 178, 212)),
-    "beach": (176, 113, (244, 226, 164)),
-    "sea": (207, 122, None),
-    "badlands": (238, 111, (204, 130, 92)),
-    "desert": (266, 105, (236, 206, 136)),
-    "seabed": (296, 122, None),
-}
+# In the order of `PLACES` in `src/pokelocke/content/places.ts`
+PLACES = [
+    "plains", "grass", "tall_grass", "forest", "lake", "cave", "swamp", "beach", "meadow", "badlands", "sea", "mountain",
+    "desert", "construction_site", "power_plant", "jungle", "graveyard", "snowy_forest", "volcano", "ice_cave", "ruins",
+    "fairy_cave", "seabed", "factory", "wasteland", "abyss",
+]  # fmt: skip
 
 
 def landmark(d, name, x, y):
@@ -582,46 +559,15 @@ def landmark(d, name, x, y):
             d.line([x + cx - 2, y - 5, x + cx, y - 2, x + cx + 2, y - 5], fill=c)
 
 
-def region_map():
-    """The whole region from above. Every pixel of land belongs to the nearest biome."""
-    rng = random.Random(11)
-    w, h = 320, 180
-    waves = [(rng.uniform(0.03, 0.16), rng.uniform(0.03, 0.16), rng.uniform(0, 6.3)) for _ in range(7)]
-
-    def noise(x, y, shift):
-        return sum(math.sin(x * a + y * b + c + shift) for a, b, c in waves) / len(waves)
-
-    ground = {}
-    for y in range(h):
-        for x in range(w):
-            wx, wy = x + noise(x, y, 0) * 12, y + noise(x, y, 2) * 9
-            name = min(MAP_SPOTS, key=lambda n: (MAP_SPOTS[n][0] - wx) ** 2 + ((MAP_SPOTS[n][1] - 4 - wy) * 1.15) ** 2)
-            edge = min(x - 34, w - 10 - x, y - 24, 130 - y) + noise(x, y, 4) * 9
-            ground[x, y] = name if edge > 0 and MAP_SPOTS[name][2] else None
-    img = Image.new("RGBA", (w, h))
-    px = img.load()
-    for (x, y), name in ground.items():
-        shore = min(
-            (abs(dx) + abs(dy) for dx in range(-4, 5) for dy in range(-4, 5) if bool(ground.get((x + dx, y + dy))) != bool(name)),
-            default=9,
-        )
-        if name:
-            color = MAP_SPOTS[name][2]
-            if shore <= 2:
-                color = (246, 230, 176)
-            elif ground.get((x + 1, y)) != name or ground.get((x, y + 1)) != name:
-                color = mix(color, INK, 0.12)[:3]
-            elif rng.random() < 0.06:
-                color = mix(color, WHITE if rng.random() < 0.5 else INK, 0.12)[:3]
-        else:
-            color = (150, 214, 244) if shore <= 2 else (108, 184, 234) if shore <= 4 else (76, 152, 216)
-            if shore > 4 and (x // 3 + y * 5) % 23 == 0 and y % 4 == 0:
-                color = (98, 172, 228)
-        px[x, y] = (*color, 255)
-    d = ImageDraw.Draw(img)
-    for name, (x, y, _) in sorted(MAP_SPOTS.items(), key=lambda spot: spot[1][1]):
-        landmark(d, name, x, y)
-    img.save(OUT / "map.png")
+def place_pictures():
+    """A picture for every place on the region map. The game puts them on an island that it draws itself."""
+    w, h = 30, 26
+    img = Image.new("RGBA", (w * len(PLACES), h), CLEAR)
+    for index, name in enumerate(PLACES):
+        frame = Image.new("RGBA", (w, h), CLEAR)
+        landmark(ImageDraw.Draw(frame), name, 15, 22)
+        img.paste(frame, (index * w, 0))
+    img.save(OUT / "places.png")
 
 
 def pin():
@@ -711,7 +657,7 @@ def main():
     town()
     town("road.png", 11, ())
     open_bag()
-    region_map()
+    place_pictures()
     pin()
     journey_stops()
 

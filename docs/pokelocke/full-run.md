@@ -21,6 +21,7 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | --- | --- |
 | `src/pokelocke/run/run-generator.ts` | Builds the whole run from its seed: nodes, trainers, levels |
 | `src/pokelocke/run/route-plan.ts` | How long each stretch of routes is, how many trainers each route has and who waits at the end |
+| `src/pokelocke/run/region.ts` | The island of a run: which place goes where, and which ones touch |
 | `src/pokelocke/run/run-progress.ts` | Which battle is next, badges, town visits |
 | `src/pokelocke/run/battle-setup.ts` | Turns a planned battle into real enemies |
 | `src/pokelocke/content/` | Level caps, gym leaders, biomes, route items, species strength limits |
@@ -32,8 +33,8 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
 | `src/pokelocke/rules/unlocks.ts` | Counting catches and wins, granting achievements and eggs |
 | `src/pokelocke/rules/move-pool.ts` | Which moves can be swapped in |
-| `src/pokelocke/ui/` | The screens: town, region map (`route-screen.ts`), bag and mart (`list-screen.ts`), box, moves, starters, and the party (`team-screen.ts`, for switching in battle), a Pokemon's summary (`summary-screen.ts`) and the bag between battles (`field-kit-screen.ts`) |
-| `src/pokelocke/assets/` | Logo and town art and the region map, drawn by `scripts/pokelocke/generate_art.py` |
+| `src/pokelocke/ui/` | The screens: town, region map (`route-screen.ts`, with the island drawn by `region-map.ts`), bag and mart (`list-screen.ts`), box, moves, starters, and the party (`team-screen.ts`, for switching in battle), a Pokemon's summary (`summary-screen.ts`) and the bag between battles (`field-kit-screen.ts`) |
+| `src/pokelocke/assets/` | Logo and town art and the pictures on the region map, drawn by `scripts/pokelocke/generate_art.py` |
 | `src/pokelocke/assets/ui-skin.png` | Windows, HP boxes, type badges and battle buttons that replace the engine's own (`applySkin`), drawn by `scripts/pokelocke/generate_skin.py` |
 | `src/phases/pokelocke-*.ts` | Everything the player sees between battles |
 
@@ -186,9 +187,11 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - The Ability Capsule is the only epic item. It gives a Pokemon its hidden ability.
 - Every shop buys items for half their price, including what the party is holding. The Master Ball and the items
   for battle powers cannot be sold.
-- Every run has a road network of its own (`run/roads.ts`). A route leads down any road from the last place, so there are
-  three to five choices, never three of the same kind. Badges open new places, and long roads then make way for shorter
-  ones. The region map shows the real chance of each type, worked out from the biome's pool, the time of day, the level
+- Every run takes place on an island of its own (`run/region.ts`), with all 26 places (`content/places.ts`) shuffled like
+  the pieces of a puzzle. A route leads to any place that touches the last one, going back included, so there are always at
+  least three choices of at least three kinds. No place is locked, but the eight wildest are at least three routes from the
+  start, which puts them out of reach before gym 1. Sea and Seabed are always on the coast. Pointing at a place that is out
+  of reach shows how many routes away it is and what lives there. The region map shows the real chance of each type, worked out from the biome's pool, the time of day, the level
   and what the player already has (`content/wild-odds.ts`).
 - Battles give experience to everyone who is still standing, up to the level cap (`rules/experience.ts`). A team that
   never trains at the PC reaches the gyms about two levels below the cap if it accepts half of the battles on offer, and three if it accepts none.

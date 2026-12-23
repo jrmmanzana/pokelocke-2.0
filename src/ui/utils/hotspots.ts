@@ -12,6 +12,8 @@ export interface Hotspot {
   y: number;
   width: number;
   height: number;
+  /** Narrows it down, for an area that is not a rectangle. */
+  contains?: (x: number, y: number) => boolean;
   /** Whether the cursor is already here. */
   selected: boolean;
   /** Move the cursor here. */
@@ -37,10 +39,19 @@ export function getScreenArea(object: Bounded, padding = 0): Pick<Hotspot, "x" |
 }
 
 /** @returns The topmost hotspot under a point; later entries are on top. */
-export function findHotspot<H extends Pick<Hotspot, "x" | "y" | "width" | "height">>(
+export function findHotspot<H extends Pick<Hotspot, "x" | "y" | "width" | "height" | "contains">>(
   hotspots: readonly H[],
   x: number,
   y: number,
 ): H | null {
-  return hotspots.findLast(s => x >= s.x && x < s.x + s.width && y >= s.y && y < s.y + s.height) ?? null;
+  return (
+    hotspots.findLast(
+      s =>
+        x >= s.x
+        && x < s.x + s.width
+        && y >= s.y
+        && y < s.y + s.height
+        && (s.contains === undefined || s.contains(x, y)),
+    ) ?? null
+  );
 }

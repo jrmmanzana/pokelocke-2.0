@@ -13,12 +13,12 @@ import itemIconsUrl from "../assets/item-icons.png?no-inline";
 import leagueUrl from "../assets/league.png?no-inline";
 import logoUrl from "../assets/logo.png?no-inline";
 import mallUrl from "../assets/mall.png?no-inline";
-import mapUrl from "../assets/map.png?no-inline";
 import martUrl from "../assets/mart.png?no-inline";
 import memorialUrl from "../assets/memorial.png?no-inline";
 import openBagUrl from "../assets/open-bag.png?no-inline";
 import pcUrl from "../assets/pc.png?no-inline";
 import pinUrl from "../assets/pin.png?no-inline";
+import placesUrl from "../assets/places.png?no-inline";
 import centerUrl from "../assets/pokemon-center.png?no-inline";
 import roadUrl from "../assets/road.png?no-inline";
 import stopsUrl from "../assets/stops.png?no-inline";
@@ -35,7 +35,6 @@ const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_mart: martUrl,
   pokelocke_mall: mallUrl,
   pokelocke_pc: pcUrl,
-  pokelocke_map: mapUrl,
   pokelocke_pin: pinUrl,
   pokelocke_gate: gateUrl,
   pokelocke_gym: gymUrl,
@@ -133,5 +132,6 @@ export function loadPokelockeArt(load: Phaser.Loader.LoaderPlugin): void {
   for (const [key, url] of Object.entries(POKELOCKE_ART)) {
     load.image(key, url);
   }
+  load.spritesheet("pokelocke_places", placesUrl, { frameWidth: 30, frameHeight: 26 });
   load.spritesheet("pokelocke_stops", stopsUrl, { frameWidth: 11, frameHeight: 11 });
 }

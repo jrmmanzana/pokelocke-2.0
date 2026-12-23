@@ -37,7 +37,6 @@ import {
   ROUTE_TRAINERS,
   VETERAN_TRAINERS,
 } from "#pokelocke/content/trainer-plan";
-import { generateRoadMap } from "#pokelocke/run/roads";
 import { planRoutes, type RouteSpot } from "#pokelocke/run/route-plan";
 import {
   PokelockeNodeKind,
@@ -111,7 +110,6 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
     eliteFourTypes,
     evilTeamName: evilTeam.name,
     nodes,
-    roadMap: generateRoadMap(seed),
     tmStock: generateTmStock(picker),
   };
 }

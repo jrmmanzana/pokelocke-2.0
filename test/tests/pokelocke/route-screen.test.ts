@@ -1,94 +1,116 @@
-import { BiomeId } from "#enums/biome-id";
-import { BIOME_STAGES, getOpenBiomes } from "#pokelocke/content/biome-route-pools";
-import { MAP_SPOTS } from "#pokelocke/content/region-map";
-import { isMixed } from "#pokelocke/content/wild-odds";
-import { generateRoadMap, getNeighbors, getRoads, getRouteChoices, getWhereabouts } from "#pokelocke/run/roads";
+import type { BiomeId } from "#enums/biome-id";
+import { PLACES } from "#pokelocke/content/places";
+import { getCommonTypes } from "#pokelocke/content/wild-odds";
+import {
+  drawPieces,
+  generateRegion,
+  getDistances,
+  getRegion,
+  getRouteChoices,
+  getWhereabouts,
+  type Region,
+} from "#pokelocke/run/region";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
-import { placeTags } from "#pokelocke/ui/route-screen";
-import { describe, expect, it } from "vitest";
+import { RegionMap } from "#pokelocke/ui/region-map";
+import { findHotspot } from "#ui/utils/hotspots";
+import { beforeAll, describe, expect, it } from "vitest";
 
-type Box = { x: number; y: number; width: number; height: number };
+/** The biomes are only known once the tests start. */
+let REGIONS: Region[] = [];
+beforeAll(() => {
+  REGIONS = Array.from({ length: 40 }, (_, index) => generateRegion(`island-${index}`));
+});
+const ALL_PLACES = PLACES.map(({ biome }) => biome).sort((a, b) => a - b);
 
-function overlaps(a: Box, b: Box): boolean {
-  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-}
-
-const SEEDS = Array.from({ length: 60 }, (_, index) => `roads-${index}`);
-const LAST_STAGE = BIOME_STAGES - 1;
-
-describe("Pokelocke roads", () => {
-  it("are the same for the same seed only", () => {
-    expect(generateRoadMap("a")).toEqual(generateRoadMap("a"));
-    expect(generateRoadMap("a").stages).not.toEqual(generateRoadMap("b").stages);
+describe("Pokelocke region", () => {
+  it("is the same for the same seed only", () => {
+    expect(generateRegion("a")).toEqual(generateRegion("a"));
+    expect(generateRegion("a").neighbors).not.toEqual(generateRegion("b").neighbors);
   });
 
-  it("always leave a real choice, and lead everywhere", () => {
-    for (const seed of SEEDS) {
-      const map = generateRoadMap(seed);
-      for (let badges = 0; badges <= LAST_STAGE; badges++) {
-        const places = getOpenBiomes(badges);
-        const roads = getRoads(map, badges);
-        expect(places).toContain(map.start);
-        const reached = new Set([map.start]);
-        for (const place of reached) {
-          const next = getNeighbors(roads, place);
-          next.forEach(biome => reached.add(biome));
-          expect(new Set(next).size, seed).toBe(next.length);
-          expect(next.length, `${seed}, ${badges} badges, ${place}`).toBeGreaterThanOrEqual(3);
-          expect(next.length).toBeLessThanOrEqual(5);
-          // Never three water routes, or three of anything else
-          expect(isMixed(next)).toBe(true);
-        }
-        expect([...reached].sort()).toEqual([...places].sort());
-      }
-      expect(getRoads(map, 8)).toBe(getRoads(map, LAST_STAGE));
+  it("has every place once, and leads everywhere", () => {
+    for (const region of REGIONS) {
+      const places = region.pieces.flatMap(({ biome }) => biome ?? []);
+      expect(places.sort((a, b) => a - b)).toEqual(ALL_PLACES);
+      expect([...getDistances(region, region.start).keys()].sort((a, b) => a - b)).toEqual(ALL_PLACES);
     }
   });
 
-  it("start from the last place that was visited", () => {
-    const session = createInitialPokelockeSessionData("walk");
-    const { nodes, roadMap } = session.generatedPlan;
-    const routes = nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE);
-    expect(getWhereabouts(session)).toBe(roadMap!.start);
-    const [first] = getRouteChoices(session, routes[0]);
-    routes[0].selectedBiome = first;
-    expect(getWhereabouts(session)).toBe(first);
-    expect(getRouteChoices(session, routes[1])).toContain(roadMap!.start);
+  it("always leaves a real choice, and roads that work both ways", () => {
+    for (const { neighbors } of REGIONS) {
+      for (const biome of ALL_PLACES) {
+        const next = neighbors[biome]!;
+        expect(next.length).toBeGreaterThanOrEqual(3);
+        expect(new Set(next.map(other => getCommonTypes(other)[0])).size).toBeGreaterThanOrEqual(3);
+        expect(next).not.toContain(biome);
+        expect(next.every(other => neighbors[other]!.includes(biome))).toBe(true);
+      }
+    }
   });
 
-  it("do not change the choices of a run from before", () => {
-    const session = createInitialPokelockeSessionData("old");
-    delete session.generatedPlan.roadMap;
-    const [node] = session.generatedPlan.nodes;
-    node.biomeChoices = [BiomeId.LAKE, BiomeId.CAVE, BiomeId.PLAINS];
-    expect(getRouteChoices(session, node)).toEqual(node.biomeChoices);
+  it("starts somewhere tame, with the wildest places out of reach before gym 1", () => {
+    for (const region of REGIONS) {
+      const distances = getDistances(region, region.start);
+      for (const { biome, wildness } of PLACES) {
+        expect(biome !== region.start || wildness === 0).toBe(true);
+        expect(wildness < 4 || distances.get(biome)! >= 3).toBe(true);
+      }
+    }
+  });
+
+  it("puts different places next to each other every time", () => {
+    const [first] = ALL_PLACES;
+    const seen = new Set(REGIONS.flatMap(({ neighbors }) => neighbors[first]!));
+    expect(seen.size).toBeGreaterThan(20);
+  });
+
+  it("can be walked from the last place that was visited, and is made for older runs too", () => {
+    const session = createInitialPokelockeSessionData("walk");
+    expect(session.generatedPlan.region).toBeUndefined();
+    const { start } = getRegion(session);
+    const [first] = session.generatedPlan.nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE);
+    expect(getWhereabouts(session)).toBe(start);
+    first.selectedBiome = getRouteChoices(session)[0];
+    expect(getWhereabouts(session)).toBe(first.selectedBiome);
+    expect(getRouteChoices(session)).toContain(start);
+    // The same goes after a reload.
+    const loaded = JSON.parse(JSON.stringify(session));
+    expect(getRouteChoices(loaded)).toEqual(getRouteChoices(session));
+    expect(drawPieces(getRegion(loaded))).toEqual(drawPieces(getRegion(session)));
   });
 });
 
 describe("Pokelocke region map", () => {
-  it("has a spot for every place a route can lead to", () => {
-    for (const biome of getOpenBiomes(LAST_STAGE)) {
-      expect(MAP_SPOTS[biome], `biome ${biome}`).toBeDefined();
+  it("fits on the screen, with every picture on its own piece", () => {
+    for (const region of REGIONS) {
+      const map = new RegionMap(region);
+      expect(map.spots).toHaveLength(PLACES.length);
+      for (const { biome, x, y } of map.spots) {
+        expect(map.getPlaceAt(x, y - 7)).toBe(biome);
+        expect(x).toBeGreaterThan(36);
+        expect(x).toBeLessThan(316);
+        expect(y).toBeGreaterThan(24);
+        expect(y).toBeLessThan(138);
+      }
     }
   });
 
-  it("keeps every name readable, wherever the player is", () => {
-    for (const seed of SEEDS) {
-      const map = generateRoadMap(seed);
-      for (let badges = 0; badges <= LAST_STAGE; badges++) {
-        for (const from of getOpenBiomes(badges)) {
-          const places = placeTags(getNeighbors(getRoads(map, badges), from), from);
-          const tags = places.map(({ tag }) => ({ ...tag, height: 10 }));
-          const pins = places.map(({ x, pinY }) => ({ x: x - 8.5, y: pinY - 22, width: 17, height: 22 }));
-          const names = `${places.map(({ name }) => name).join(", ")} from ${from}`;
-          tags.forEach((tag, index) => {
-            const isInside = tag.x >= 31 && tag.x + tag.width <= 318 && tag.y >= 18 && tag.y + tag.height <= 138;
-            const isCovered = [...tags.slice(index + 1), ...pins].some(other => overlaps(tag, other));
-            expect(isInside && !isCovered, names).toBe(true);
-          });
-        }
+  it("finds the piece under the mouse, whatever its shape", () => {
+    const map = new RegionMap(REGIONS[0]);
+    const hotspots = map.spots.map(({ biome }) => ({
+      ...map.area,
+      biome,
+      contains: (x: number, y: number) => map.getPlaceAt(x, y) === biome,
+    }));
+    const found = new Set<BiomeId | undefined>();
+    for (let x = 0; x < 320; x += 3) {
+      for (let y = 0; y < 180; y += 3) {
+        const hit = findHotspot(hotspots, x, y)?.biome;
+        expect(hit).toBe(map.getPlaceAt(x, y));
+        found.add(hit);
       }
     }
+    expect(found.size).toBe(PLACES.length + 1);
   });
 });
