@@ -6,6 +6,8 @@
 
 import { globalScene } from "#app/global-scene";
 import type { PlayerPokemon } from "#field/pokemon";
+import { addPokelockeBagItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
+import { isStoneOrCrystal } from "#pokelocke/items/item-catalog";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { PokemonData } from "#system/pokemon-data";
 
@@ -32,7 +34,10 @@ export async function loadBoxPokemon(session: PokelockeSessionData, boxIndex: nu
   return pokemon;
 }
 
-/** Take every fallen Pokemon out of the party. Their records live on in the death box. */
+/**
+ * Take every fallen Pokemon out of the party. Their records live on in the death box.
+ * What they held is gone, except for Mega Stones and Z-Crystals, which go back to the bag.
+ */
 export function buryFaintedPokemon(session: PokelockeSessionData): string[] {
   const buried: string[] = [];
   for (const pokemon of globalScene.getPlayerParty().slice()) {
@@ -40,6 +45,10 @@ export function buryFaintedPokemon(session: PokelockeSessionData): string[] {
       continue;
     }
     buried.push(pokemon.getNameToRender());
+    const held = getPokelockeHeldItemSlot(session, pokemon.id);
+    if (held && isStoneOrCrystal(held.itemId)) {
+      addPokelockeBagItem(session, held.itemId, 1);
+    }
     session.heldItemSlots = session.heldItemSlots.filter(slot => slot.pokemonId !== pokemon.id);
     globalScene.removePokemonFromPlayerParty(pokemon);
   }

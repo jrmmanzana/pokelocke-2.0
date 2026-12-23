@@ -15,6 +15,7 @@ import { useMaxMushrooms, useTeraShard } from "#pokelocke/items/power-items";
 import { getBattleForms } from "#pokelocke/rules/battle-forms";
 import { getUsablePowers } from "#pokelocke/rules/battle-powers";
 import { canMakeUseOf, getMissingPowerItems, getUsefulPowerItems, grantPowerItems } from "#pokelocke/rules/power-gifts";
+import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import type { BattlePowerId, PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getSellPrice } from "#pokelocke/town/shop-inventory";
@@ -134,6 +135,20 @@ describe("Items for the battle powers", () => {
     expect(getMissingPowerItems(session)).toEqual(["firium-z"]);
     addPokelockeBagItem(session, "firium-z", 1);
     expect(getMissingPowerItems(session)).toEqual([]);
+  });
+
+  it("goes back to the bag when its holder faints, unlike other held items", () => {
+    const team = [create(SpeciesId.LUCARIO), create(SpeciesId.VULPIX), create(SpeciesId.PIDGEY)];
+    setParty(...team);
+    const items = ["lucarionite", "firium-z", "leftovers"];
+    items.forEach((itemId, index) => {
+      addPokelockeBagItem(session, itemId, 1);
+      equipPokelockeHeldItem(session, team[index].id, itemId);
+      team[index].hp = 0;
+    });
+    expect(buryFaintedPokemon(session)).toHaveLength(3);
+    expect(session.heldItemSlots).toEqual([]);
+    expect(items.map(itemId => getPokelockeBagQuantity(session, itemId))).toEqual([1, 1, 0]);
   });
 
   it("cannot be knocked off or stolen while it is held", () => {

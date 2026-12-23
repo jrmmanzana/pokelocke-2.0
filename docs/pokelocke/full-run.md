@@ -158,7 +158,8 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - Every power also needs an item (`items/power-items.ts`): the Mega Stone of the Pokemon, Max Mushrooms, the Z-Crystal of
   the move's type, or a Tera Shard to change a Tera Type. One comes with the power, picked for somebody in the party, or
   else in the box (`rules/power-gifts.ts`). Stones and crystals have to be held, take up the only
-  held-item slot, and cannot be knocked off or stolen. Like any held item, they are lost if the holder faints.
+  held-item slot, and cannot be knocked off or stolen. Unlike other held items, they go back to the bag if
+  the holder faints.
   Mushrooms and shards are used up on one Pokemon. More of them turn up like evolution items: a 30% chance each in a
   Pokemart, up to two for each power, up to four in malls, and a 15% chance from trainers who are not bosses.
 - The Tera Type of a Pokemon is one of its own types at random, and stays so when it evolves, unless a shard changed it.
