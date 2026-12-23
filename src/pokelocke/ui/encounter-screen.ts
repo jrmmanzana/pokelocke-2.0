@@ -12,7 +12,7 @@ import { TextStyle } from "#enums/text-style";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { healParty } from "#pokelocke/town/pokemon-center";
 import { formatPrice } from "#pokelocke/ui/format";
-import { addPokemonIcon, addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
+import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { TeamColumn } from "#pokelocke/ui/team-column";
@@ -50,8 +50,6 @@ const FLOOR = 131;
 const PERSON_X = 130;
 /** How far two people stand from where one would. */
 const PAIR_OFFSET = 17;
-/** Far enough to the right to clear the name of the person. */
-const LEAD_X = 86;
 const DIALOGUE = { x: 2, y: 137, width: 316, height: 41 };
 /** Room for three lines of what is being said. */
 const SPEECH_HEIGHT = 32;
@@ -80,10 +78,6 @@ export class EncounterScreen extends PokelockeScreen<number> {
       const [firstFrame] = globalScene.textures.get(spriteKey).getFrameNames().sort();
       this.root.add(globalScene.add.sprite(x, FLOOR, spriteKey, firstFrame).setOrigin(0.5, 1));
     });
-    const lead = globalScene.getPlayerParty().at(0);
-    if (lead) {
-      this.root.add(addPokemonIcon(LEAD_X, FLOOR - 13, lead));
-    }
     this.syncTeam();
     this.root.add(this.team);
     const { pokelocke } = globalScene;
