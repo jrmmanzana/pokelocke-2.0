@@ -79,6 +79,8 @@ export interface PokelockeStepPlan {
   prize?: { itemId: string; quantity: number };
   /** Somebody who attacks out of nowhere, and has something to say about it. */
   isAmbush?: boolean;
+  /** The rival, who heals the party before the battle. */
+  isRival?: boolean;
 }
 
 export interface PokelockeNodePlan {

@@ -7,6 +7,7 @@ import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewar
 import { getParting, meetAmbush } from "#pokelocke/encounters/ambush";
 import { settleFavor } from "#pokelocke/encounters/favors";
 import { meetHealer } from "#pokelocke/encounters/helpers";
+import { getRivalParting, meetRival } from "#pokelocke/encounters/rival";
 import { meetAtEndOf } from "#pokelocke/encounters/road-encounter";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
@@ -111,6 +112,9 @@ export class PokelockeTransitionPhase extends Phase {
     if (next.step.isAmbush) {
       await meetAmbush(session, next.step);
     }
+    if (next.step.isRival) {
+      await meetRival(next.step);
+    }
 
     phaseManager.pushNew("NewBattlePhase", true);
     this.end();
@@ -133,6 +137,9 @@ export class PokelockeTransitionPhase extends Phase {
     }
     if (battle.step.isAmbush) {
       await say(getParting(session));
+    }
+    if (battle.step.isRival) {
+      await say(getRivalParting(battle.step));
     }
     for (const find of getBattleFinds(
       session,

@@ -63,7 +63,7 @@ export function pickSupplies(picker: SeededPicker, badges: number): PokelockeFin
 
 /**
  * What winning a trainer battle yields: supplies, or a held item the player does not have yet.
- * Leaders and bosses always give an item, with better odds of a rare one.
+ * Leaders, bosses and the rival always give an item, with better odds of a rare one.
  * In optional battles, the prize was agreed on beforehand.
  * The boss of the evil team also gives up a Master Ball, just in time for the legendary.
  * Trainers may give up an evolution item instead, but only one of `evolutionItems`, so that it never goes to waste.
@@ -94,7 +94,8 @@ function getBattleFind(
     return step.prize;
   }
   const picker = new SeededPicker(`${session.runSeed}-${step.id}-find`);
-  const isBoss = endsNode && (node.kind === PokelockeNodeKind.GYM || node.kind === PokelockeNodeKind.EVIL_TEAM);
+  const isBoss =
+    step.isRival || (endsNode && (node.kind === PokelockeNodeKind.GYM || node.kind === PokelockeNodeKind.EVIL_TEAM));
   const isRoute = node.kind === PokelockeNodeKind.ROUTE;
 
   // Has a picker of its own, so that everything else stays the same whether or not there is anyone to evolve.

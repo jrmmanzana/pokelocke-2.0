@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { defaultStarterSpecies } from "#app/constants";
 import { signatureSpecies } from "#balance/signature-species";
 import { BiomeId } from "#enums/biome-id";
 import type { PokemonType } from "#enums/pokemon-type";
@@ -82,7 +83,16 @@ export interface TrainerOptions {
   isPair?: boolean;
   /** The ways in which a boss may play; one of them is picked, and the team built around it. */
   playstyles?: readonly PlaystyleId[] | undefined;
+  /** A playstyle and a team that were decided on before, ace last. */
+  playstyle?: PlaystyleId;
+  species?: readonly SpeciesId[];
 }
+
+/** When the rival shows up on a route: on the last one before the gym after this many badges. */
+const RIVAL_ROUTES = [
+  { badges: 1, trainerType: TrainerType.RIVAL, size: 3, heldItems: 1 },
+  { badges: 5, trainerType: TrainerType.RIVAL_4, size: 5, heldItems: 3 },
+] as const;
 
 export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPlan {
   const picker = new SeededPicker(seed);
@@ -108,6 +118,7 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
   });
   addLegendary(nodes);
   nodes.push(createVictoryRoad(picker), createEliteFour(picker, eliteFourTypes), createChampion(picker));
+  addRival(new SeededPicker(`${seed}-rival`), nodes);
 
   return {
     version: POKELOCKE_PLAN_VERSION,
@@ -117,6 +128,48 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
     nodes,
     tmStock: generateTmStock(picker),
   };
+}
+
+/** The same rival comes back twice, with the same team, only bigger. */
+function addRival(picker: SeededPicker, nodes: PokelockeNodePlan[]): void {
+  const ace = picker.pick(defaultStarterSpecies);
+  const pool = getTrainerSpeciesPool([], 4, 480).filter(speciesId => speciesId !== ace);
+  const playstyle = pickPlaystyle(picker, FREE_PLAYSTYLES, pool);
+  const [lead, ...others] = pickPlaystyleTeam(picker, playstyle, [ace], pool, 6).slice(0, -1);
+  const female = picker.nextInt(2) === 1;
+
+  const add = (
+    node: PokelockeNodePlan,
+    trainerType: TrainerType,
+    aceLevel: number,
+    size: number,
+    heldItems: number,
+    badges: number,
+  ) => {
+    const opponent = createTrainer(picker, {
+      id: `rival-${badges}`,
+      threatBand: "boss",
+      trainerType,
+      types: [],
+      levels: bossLevels(aceLevel, size),
+      maxCost: 4,
+      heldItems,
+      badges,
+      playstyle,
+      species: [lead, ...others.slice(0, size - 2), ace],
+      ...(badges >= FIRST_TERA_BADGE ? { aceTera: "own" as const } : {}),
+    });
+    node.steps.push({ ...trainerStep({ ...opponent, female }), isRival: true });
+  };
+  for (const { badges, trainerType, size, heldItems } of RIVAL_ROUTES) {
+    const routes = nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE && node.badges === badges);
+    const route = routes.at(-1)!;
+    // The rival takes the place of a trainer, so that the way to the gym does not get any longer.
+    routes.findLast(({ steps }) => steps.length > 1)?.steps.pop();
+    add(route, trainerType, route.levelCap - 1, size, heldItems, badges);
+  }
+  const victoryRoad = nodes.find(({ kind }) => kind === PokelockeNodeKind.VICTORY_ROAD)!;
+  add(victoryRoad, TrainerType.RIVAL_6, VICTORY_ROAD_LEVEL_CAP, 6, 4, 8);
 }
 
 /** Put a guaranteed legendary behind the evil team's boss. */
@@ -446,12 +499,14 @@ export function createTrainer(picker: SeededPicker, options: TrainerOptions): Po
   const pool = getTrainerSpeciesPool(types, maxCost, options.minTotal).filter(
     speciesId => !signatures.includes(speciesId),
   );
-  const playstyle = options.playstyles && pickPlaystyle(picker, options.playstyles, [...signatures, ...pool]);
+  const playstyle =
+    options.playstyle ?? (options.playstyles && pickPlaystyle(picker, options.playstyles, [...signatures, ...pool]));
   // A pair takes turns owning the slots, so its team stays as it was dealt out.
   const species =
-    playstyle && !options.isPair
+    options.species
+    ?? (playstyle && !options.isPair
       ? pickPlaystyleTeam(picker, playstyle, signatures, pool, levels.length)
-      : [...picker.pickUnique(pool, levels.length - signatures.length), ...signatures];
+      : [...picker.pickUnique(pool, levels.length - signatures.length), ...signatures]);
 
   const team: PokelockeTeamMember[] = species.map((speciesId, index) => ({ speciesId, level: levels[index] }));
   // The ace gets first pick, then the team member before it, and so on.

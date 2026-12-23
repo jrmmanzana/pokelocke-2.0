@@ -234,7 +234,18 @@ export class Trainer extends Phaser.GameObjects.Container {
       : this.config.encounterBgm;
   }
 
+  /** The rival of Pokelocke has lines of its own, because those of classic mode tell a different story. */
+  private isPokelockeRival(): boolean {
+    const { trainerType } = this.config;
+    return (
+      globalScene.gameMode.isNuzlockeRoguelite && trainerType >= TrainerType.RIVAL && trainerType <= TrainerType.RIVAL_6
+    );
+  }
+
   getEncounterMessages(): string[] {
+    if (this.isPokelockeRival()) {
+      return [];
+    }
     return this.variant
       ? (this.variant === TrainerVariant.DOUBLE
           ? this.config.doubleEncounterMessages
@@ -243,6 +254,9 @@ export class Trainer extends Phaser.GameObjects.Container {
   }
 
   getVictoryMessages(): string[] {
+    if (this.isPokelockeRival()) {
+      return [];
+    }
     return this.variant
       ? (this.variant === TrainerVariant.DOUBLE ? this.config.doubleVictoryMessages : this.config.femaleVictoryMessages)
           || this.config.victoryMessages

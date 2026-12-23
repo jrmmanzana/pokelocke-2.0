@@ -96,7 +96,7 @@ describe("Pokelocke competitive sets", () => {
     }
 
     it("belong to the aces of gym leaders and to everyone in the League", () => {
-      for (const battle of getBattles("who")) {
+      for (const battle of getBattles("who").filter(({ step }) => !step.isRival)) {
         const { team, isPair, threatBand } = battle.step.opponent!;
         const count = team.filter((_, index) => hasCompetitiveSet(battle, index)).length;
         const isLeague = [PokelockeNodeKind.ELITE_FOUR, PokelockeNodeKind.CHAMPION].includes(battle.node.kind);

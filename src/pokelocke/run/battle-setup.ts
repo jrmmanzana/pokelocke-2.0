@@ -82,11 +82,14 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
   return enemy!;
 }
 
-/** The aces of gym leaders and everyone in the League fight with real competitive sets. */
+/** The aces of gym leaders and of the rival, and everyone from the last rival battle on, fight with real competitive sets. */
 export function hasCompetitiveSet({ node, step }: PokelockeBattlePlan, index: number): boolean {
   const { opponent } = step;
   if (opponent?.threatBand !== "boss") {
     return false;
+  }
+  if (step.isRival) {
+    return node.kind === PokelockeNodeKind.VICTORY_ROAD || index === opponent.team.length - 1;
   }
   switch (node.kind) {
     case PokelockeNodeKind.ELITE_FOUR:

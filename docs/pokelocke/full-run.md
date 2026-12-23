@@ -83,6 +83,13 @@ stays too, and the rest makes way for species that suit the plan, with somebody 
 weather. It picks sets, abilities and moves when the battle starts, never a move too early for the level. And it tells the AI how
 much hazards, setup, status, stalling, pivoting and weather are worth (`run/boss-strategy.ts`). Runs from before have balanced bosses.
 
+### The rival
+
+Finn or Ivy shows up three times (`addRival` in `run-generator.ts`): on the last route before gym 2 with three Pokemon, on the last
+one before gym 6 with five, and at the end of Victory Road with six. It is always the same team around the same starter, with one
+playstyle for the whole run, and the AI of a boss. On routes it takes the place of a trainer. The rival heals the party before each battle (`encounters/rival.ts`) and always
+gives an item. The lines are Pokelocke's own; the ones of classic mode tell a different story. Runs from before have no rival.
+
 ### Double battles
 
 One gym per run, the 4th, 5th or 6th, has a pair of leaders (`GYM_PAIRS`). A pair of trainers offers a double battle at the
