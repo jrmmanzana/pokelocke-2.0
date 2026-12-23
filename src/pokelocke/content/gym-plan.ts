@@ -40,6 +40,9 @@ export const ELITE_FOUR_LEVEL_CAP = 70;
 /** The evil team attacks once this many badges have been earned. */
 export const EVIL_TEAM_AFTER_BADGE = 4;
 
+/** One of these gyms has a pair of leaders: late enough to have a team for it, and before the hardest gyms. */
+export const DOUBLE_GYM_BADGES = [4, 5, 6] as const;
+
 /** Team sizes for each gym's leader. */
 export const GYM_LEADER_TEAM_SIZES = [2, 3, 4, 4, 5, 5, 6, 6] as const;
 

@@ -42,6 +42,8 @@ export interface PokelockeTrainerPlan {
   threatBand: PokelockeThreatBand;
   trainerType: TrainerType;
   female: boolean;
+  /** Two trainers who fight side by side, in a double battle. They take turns owning the team members. */
+  isPair?: boolean;
   typeHint?: PokemonType;
   team: PokelockeTeamMember[];
 }
@@ -54,6 +56,8 @@ export interface PokelockeStepPlan {
   wildLevel?: number;
   /** Fully heal the party once this battle is won. */
   healAfter?: boolean;
+  /** A battle that the player agreed to, for a better prize. */
+  isOptional?: boolean;
 }
 
 export interface PokelockeNodePlan {
@@ -73,4 +77,9 @@ export interface PokelockeNodePlan {
   itemRewardId?: string;
   type?: PokemonType;
   badgeNumber?: number;
+}
+
+/** Whether the last battle of a node is a double battle. */
+export function endsInDoubleBattle({ steps }: PokelockeNodePlan): boolean {
+  return !!steps.at(-1)?.opponent?.isPair;
 }

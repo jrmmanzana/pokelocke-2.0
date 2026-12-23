@@ -29,6 +29,17 @@ export const GYM_LEADERS_BY_TYPE: Record<number, readonly TrainerType[]> = {
   [PokemonType.FAIRY]: [TrainerType.VALERIE, TrainerType.OPAL, TrainerType.BEDE],
 };
 
+export interface GymPair {
+  type: PokemonType;
+  leaders: readonly [TrainerType, TrainerType];
+}
+
+/** Leaders who share a gym and fight side by side. The game has names, sprites and lines for these pairs. */
+export const GYM_PAIRS: readonly GymPair[] = [
+  { type: PokemonType.PSYCHIC, leaders: [TrainerType.TATE, TrainerType.LIZA] },
+  { type: PokemonType.DARK, leaders: [TrainerType.PIERS, TrainerType.MARNIE] },
+];
+
 export const ELITE_FOUR_BY_TYPE: Record<number, readonly TrainerType[]> = {
   [PokemonType.FIGHTING]: [TrainerType.BRUNO, TrainerType.MARSHAL, TrainerType.HALA],
   [PokemonType.FLYING]: [TrainerType.KAHILI],

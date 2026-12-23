@@ -66,6 +66,8 @@ export interface PokelockeRunProgress {
   countedCatchRouteIds?: string[];
   /** Who the player met on the road so far, by the node they were on the way to. Missing in older runs. */
   roadEncounters?: { nodeId: string; id: RoadEncounterId }[];
+  /** Routes whose pair of trainers has had its answer; see `duo-plan.ts`. */
+  metDuoNodeIds?: string[];
   /** Whether the run was last saved between battles rather than in one. */
   inPrep: boolean;
 }

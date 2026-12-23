@@ -11,6 +11,7 @@ import type { SpeciesId } from "#enums/species-id";
 import { TrainerType } from "#enums/trainer-type";
 import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import {
+  DOUBLE_GYM_BADGES,
   ELITE_FOUR_LEVEL_CAP,
   EVIL_TEAM_AFTER_BADGE,
   EVIL_TEAM_LEVEL_CAP,
@@ -29,6 +30,8 @@ import {
   EVIL_TEAMS,
   type EvilTeamProfile,
   GYM_LEADERS_BY_TYPE,
+  GYM_PAIRS,
+  type GymPair,
   getGymBiome,
   getGymTrainerType,
   ROUTE_TRAINERS,
@@ -56,7 +59,7 @@ const STARTING_POKE_BALLS = 5;
 /** Leaders from this badge on Terastallize their ace. */
 const FIRST_TERA_BADGE = 5;
 
-interface TrainerOptions {
+export interface TrainerOptions {
   id: string;
   threatBand: PokelockeThreatBand;
   trainerType: TrainerType;
@@ -74,11 +77,14 @@ interface TrainerOptions {
   minTotal?: number;
   /** Type the ace Terastallizes into; `"own"` is its first type. */
   aceTera?: PokemonType | "own";
+  isPair?: boolean;
 }
 
 export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPlan {
   const picker = new SeededPicker(seed);
-  const gymTypes = pickGymTypes(picker);
+  const gymPair = picker.pick(GYM_PAIRS);
+  const doubleGymIndex = picker.pick(DOUBLE_GYM_BADGES) - 1;
+  const gymTypes = pickGymTypes(picker, gymPair.type, doubleGymIndex);
   const eliteFourTypes = picker.pickUnique(
     POKELOCKE_GYM_TYPE_POOL.filter(type => ELITE_FOUR_BY_TYPE[type] !== undefined),
     4,
@@ -90,7 +96,7 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
     for (let i = 0; i < ROUTES_PER_GYM; i++) {
       nodes.push(createRoute(picker, gymIndex, gymIndex * ROUTES_PER_GYM + i + 1, i === 0));
     }
-    nodes.push(createGym(picker, gymType, gymIndex));
+    nodes.push(createGym(picker, gymType, gymIndex, gymIndex === doubleGymIndex ? gymPair : undefined));
     if (gymIndex + 1 === EVIL_TEAM_AFTER_BADGE) {
       nodes.push(createEvilTeam(picker, evilTeam));
     }
@@ -130,16 +136,16 @@ function addLegendary(nodes: PokelockeNodePlan[]): number {
   return index;
 }
 
-function pickGymTypes(picker: SeededPicker): PokemonType[] {
+function pickGymTypes(picker: SeededPicker, doubleType: PokemonType, doubleIndex: number): PokemonType[] {
   const [opener] = picker.pickUnique(
-    POKELOCKE_GYM_TYPE_POOL.filter(type => !LATE_GYM_TYPES.includes(type)),
+    POKELOCKE_GYM_TYPE_POOL.filter(type => type !== doubleType && !LATE_GYM_TYPES.includes(type)),
     1,
   );
   const rest = picker.pickUnique(
-    POKELOCKE_GYM_TYPE_POOL.filter(type => type !== opener),
-    POKELOCKE_GYM_LEVEL_CAPS.length - 1,
+    POKELOCKE_GYM_TYPE_POOL.filter(type => type !== opener && type !== doubleType),
+    POKELOCKE_GYM_LEVEL_CAPS.length - 2,
   );
-  return [opener, ...rest];
+  return [opener, ...rest].toSpliced(doubleIndex, 0, doubleType);
 }
 
 /** Levels of the first wild Pokemon, which an untrained starter has to survive. */
@@ -203,18 +209,19 @@ function createRoute(
   };
 }
 
-function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number): PokelockeNodePlan {
+function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number, pair?: GymPair): PokelockeNodePlan {
   const badgeNumber = gymIndex + 1;
   const id = `gym-${badgeNumber}`;
   const levelCap = POKELOCKE_GYM_LEVEL_CAPS[gymIndex];
   const maxCost = 3 + Math.floor(gymIndex / 2);
   const trainerSizes = gymIndex < 2 ? [1, 1] : gymIndex < 5 ? [2, 2] : [2, 3];
-  const leaderType = picker.pick(GYM_LEADERS_BY_TYPE[gymType]);
+  const leaders = pair ? picker.pickUnique(pair.leaders, 2) : [picker.pick(GYM_LEADERS_BY_TYPE[gymType])];
+  const teamSize = GYM_LEADER_TEAM_SIZES[gymIndex];
 
   return {
     id,
     kind: PokelockeNodeKind.GYM,
-    label: `Gym ${badgeNumber}`,
+    label: `${pair ? "Double Gym" : "Gym"} ${badgeNumber}`,
     levelCap,
     townBefore: true,
     biome: getGymBiome(gymType),
@@ -241,11 +248,12 @@ function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number)
         createTrainer(picker, {
           id: `${id}-leader`,
           threatBand: "boss",
-          trainerType: leaderType,
+          trainerType: leaders[0],
           types: [gymType],
-          levels: bossLevels(levelCap, GYM_LEADER_TEAM_SIZES[gymIndex]),
+          levels: bossLevels(levelCap, teamSize),
           maxCost: maxCost + 1,
-          signature: signatureSpecies[TrainerType[leaderType]],
+          signature: pair ? getPairSignature(leaders, teamSize) : signatureSpecies[TrainerType[leaders[0]]],
+          isPair: !!pair,
           typeHint: gymType,
           heldItems: GYM_LEADER_HELD_ITEMS[gymIndex],
           badges: gymIndex,
@@ -255,6 +263,15 @@ function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number)
       ),
     ],
   };
+}
+
+/** Deal out the signature species of a pair, ace first, so that everyone gets the slots that they own. */
+function getPairSignature(leaders: readonly TrainerType[], teamSize: number): (SpeciesId | SpeciesId[])[] {
+  const species = leaders.map(leader => signatureSpecies[TrainerType[leader]]);
+  return Array.from({ length: teamSize }, (_, index) => {
+    const owner = (teamSize - 1 - index) % 2;
+    return species[owner][Math.floor(index / 2)];
+  });
 }
 
 function createEvilTeam(picker: SeededPicker, team: EvilTeamProfile): PokelockeNodePlan {
@@ -397,11 +414,11 @@ function bossLevels(aceLevel: number, size: number): number[] {
   );
 }
 
-function trainerStep(trainer: PokelockeTrainerPlan): PokelockeStepPlan {
+export function trainerStep(trainer: PokelockeTrainerPlan): PokelockeStepPlan {
   return { id: trainer.id, kind: PokelockeStepKind.TRAINER_BATTLE, opponent: trainer };
 }
 
-function createTrainer(picker: SeededPicker, options: TrainerOptions): PokelockeTrainerPlan {
+export function createTrainer(picker: SeededPicker, options: TrainerOptions): PokelockeTrainerPlan {
   const { id, threatBand, trainerType, types, levels, maxCost, typeHint } = options;
   // Signature species are listed ace first, whereas teams send the ace out last.
   const signatures = (options.signature ?? [])
@@ -430,6 +447,7 @@ function createTrainer(picker: SeededPicker, options: TrainerOptions): Pokelocke
     threatBand,
     trainerType,
     female: picker.nextInt(2) === 1,
+    ...(options.isPair ? { isPair: true } : {}),
     ...(typeHint === undefined ? {} : { typeHint }),
     team,
   };

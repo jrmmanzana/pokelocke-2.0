@@ -6707,7 +6707,9 @@ export class EnemyPokemon extends Pokemon {
     // If no moves are left, use Struggle. Otherwise, continue with move selection
     if (movePool.length > 0) {
       // If there's only 1 move in the move pool, use it.
-      if (movePool.length === 1) {
+      // Bosses in double battles still have to pick the right target for it.
+      const isBossDouble = globalScene.currentBattle.double && isBossBattle();
+      if (movePool.length === 1 && !isBossDouble) {
         return {
           move: movePool[0].moveId,
           targets: this.getNextTargets(movePool[0].moveId),

@@ -1541,9 +1541,8 @@ export class BattleScene extends SceneBase {
     }
 
     resolved.waveIndex = battlePlan.waveIndex;
-    resolved.double = false;
-
     const { opponent } = battlePlan.step;
+    resolved.double = !!opponent?.isPair;
     resolved.battleType = opponent ? BattleType.TRAINER : BattleType.WILD;
     if (opponent) {
       resolved.trainer = createPlannedTrainer(opponent);
@@ -2194,7 +2193,7 @@ export class BattleScene extends SceneBase {
     this.journeyStrip.setVisible(isShown);
     this.teamColumn.setVisible(isShown);
     if (isShown) {
-      this.teamColumn.sync(this.pokelocke!.progress.nextBattleIndex);
+      this.teamColumn.sync(this.pokelocke!.progress.nextBattleIndex, this.currentBattle.double);
     }
   }
 

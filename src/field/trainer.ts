@@ -570,8 +570,8 @@ export class Trainer extends Phaser.GameObjects.Container {
       const playerField = globalScene.getPlayerField().filter(p => p.isAllowedInBattle());
       let score = 0;
 
-      if (isBossBattle() && playerField.length === 1) {
-        return [party.indexOf(p), rateMember(p, playerField[0])];
+      if (isBossBattle() && playerField.length > 0) {
+        return [party.indexOf(p), rateMember(p, playerField)];
       }
 
       if (playerField.length > 0) {

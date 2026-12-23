@@ -1,5 +1,6 @@
 import { globalScene } from "#app/global-scene";
 import { SubstituteTag } from "#data/battler-tags";
+import { allMoves } from "#data/data-lists";
 import { BattlerIndex } from "#enums/battler-index";
 import { Button } from "#enums/buttons";
 import type { MoveId } from "#enums/move-id";
@@ -154,6 +155,7 @@ export class TargetSelectUiHandler extends UiHandler {
     this.targetsHighlighted = this.isMultipleTargets ? multipleTargets : [singleTarget];
 
     const ret = super.setCursor(cursor);
+    this.showQuestion();
 
     if (this.targetFlashTween) {
       this.targetFlashTween.stop();
@@ -201,6 +203,17 @@ export class TargetSelectUiHandler extends UiHandler {
       );
     });
     return ret;
+  }
+
+  /** Name the targets, as the message box would be empty otherwise. */
+  private showQuestion(): void {
+    if (!globalScene.gameMode.isNuzlockeRoguelite) {
+      return;
+    }
+    const names = this.targetsHighlighted.map(target => target.getNameToRender());
+    const last = names.pop();
+    const targets = names.length > 0 ? `${names.join(", ")} and ${last}` : last;
+    globalScene.ui.getMessageHandler().showText(`Use ${allMoves[this.move].name} on\n${targets}?`, 0);
   }
 
   eraseCursor() {

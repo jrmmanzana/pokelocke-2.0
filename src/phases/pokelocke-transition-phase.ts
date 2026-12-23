@@ -4,6 +4,7 @@ import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
+import { meetDuo } from "#pokelocke/encounters/duo-encounter";
 import { travelTowards } from "#pokelocke/encounters/road-encounter";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
@@ -14,7 +15,7 @@ import { endBattleForms } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS, grantBattlePowers } from "#pokelocke/rules/battle-powers";
 import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
-import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
+import { endsInDoubleBattle, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
 import {
   isPokelockeRunComplete,
   isTownDue,
@@ -82,11 +83,14 @@ export class PokelockeTransitionPhase extends Phase {
       return this.end();
     }
 
+    if (!isPractice()) {
+      await meetDuo(session);
+    }
     const next = peekNextPokelockeBattle(session)!;
     const startsNode = next.step === next.node.steps[0];
     if (!(startsNode && next.node.townBefore)) {
       // Items cannot be used in battle, so this is the chance to patch up when there is no town in between.
-      const kit = new FieldKitScreen(session, `Next: ${next.node.label}`);
+      const kit = new FieldKitScreen(session, `Next: ${next.step.isOptional ? "Double battle" : next.node.label}`);
       await kit.ask();
       kit.close();
     }
@@ -195,6 +199,9 @@ export class PokelockeTransitionPhase extends Phase {
     } else {
       const type = node.type === undefined ? "" : ` (${getTypeName(node.type)})`;
       await say(`${node.label}${type}: there is no turning back until it is over.`);
+      if (endsInDoubleBattle(node)) {
+        await say("Two leaders wait at the end, and they fight together! The first two in your party will face them.");
+      }
     }
     if (node.biome !== undefined) {
       this.travelTo(node.biome);

@@ -13,6 +13,8 @@ import { addPokemonIcon, getItemFrame } from "#pokelocke/ui/icons";
 
 const TILE = { width: 25, height: 12 };
 const TILE_SPACING = 13.4;
+/** In a double battle, the box of the second opponent takes the place of the column, so the team moves below it. */
+const GRID = { columns: 2, spacing: 26.6, y: 29 };
 const HP_BAR = { x: 21, y: 1.5, width: 2, height: 9 };
 
 export const STATUS_COLORS: Partial<Record<StatusEffect, number>> = {
@@ -45,8 +47,11 @@ export class TeamColumn extends Phaser.GameObjects.Container {
     super(globalScene, x, y);
   }
 
-  /** Redraw if anything about the team changed. Cheap enough to call on every frame. */
-  public sync(battleIndex: number): void {
+  /**
+   * Redraw if anything about the team changed. Cheap enough to call on every frame.
+   * @param isDouble - Whether to leave room for a second opponent
+   */
+  public sync(battleIndex: number, isDouble = false): void {
     const party = globalScene.getPlayerParty();
     if (battleIndex !== this.battleIndex || party.some(({ id }) => !this.order.includes(id))) {
       this.battleIndex = battleIndex;
@@ -55,7 +60,7 @@ export class TeamColumn extends Phaser.GameObjects.Container {
     const team = this.order
       .map(id => party.find(pokemon => pokemon.id === id))
       .filter(pokemon => pokemon !== undefined);
-    const state = team
+    const members = team
       .map(p =>
         [
           p.id,
@@ -69,22 +74,30 @@ export class TeamColumn extends Phaser.GameObjects.Container {
         ].join(),
       )
       .join(";");
+    const state = `${isDouble}|${members}`;
     if (state !== this.drawn) {
       this.drawn = state;
       this.removeAll(true);
-      team.forEach((pokemon, index) => this.drawTile(pokemon, index * TILE_SPACING));
+      team.forEach((pokemon, index) => {
+        if (isDouble) {
+          const { columns, spacing, y } = GRID;
+          this.drawTile(pokemon, (index % columns) * spacing, y + Math.floor(index / columns) * TILE_SPACING);
+        } else {
+          this.drawTile(pokemon, 0, index * TILE_SPACING);
+        }
+      });
     }
   }
 
-  private drawTile(pokemon: PlayerPokemon, y: number): void {
+  private drawTile(pokemon: PlayerPokemon, left: number, y: number): void {
     const isFainted = pokemon.hp <= 0;
     const isFighting = pokemon.isOnField() && !isFainted;
     const tile = globalScene.add
-      .rectangle(0, y, TILE.width, TILE.height, isFainted ? 0x402028 : isFighting ? 0x405890 : 0x282838, 0.8)
+      .rectangle(left, y, TILE.width, TILE.height, isFainted ? 0x402028 : isFighting ? 0x405890 : 0x282838, 0.8)
       .setOrigin(0)
       .setStrokeStyle(1, isFighting ? 0xf8d858 : 0x181828);
 
-    const icon = addPokemonIcon(10, y + TILE.height / 2 - 1, pokemon).setScale(0.5);
+    const icon = addPokemonIcon(left + 10, y + TILE.height / 2 - 1, pokemon).setScale(0.5);
     if (isFainted) {
       icon.setTint(0x606070).setAlpha(0.7);
     }
@@ -92,11 +105,12 @@ export class TeamColumn extends Phaser.GameObjects.Container {
 
     const heldItem = getHeldItem(pokemon);
     if (heldItem && !isFainted) {
-      this.add(globalScene.add.image(16, y + TILE.height - 3.5, "items", getItemFrame(heldItem)).setScale(0.24));
+      this.add(globalScene.add.image(left + 16, y + TILE.height - 3.5, "items", getItemFrame(heldItem)).setScale(0.24));
     }
 
     const ratio = pokemon.getHpRatio(true);
-    const { x, width, height } = HP_BAR;
+    const { width, height } = HP_BAR;
+    const x = left + HP_BAR.x;
     const bottom = y + HP_BAR.y + height;
     const color = ratio > 0.5 ? 0x48d068 : ratio > 0.25 ? 0xf8c030 : 0xf05040;
     this.add([
@@ -105,7 +119,7 @@ export class TeamColumn extends Phaser.GameObjects.Container {
     ]);
     const statusColor = STATUS_COLORS[pokemon.status?.effect ?? StatusEffect.NONE];
     if (statusColor !== undefined && !isFainted) {
-      this.add(globalScene.add.rectangle(1.5, y + TILE.height - 4.5, 3, 3, statusColor).setOrigin(0));
+      this.add(globalScene.add.rectangle(left + 1.5, y + TILE.height - 4.5, 3, 3, statusColor).setOrigin(0));
     }
   }
 }

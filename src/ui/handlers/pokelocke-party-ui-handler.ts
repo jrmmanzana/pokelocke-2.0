@@ -37,6 +37,12 @@ export class PokelockePartyUiHandler extends PartyUiHandler {
     const battlerCount = globalScene.currentBattle.getBattlerCount();
     const firstChoice = party.findIndex((pokemon, index) => index >= battlerCount && !pokemon.isFainted());
     const isTrapped = this.partyUiMode === PartyUiMode.SWITCH && party[this.fieldIndex].isTrapped();
+    // In a double battle, the first Pokemon may already have called for a replacement.
+    const partnerCommand =
+      this.partyUiMode === PartyUiMode.SWITCH && this.fieldIndex > 0
+        ? globalScene.currentBattle.turnCommands[this.fieldIndex - 1]
+        : null;
+    const takenIndex = partnerCommand?.command === Command.POKEMON ? partnerCommand.cursor : undefined;
     this.screen = new TeamScreen({
       title: this.partyUiMode === PartyUiMode.FAINT_SWITCH ? "Who goes next?" : "Choose a Pokémon.",
       team: party,
@@ -50,6 +56,9 @@ export class PokelockePartyUiHandler extends PartyUiHandler {
         }
         if (index < battlerCount) {
           return `${pokemon.getNameToRender()} is already in battle!`;
+        }
+        if (index === takenIndex) {
+          return `${pokemon.getNameToRender()} is already on its way in!`;
         }
         return isTrapped ? `${party[this.fieldIndex].getNameToRender()} can't be switched out!` : null;
       },

@@ -65,7 +65,13 @@ function getChance(highest: number, hp: number, power: Spread, bulk: Spread): nu
 }
 
 /** The chance that an attack of the boss knocks out the target, given its highest damage against average stats. */
-export function getKnockoutChance(boss: EnemyPokemon, target: Pokemon, move: Move, highest: number): number {
+export function getKnockoutChance(
+  boss: EnemyPokemon,
+  target: Pokemon,
+  move: Move,
+  highest: number,
+  hp = target.hp,
+): number {
   if (highest <= 0) {
     return 0;
   }
@@ -76,7 +82,7 @@ export function getKnockoutChance(boss: EnemyPokemon, target: Pokemon, move: Mov
   const weakness: Spread = move.hasAttr("FixedDamageAttr")
     ? CERTAIN
     : getSpread(target, isPhysical ? Stat.DEF : Stat.SPDEF).map(([factor, chance]) => [1 / factor, chance]);
-  return getChance(highest, target.hp, weakness, getSpread(target, Stat.HP));
+  return getChance(highest, hp, weakness, getSpread(target, Stat.HP));
 }
 
 /** The chance to act before the opponent if both use moves of the same priority. */
@@ -120,6 +126,22 @@ export function getDanger(boss: EnemyPokemon, opponent: Pokemon, damageTaken = 0
     danger.faintChance = Math.max(danger.faintChance, accuracy * getChance(highest, hp, power, CERTAIN));
   }
   return danger;
+}
+
+/**
+ * How badly the next turn may go. Two opponents may both go for this Pokemon, or for its partner:
+ * each of the four combinations counts as equally likely.
+ */
+export function getPressure(boss: EnemyPokemon, opponents: readonly Pokemon[], damageTaken = 0): Danger {
+  const dangers = opponents.map(opponent => getDanger(boss, opponent, damageTaken));
+  if (dangers.length < 2) {
+    return dangers[0] ?? { share: 0, faintChance: 0 };
+  }
+  const [a, b] = dangers;
+  const eitherFaints = 1 - (1 - a.faintChance) * (1 - b.faintChance);
+  // Two attacks can add up to a knockout that neither manages alone.
+  const bothFaint = Math.max(eitherFaints, a.share + b.share >= 1.1 ? 0.9 : 0);
+  return { share: (a.share + b.share) / 2, faintChance: (a.faintChance + b.faintChance + bothFaint) / 4 };
 }
 
 interface LikelyAttack {

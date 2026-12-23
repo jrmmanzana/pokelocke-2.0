@@ -31,6 +31,8 @@ export interface EncounterOption<T> {
 
 const FLOOR = 131;
 const PERSON_X = 130;
+/** How far two people stand from where one would. */
+const PAIR_OFFSET = 17;
 /** Far enough to the right to clear the name of the person. */
 const LEAD_X = 86;
 const DIALOGUE = { x: 2, y: 137, width: 316, height: 41 };
@@ -40,39 +42,43 @@ const PADDING = 5;
 
 /** Somebody standing on the road, with what they say in a box below them. Picks resolve with the place in the list. */
 export class EncounterScreen extends PokelockeScreen<number> {
-  private readonly person: Phaser.GameObjects.Sprite;
   private message = "";
   private options: readonly EncounterOption<unknown>[] = [];
   private cursor = 0;
 
   private constructor(
     private readonly speaker: string,
-    spriteKey: string,
+    spriteKeys: readonly string[],
   ) {
     super("encounter");
     this.root.add(globalScene.add.image(0, 0, "pokelocke_road").setOrigin(0));
-    this.root.add(globalScene.add.ellipse(PERSON_X, FLOOR - 1, 52, 9, 0x000000, 0.22));
-    const [firstFrame] = globalScene.textures.get(spriteKey).getFrameNames().sort();
-    this.person = globalScene.add.sprite(PERSON_X, FLOOR, spriteKey, firstFrame).setOrigin(0.5, 1);
-    this.root.add(this.person);
+    spriteKeys.forEach((spriteKey, index) => {
+      const x = PERSON_X + (spriteKeys.length > 1 ? PAIR_OFFSET * (index * 2 - 1) : 0);
+      this.root.add(globalScene.add.ellipse(x, FLOOR - 1, 52, 9, 0x000000, 0.22));
+      const [firstFrame] = globalScene.textures.get(spriteKey).getFrameNames().sort();
+      this.root.add(globalScene.add.sprite(x, FLOOR, spriteKey, firstFrame).setOrigin(0.5, 1));
+    });
     const lead = globalScene.getPlayerParty().at(0);
     if (lead) {
       this.root.add(addPokemonIcon(LEAD_X, FLOOR - 13, lead));
     }
   }
 
-  /** @param spriteKey - Name of the trainer sprite */
-  public static async open(speaker: string, spriteKey: string): Promise<EncounterScreen> {
-    if (!globalScene.textures.exists(spriteKey)) {
+  /** @param spriteKeys - Names of the trainer sprites, two at most */
+  public static async open(speaker: string, ...spriteKeys: readonly string[]): Promise<EncounterScreen> {
+    const missing = spriteKeys.filter(key => !globalScene.textures.exists(key));
+    if (missing.length > 0) {
       await new Promise<void>(resolve => {
-        globalScene.loadAtlas(spriteKey, "trainer");
+        for (const key of missing) {
+          globalScene.loadAtlas(key, "trainer");
+        }
         globalScene.load.once(Phaser.Loader.Events.COMPLETE, () => resolve());
         if (!globalScene.load.isLoading()) {
           globalScene.load.start();
         }
       });
     }
-    const screen = new EncounterScreen(speaker, spriteKey);
+    const screen = new EncounterScreen(speaker, spriteKeys);
     screen.root.add(screen.layer);
     screen.refresh();
     return screen;

@@ -24,7 +24,7 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/content/` | Level caps, gym leaders, biomes, route items, species strength limits |
 | `src/pokelocke/town/` | Shop stock, TMs, upgrades |
 | `src/pokelocke/town/*-visit.ts` | What each place in town does |
-| `src/pokelocke/encounters/` | People on the road: who can appear and when (`encounter-plan.ts`), what they offer (`encounter-gifts.ts`) and how each meeting goes (`road-encounter.ts`) |
+| `src/pokelocke/encounters/` | People on the road: who can appear and when (`encounter-plan.ts`), what they offer (`encounter-gifts.ts`) and how each meeting goes (`road-encounter.ts`); pairs of trainers who offer a double battle (`duo-plan.ts`, `duo-encounter.ts`) |
 | `src/pokelocke/items/evolution-items.ts` | Who can use which evolution item |
 | `src/pokelocke/rules/legacy-starters.ts` | The starter list and the one Pokemon carried over from the last run |
 | `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
@@ -57,15 +57,26 @@ Opponents never cheat. Every decision they take runs inside `withVisibleInfo` (`
 human opponent could not know: exact stats, held items, unrevealed abilities, moves not used yet and the action the player
 just picked. They never look at the rest of the player's party.
 
+### Double battles
+
+One gym per run, the 4th, 5th or 6th, has a pair of leaders (`GYM_PAIRS`). Three routes from the third gym on have a pair
+of trainers who offer a double battle just before the last trainer; one of them is on the way to the double gym. Saying
+yes adds the battle to the plan, and winning it always yields a held item with the odds of a boss. A trainer with `isPair`
+makes the battle a double, and the two take turns owning the team members.
+
+Bosses in a pair choose one after the other. The second knows what the first is about to do, as partners would, so it
+finishes off what is weakened and leaves alone what is about to faint. Two opponents may both attack the same Pokemon or
+not: `getPressure` weighs all four combinations. Everyone switches only to their own Pokemon.
+
 ### Practice
 
-On a development server and in the hosted version, the title menu has a Practice entry that starts in the town before gym 8 or the Elite Four with a
-random team (`practice.ts`). `?practice=gym8` or `?practice=elite4` in the address does the same, and `&seed=` repeats a
+On a development server and in the hosted version, the title menu has a Practice entry that starts in the town before the double gym, gym 8 or the Elite Four with a
+random team (`practice.ts`). `?practice=double`, `?practice=gym8` or `?practice=elite4` in the address does the same, and `&seed=` repeats a
 team. Practice runs are never saved, and end with a page reload.
 
 ### Length
 
-A full run is 87 battles against about 210 Pokemon. Automated play took roughly 500 turns, at about 4.5 seconds per turn
+A full run is 87 battles, or up to 90 with the optional ones, against about 210 Pokemon. Automated play took roughly 500 turns, at about 4.5 seconds per turn
 and 9 seconds between battles on the default game speed. With 5 to 12 seconds of thought per turn and 2 to 5 minutes per
 town visit, a winning run takes between 2 and 4.5 hours, and around 3 for most players.
 

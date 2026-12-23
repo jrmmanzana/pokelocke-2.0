@@ -14,7 +14,7 @@ import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridg
 import { grantBattlePowers } from "#pokelocke/rules/battle-powers";
 import { addTaughtMove } from "#pokelocke/rules/move-pool";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
+import { endsInDoubleBattle, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { choose, say } from "#pokelocke/ui/menu";
@@ -30,20 +30,33 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 /** Whether this build offers practice: development servers and the hosted version do. */
 export const canPractice = isDev || isApp;
 
-export type PracticeGoal = "gym8" | "elite4";
+export type PracticeGoal = "double" | "gym8" | "elite4";
 
 interface PracticeSetup {
   label: string;
-  badges: number;
+  /** Weakest final evolution on the team, by base stat total. */
+  minTotal: number;
   money: number;
   isTarget: (node: PokelockeNodePlan) => boolean;
   bag: readonly [itemId: string, quantity: number][];
 }
 
 const SETUPS: Readonly<Record<PracticeGoal, PracticeSetup>> = {
+  double: {
+    label: "Double Gym",
+    minTotal: 440,
+    money: 5000,
+    isTarget: endsInDoubleBattle,
+    bag: [
+      ["super-potion", 6],
+      ["hyper-potion", 2],
+      ["full-heal", 2],
+      ["elixir", 1],
+    ],
+  },
   gym8: {
     label: "Gym 8",
-    badges: 7,
+    minTotal: 480,
     money: 8000,
     isTarget: node => node.badgeNumber === 8,
     bag: [
@@ -56,7 +69,7 @@ const SETUPS: Readonly<Record<PracticeGoal, PracticeSetup>> = {
   },
   elite4: {
     label: "Elite Four",
-    badges: 8,
+    minTotal: 480,
     money: 12000,
     isTarget: node => node.kind === PokelockeNodeKind.ELITE_FOUR,
     bag: [
@@ -87,7 +100,7 @@ export function takePracticeRequest(): { goal: PracticeGoal; seed: string } | nu
   const url = new URL(window.location.href);
   const goal = url.searchParams.get("practice");
   const seed = url.searchParams.get("seed") || Math.random().toString(36).slice(2, 10);
-  if (goal !== "gym8" && goal !== "elite4") {
+  if (goal !== "double" && goal !== "gym8" && goal !== "elite4") {
     return null;
   }
   url.search = "";
@@ -103,6 +116,7 @@ function openPractice(goal: PracticeGoal, seed = ""): void {
 
 export async function choosePractice(): Promise<boolean> {
   const goal = await choose<PracticeGoal | null>("Practice with a random team? Nothing in practice is saved.", [
+    { label: SETUPS.double.label, value: "double" },
     { label: SETUPS.gym8.label, value: "gym8" },
     { label: SETUPS.elite4.label, value: "elite4" },
     { label: "Back", value: null },
@@ -124,15 +138,17 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<v
   const battles = getPokelockeBattleSequence(session.generatedPlan);
   const start = battles.findIndex(({ node }) => setup.isTarget(node));
   const { node } = battles[start];
+  const { nodes } = session.generatedPlan;
   session.progress.nextBattleIndex = start;
   session.progress.settledBattleIndex = start;
-  session.badges = setup.badges;
+  const badges = nodes.slice(0, nodes.indexOf(node)).filter(({ badgeNumber }) => badgeNumber !== undefined).length;
+  session.badges = badges;
   session.currentLevelCap = node.levelCap;
   globalScene.pokelocke = session;
   globalScene.money = setup.money;
 
   const picker = new SeededPicker(`${seed}-practice`);
-  const families = picker.pickUnique(getTrainerSpeciesPool([], 7, 480), PARTY_SIZE + BOX_SIZE);
+  const families = picker.pickUnique(getTrainerSpeciesPool([], 7, setup.minTotal), PARTY_SIZE + BOX_SIZE);
   session.caughtFamilies.push(...families);
   const team = families.map((speciesId, index) => createMember(speciesId, node.levelCap, index));
   await Promise.all(team.map(pokemon => pokemon.loadAssets(false)));
@@ -145,7 +161,7 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<v
       return;
     }
     globalScene.getPlayerParty().push(pokemon);
-    const itemId = pickEnemyItem(picker, families[index], setup.badges, taken);
+    const itemId = pickEnemyItem(picker, families[index], badges, taken);
     taken.add(itemId);
     session.heldItemSlots.push({ pokemonId: pokemon.id, itemId });
   });

@@ -27,6 +27,9 @@ export function getCurrentPokelockeBattle(): PokelockeBattlePlan | null {
 }
 
 export function createPlannedTrainer(plan: PokelockeTrainerPlan): Trainer {
+  if (plan.isPair) {
+    return new Trainer(plan.trainerType, TrainerVariant.DOUBLE);
+  }
   const config = trainerConfigs[plan.trainerType];
   return new Trainer(
     plan.trainerType,
@@ -46,7 +49,11 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
       if (opponent) {
         const { speciesId, level, teraType } = opponent.team[index];
         const species = getPokemonSpecies(getPokemonSpecies(speciesId).getTrainerSpeciesForLevel(level, true));
-        enemy = globalScene.addEnemyPokemon(species, level, TrainerSlot.TRAINER);
+        enemy = globalScene.addEnemyPokemon(
+          species,
+          level,
+          opponent.isPair && index % 2 === 1 ? TrainerSlot.TRAINER_PARTNER : TrainerSlot.TRAINER,
+        );
         if (teraType !== undefined) {
           enemy.teraType = teraType;
         }

@@ -663,6 +663,10 @@ def journey_stops():
         ["", "  bbbbb", "  bbwbb", "  bwwwb", "  bbwbb", "  bbbbb", "   bbb", "    b"],
         # Champion
         ["", "", " y  y  y", " yy y yy", " yyyyyyy", " yryryry", " ooooooo"],
+        # Double gym: two badges
+        ["", " y     y", "yyy   yyy", "ywyy yywy", "yyyo oyyy", " yo   oy", "  y   y", "  o   o"],
+        # Trainers in a pair
+        ["", "", " rr   bb", "rrrr bbbb", "kwwk kwwk", "wwww wwww", " ww   ww"],
         # Arrow
         ["", "", "", "  yyyyy", "   yyy", "    y"],
     ]

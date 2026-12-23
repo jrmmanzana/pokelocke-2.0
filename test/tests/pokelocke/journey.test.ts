@@ -47,7 +47,7 @@ describe("Pokelocke journey", () => {
     const session = createInitialPokelockeSessionData("signs");
     const { stops } = getJourney(session);
     const count = (kind: string) => stops.filter(stop => stop === kind).length;
-    expect(count("gym")).toBe(8);
+    expect([count("gym"), count("doubleGym")]).toEqual([7, 1]);
     expect(count("eliteFour")).toBe(4);
     expect([count("evilTeam"), count("legendary"), count("champion")]).toEqual([1, 1, 1]);
     const battles = getPokelockeBattleSequence(session.generatedPlan).length;

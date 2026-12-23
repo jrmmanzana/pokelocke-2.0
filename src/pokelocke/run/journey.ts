@@ -18,6 +18,8 @@ export const STOP_KINDS = [
   "legendary",
   "eliteFour",
   "champion",
+  "doubleGym",
+  "duo",
 ] as const;
 export type StopKind = (typeof STOP_KINDS)[number];
 
@@ -33,6 +35,9 @@ function getBattleStops({ kind, steps }: PokelockeNodePlan): StopKind[] {
   return steps.map((step, index) => {
     if (kind === PokelockeNodeKind.ELITE_FOUR) {
       return "eliteFour";
+    }
+    if (step.opponent?.isPair) {
+      return kind === PokelockeNodeKind.GYM ? "doubleGym" : "duo";
     }
     const last = index === steps.length - 1 ? LAST_STOPS[kind] : undefined;
     return last ?? (step.kind === PokelockeStepKind.WILD_ENCOUNTER ? "grass" : "trainer");
