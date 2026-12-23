@@ -13,7 +13,12 @@ import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeld
 import { describeEvolutions, getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { addTaughtMove, type ForgottenMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
-import { describePowerItem, getUsefulPowerItems, isPowerItemMissing } from "#pokelocke/rules/power-gifts";
+import {
+  countPowerItem,
+  describePowerItem,
+  getUsefulPowerItems,
+  isPowerItemMissing,
+} from "#pokelocke/rules/power-gifts";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeTmOffer } from "#pokelocke/run/run-state";
 import { offerEvolution, pickPartyMember, usePowerItem } from "#pokelocke/town/bag-visit";
@@ -361,13 +366,17 @@ function createSpecialTab(session: PokelockeSessionData, { evolutionItems, power
     entries: () => {
       const useful = getUsefulEvolutionItems(session);
       const createEntry =
-        (describe: (itemId: string) => string, buy: (itemId: string) => Promise<TownVisitResult>) =>
+        (
+          describe: (itemId: string) => string,
+          buy: (itemId: string) => Promise<TownVisitResult>,
+          count = (itemId: string) => getPokelockeBagQuantity(session, itemId),
+        ) =>
         (itemId: string): ListEntry<Purchase> => {
           const { label, price } = getPokelockeItemDefinition(itemId)!;
           return {
             label,
             detail: formatPrice(price),
-            description: `${describe(itemId)} You have ${getPokelockeBagQuantity(session, itemId)}.`,
+            description: `${describe(itemId)} You have ${count(itemId)}.`,
             icon: getItemFrame(itemId),
             dimmed: globalScene.money < price,
             value: () => buy(itemId),
@@ -383,6 +392,7 @@ function createSpecialTab(session: PokelockeSessionData, { evolutionItems, power
             createEntry(
               itemId => describePowerItem(session, itemId),
               itemId => buyPowerItem(session, powerItems, itemId),
+              itemId => countPowerItem(session, itemId),
             ),
           ),
       ];

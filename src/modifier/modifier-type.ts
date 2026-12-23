@@ -822,7 +822,7 @@ export class PokelockeHeldItemModifierType
   constructor(itemId: string) {
     super(
       "",
-      itemId.replaceAll("-", "_"),
+      itemId.endsWith("ium-z") ? "z_crystal" : itemId.replaceAll("-", "_"),
       (type, args) => new PokelockeHeldItemModifier(type, (args[0] as Pokemon).id, itemId),
     );
     this.itemId = itemId;

@@ -8,8 +8,15 @@ import { globalScene } from "#app/global-scene";
 import { allMoves } from "#data/data-lists";
 import type { MoveId } from "#enums/move-id";
 import type { SpeciesId } from "#enums/species-id";
+import type { PlayerPokemon } from "#field/pokemon";
 import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
-import { getPokelockeItemLabel, MAX_MUSHROOMS, TERA_SHARDS, Z_CRYSTALS } from "#pokelocke/items/item-catalog";
+import {
+  getPokelockeItemLabel,
+  isStoneOrCrystal,
+  MAX_MUSHROOMS,
+  TERA_SHARDS,
+  Z_CRYSTALS,
+} from "#pokelocke/items/item-catalog";
 import { canTakeZPower, getMegaStone, getShardType, hasEatenMushrooms } from "#pokelocke/items/power-items";
 import { getFormsFor } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS } from "#pokelocke/rules/battle-powers";
@@ -17,6 +24,9 @@ import type { BattlePowerId, PokelockeSessionData } from "#pokelocke/run/run-sta
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { getSavedName } from "#pokelocke/ui/format";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
+
+/** The powers that not everybody can use. */
+const FORM_AND_MOVE_POWERS: readonly BattlePowerId[] = ["mega", "dynamax", "zmove"];
 
 /** Somebody in the party or in the box. */
 interface Member {
@@ -28,15 +38,19 @@ interface Member {
   isInParty: boolean;
 }
 
-function getMembers(session: PokelockeSessionData): Member[] {
-  const party = globalScene.getPlayerParty().map(pokemon => ({
+function toMember(pokemon: PlayerPokemon): Member {
+  return {
     id: pokemon.id,
     name: pokemon.getNameToRender(),
     speciesId: pokemon.species.speciesId,
     formKey: pokemon.getFormKey(),
     moveIds: pokemon.moveset.map(({ moveId }) => moveId),
     isInParty: true,
-  }));
+  };
+}
+
+function getMembers(session: PokelockeSessionData): Member[] {
+  const party = globalScene.getPlayerParty().map(toMember);
   const box = session.livingBox.map(data => ({
     id: data.id,
     name: getSavedName(data),
@@ -80,13 +94,26 @@ export function getUsefulPowerItems(session: PokelockeSessionData): string[][] {
   );
 }
 
-/** Whether another one of these would be of any use. */
+function canUse(session: PokelockeSessionData, itemId: string, member: Member): boolean {
+  return FORM_AND_MOVE_POWERS.some(power => getItemsFor(session, power, member).includes(itemId));
+}
+
+/** Whether a Pokemon has any use for a held item. Only Mega Stones and Z-Crystals are not for everybody. */
+export function canMakeUseOf(session: PokelockeSessionData, itemId: string, pokemon: PlayerPokemon): boolean {
+  return !isStoneOrCrystal(itemId) || canUse(session, itemId, toMember(pokemon));
+}
+
+/** How many the player has, in the bag or in somebody's hands. */
+export function countPowerItem(session: PokelockeSessionData, itemId: string): number {
+  return getPokelockeBagQuantity(session, itemId) + session.heldItemSlots.filter(slot => slot.itemId === itemId).length;
+}
+
+/** Whether another one of these would be of any use. Everybody needs one of their own. */
 export function isPowerItemMissing(session: PokelockeSessionData, itemId: string): boolean {
-  const quantity = getPokelockeBagQuantity(session, itemId);
-  if (itemId === MAX_MUSHROOMS) {
-    return quantity < getMembers(session).filter(member => getItemsFor(session, "dynamax", member).length > 0).length;
-  }
-  return getShardType(itemId) !== undefined || quantity === 0;
+  return (
+    getShardType(itemId) !== undefined
+    || countPowerItem(session, itemId) < getMembers(session).filter(member => canUse(session, itemId, member)).length
+  );
 }
 
 export function getMissingPowerItems(session: PokelockeSessionData): string[] {
@@ -148,9 +175,9 @@ export function describePowerItem(session: PokelockeSessionData, itemId: string)
     return `Lets one Pokemon Gigantamax. Use it from your bag in town. For: ${getUsers("dynamax") || "nobody right now"}.`;
   }
   if ([...Z_CRYSTALS.values()].includes(itemId)) {
-    return `Keep it in your bag to turn attacks of its type into Z-Moves. For: ${getUsers("zmove") || "nobody right now"}.`;
+    return `Whoever holds it can turn attacks of its type into Z-Moves. For: ${getUsers("zmove") || "nobody right now"}.`;
   }
-  return `Keep it in your bag to Mega Evolve. For: ${getUsers("mega") || "nobody right now"}.`;
+  return `Lets its holder Mega Evolve. For: ${getUsers("mega") || "nobody right now"}.`;
 }
 
 /** What to tell the player about a new power and what came with it. */

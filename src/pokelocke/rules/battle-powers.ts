@@ -9,7 +9,7 @@ import { globalScene } from "#app/global-scene";
 import { Command } from "#enums/command";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
-import { hasZCrystal } from "#pokelocke/items/power-items";
+import { holdsZCrystal } from "#pokelocke/items/power-items";
 import { type BattleFormKind, getBattleForms, hasBattleForm } from "#pokelocke/rules/battle-forms";
 import type { BattlePowerId, PokelockeSessionData } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
@@ -30,7 +30,7 @@ export const BATTLE_POWERS: Readonly<Record<BattlePowerId, BattlePower>> = {
     label: "Mega Bracelet",
     shortLabel: "Mega",
     icon: "mega_bracelet",
-    description: "Once per battle, a Pokemon can Mega Evolve until the battle ends, if you have its Mega Stone.",
+    description: "Once per battle, a Pokemon that holds its Mega Stone can Mega Evolve until the battle ends.",
     command: Command.MEGA,
   },
   dynamax: {
@@ -52,7 +52,7 @@ export const BATTLE_POWERS: Readonly<Record<BattlePowerId, BattlePower>> = {
     shortLabel: "Z-Move",
     icon: "z_crystal",
     description:
-      "Once per battle, an attack becomes a far stronger Z-Move that never misses, if you have the Z-Crystal of its type.",
+      "Once per battle, a Pokemon that holds a Z-Crystal can turn an attack of that type into a far stronger Z-Move that never misses.",
     command: Command.Z_MOVE,
   },
 };
@@ -121,7 +121,7 @@ export function getUsablePowers(pokemon: PlayerPokemon): Command[] {
     .filter(power => power !== "tera" && !used?.has(BATTLE_POWERS[power].command))
     .filter(power =>
       power === "zmove"
-        ? pokemon.getMoveset().some(move => hasZCrystal(move.getMove()))
+        ? pokemon.getMoveset().some(move => holdsZCrystal(pokemon, move.getMove()))
         : !isTransformed && getBattleForms(pokemon, power === "mega" ? "mega" : "dynamax").length > 0,
     )
     .map(power => BATTLE_POWERS[power].command);

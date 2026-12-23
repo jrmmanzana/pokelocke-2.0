@@ -38,6 +38,7 @@ import type {
   TerastallizeModifierType,
   TmModifierType,
 } from "#modifiers/modifier-type";
+import { isStoneOrCrystal } from "#pokelocke/items/item-catalog";
 import type { VoucherType } from "#system/voucher";
 import type { ModifierInstanceMap, ModifierString } from "#types/modifier-types";
 import { addTextObject } from "#ui/text";
@@ -1981,6 +1982,7 @@ export class PokelockeHeldItemModifier extends PokemonHeldItemModifier {
   constructor(type: ModifierType, pokemonId: number, itemId: string, stackCount?: number) {
     super(type, pokemonId, stackCount);
     this.itemId = itemId;
+    this.isTransferable = !isStoneOrCrystal(itemId);
   }
 
   override matchType(modifier: Modifier): boolean {

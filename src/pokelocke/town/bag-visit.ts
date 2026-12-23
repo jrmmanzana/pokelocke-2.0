@@ -8,11 +8,12 @@ import { globalScene } from "#app/global-scene";
 import { allAbilities } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
 import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/ability-capsule";
-import { equipPokelockeHeldItem } from "#pokelocke/items/bag";
+import { equipPokelockeHeldItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { describeEvolutions, getItemEvolution, useEvolutionItem } from "#pokelocke/items/evolution-items";
 import {
   getPokelockeItemDefinition,
   getPokelockeItemLabel,
+  isStoneOrCrystal,
   MAX_MUSHROOMS,
   type PokelockeItemCategory,
   type PokelockeItemDefinition,
@@ -27,7 +28,7 @@ import {
 } from "#pokelocke/items/power-items";
 import { getFormsFor } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS } from "#pokelocke/rules/battle-powers";
-import { describePowerItem } from "#pokelocke/rules/power-gifts";
+import { canMakeUseOf, describePowerGift, describePowerItem, type PowerGift } from "#pokelocke/rules/power-gifts";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { describePokemon } from "#pokelocke/ui/format";
@@ -101,14 +102,10 @@ function createPocket(
 }
 
 function describeItem(session: PokelockeSessionData, { id, category, description }: PokelockeItemDefinition): string {
-  switch (category) {
-    case "evolution":
-      return describeEvolutions(id);
-    case "power":
-      return describePowerItem(session, id);
-    default:
-      return description;
+  if (category === "evolution") {
+    return describeEvolutions(id);
   }
+  return category === "power" || isStoneOrCrystal(id) ? describePowerItem(session, id) : description;
 }
 
 function listPowers(session: PokelockeSessionData): ListEntry<string>[] {
@@ -146,12 +143,37 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
       return usePowerItem(session, itemId);
     case "special":
       return openCapsule(session);
-    case "heldItem": {
-      const holder = await pickPartyMember(`Give the ${item.label} to whom?`, () => true, "Give item");
-      if (holder && holder !== "nobody") {
-        await giveItem(session, holder, itemId);
-      }
-    }
+    case "heldItem":
+      return offerHeldItem(session, itemId);
+  }
+}
+
+async function offerHeldItem(session: PokelockeSessionData, itemId: string): Promise<void> {
+  const holder = await pickPartyMember(
+    `Give the ${getPokelockeItemLabel(itemId)} to whom?`,
+    pokemon => canMakeUseOf(session, itemId, pokemon),
+    "Give item",
+  );
+  if (holder === "nobody") {
+    return say("Nobody in your party can use it right now. It is safe in your bag.");
+  }
+  if (holder) {
+    await giveItem(session, holder, itemId);
+  }
+}
+
+/** Tell the player what came with a new power, and let somebody hold it right away. */
+export async function presentPowerGift(session: PokelockeSessionData, gift: PowerGift): Promise<void> {
+  const { itemId } = gift;
+  await say(describePowerGift(session, gift));
+  const user = globalScene.getPlayerParty().find(pokemon => canMakeUseOf(session, itemId, pokemon));
+  if (!isStoneOrCrystal(itemId) || !user) {
+    return;
+  }
+  const held = getPokelockeHeldItemSlot(session, user.id);
+  const swap = held ? ` The ${getPokelockeItemLabel(held.itemId)} would go to the bag.` : "";
+  if (await confirmChoice(`Let ${user.getNameToRender()} hold the ${getPokelockeItemLabel(itemId)} now?${swap}`)) {
+    await giveItem(session, user, itemId);
   }
 }
 
@@ -177,7 +199,7 @@ export async function offerEvolution(
   return pokemon !== null && useEvolutionItem(session, pokemon, itemId);
 }
 
-/** Mushrooms and shards go to one Pokemon. The rest just has to be in the bag. */
+/** Mushrooms and shards are used up on one Pokemon. Stones and crystals are held. */
 export async function usePowerItem(session: PokelockeSessionData, itemId: string): Promise<void> {
   const label = getPokelockeItemLabel(itemId);
   if (itemId === MAX_MUSHROOMS) {
@@ -200,7 +222,7 @@ export async function usePowerItem(session: PokelockeSessionData, itemId: string
 
   const type = getShardType(itemId);
   if (type === undefined) {
-    return say(`${label}: ${describePowerItem(session, itemId)}`);
+    return offerHeldItem(session, itemId);
   }
   const user = await pickPartyMember(
     `Whose Tera Type should be ${getTypeName(type)}?`,

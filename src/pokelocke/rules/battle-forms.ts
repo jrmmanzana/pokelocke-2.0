@@ -10,7 +10,7 @@ import { pokemonFormChanges, type SpeciesFormChange } from "#data/pokemon-forms"
 import { SpeciesFormKey } from "#enums/species-form-key";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
-import { hasEatenMushrooms, hasMegaStone } from "#pokelocke/items/power-items";
+import { hasEatenMushrooms, holdsMegaStone } from "#pokelocke/items/power-items";
 
 export type BattleFormKind = "mega" | "dynamax";
 
@@ -40,7 +40,7 @@ export function getBattleForms(pokemon: PlayerPokemon, kind: BattleFormKind): Sp
   const { pokelocke } = globalScene;
   return getFormsFor(pokemon.species.speciesId, pokemon.getFormKey(), kind).filter(
     change =>
-      (kind === "mega" ? hasMegaStone(change) : !!pokelocke && hasEatenMushrooms(pokelocke, pokemon.id))
+      (kind === "mega" ? holdsMegaStone(pokemon, change) : !!pokelocke && hasEatenMushrooms(pokelocke, pokemon.id))
       && change.conditions.every(({ predicate }) => predicate(pokemon)),
   );
 }

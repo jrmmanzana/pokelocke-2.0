@@ -12,15 +12,15 @@ import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
-import type { PlayerPokemon } from "#field/pokemon";
+import type { PlayerPokemon, Pokemon } from "#field/pokemon";
 import type { Move } from "#moves/move";
-import { getPokelockeBagQuantity, removePokelockeBagItem } from "#pokelocke/items/bag";
+import { getPokelockeHeldItemSlot, removePokelockeBagItem } from "#pokelocke/items/bag";
 import { MAX_MUSHROOMS, TERA_SHARDS, Z_CRYSTALS } from "#pokelocke/items/item-catalog";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 
 /**
  * A battle power needs a second item to work.
- * Mega Stones and Z-Crystals work for as long as they are in the bag, so they never take the place of a held item.
+ * Mega Stones and Z-Crystals have to be held, which leaves no room for another held item.
  * Max Mushrooms and Tera Shards are used up on one Pokemon.
  */
 
@@ -29,24 +29,23 @@ export function getMegaStone({ trigger }: SpeciesFormChange): string {
   return FormChangeItem[(trigger as SpeciesFormChangeItemTrigger).item].toLowerCase().replaceAll("_", "-");
 }
 
-export function hasMegaStone(change: SpeciesFormChange): boolean {
+function getHeldItem({ id }: Pokemon): string | undefined {
   const { pokelocke } = globalScene;
-  return (
-    !!pokelocke
-    && change.trigger instanceof SpeciesFormChangeItemTrigger
-    && getPokelockeBagQuantity(pokelocke, getMegaStone(change)) > 0
-  );
+  return pokelocke ? getPokelockeHeldItemSlot(pokelocke, id)?.itemId : undefined;
+}
+
+export function holdsMegaStone(pokemon: Pokemon, change: SpeciesFormChange): boolean {
+  return change.trigger instanceof SpeciesFormChangeItemTrigger && getHeldItem(pokemon) === getMegaStone(change);
 }
 
 export function canTakeZPower({ id, category }: Move): boolean {
   return category !== MoveCategory.STATUS && id !== MoveId.STRUGGLE;
 }
 
-/** Whether the player has the crystal that turns an attack into a Z-Move. */
-export function hasZCrystal(move: Move): boolean {
-  const { pokelocke } = globalScene;
+/** Whether a Pokemon holds the crystal that turns this attack into a Z-Move. */
+export function holdsZCrystal(pokemon: Pokemon, move: Move): boolean {
   const itemId = Z_CRYSTALS.get(move.type);
-  return !!pokelocke && !!itemId && canTakeZPower(move) && getPokelockeBagQuantity(pokelocke, itemId) > 0;
+  return !!itemId && canTakeZPower(move) && getHeldItem(pokemon) === itemId;
 }
 
 /** Whether a Pokemon has eaten the mushrooms that let it Gigantamax. */

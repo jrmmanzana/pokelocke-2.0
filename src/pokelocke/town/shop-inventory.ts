@@ -7,6 +7,7 @@
 import { addPokelockeBagItem, removePokelockeBagItem } from "#pokelocke/items/bag";
 import {
   getPokelockeItemDefinition,
+  isStoneOrCrystal,
   type PokelockeItemDefinition,
   TYPE_BOOSTER_ITEM_IDS,
 } from "#pokelocke/items/item-catalog";
@@ -105,7 +106,9 @@ export function buyPokelockeItem(
 export function getSellPrice(itemId: string): number {
   const item = getPokelockeItemDefinition(itemId);
   // There is no telling when what a battle power needs turns up again.
-  return !item || itemId === "master-ball" || item.category === "power" ? 0 : Math.floor(item.price * SELL_SHARE);
+  return !item || itemId === "master-ball" || item.category === "power" || isStoneOrCrystal(itemId)
+    ? 0
+    : Math.floor(item.price * SELL_SHARE);
 }
 
 /** @returns The money earned; nothing is sold if the bag does not hold that many */

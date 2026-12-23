@@ -11,6 +11,7 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { equipPokelockeHeldItem, getPokelockeBagQuantity, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
+import { canMakeUseOf } from "#pokelocke/rules/power-gifts";
 import type { PokelockeBagEntry, PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
@@ -78,6 +79,7 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   private canUse(itemId: string, pokemon: PlayerPokemon): boolean {
     return getPokelockeItemDefinition(itemId)?.category === "heldItem"
       ? getPokelockeHeldItemSlot(this.session, pokemon.id)?.itemId !== itemId
+          && canMakeUseOf(this.session, itemId, pokemon)
       : canUseMedicine(itemId, pokemon);
   }
 

@@ -11,6 +11,7 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { clearNewMoves, getNewMoves } from "#pokelocke/rules/move-pool";
+import { canMakeUseOf } from "#pokelocke/rules/power-gifts";
 import { depositPokemon, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { giveItem, pickPartyMember } from "#pokelocke/town/bag-visit";
@@ -232,9 +233,12 @@ async function manageBoxed(session: PokelockeSessionData, index: number, screen:
 async function manageHeldItem(session: PokelockeSessionData, pokemon: PlayerPokemon): Promise<void> {
   const held = getPokelockeHeldItemSlot(session, pokemon.id);
   const heldLabel = held ? getPokelockeItemLabel(held.itemId) : null;
-  const available = session.bag.filter(entry => getPokelockeItemDefinition(entry.itemId)?.category === "heldItem");
+  const available = session.bag.filter(
+    ({ itemId }) =>
+      getPokelockeItemDefinition(itemId)?.category === "heldItem" && canMakeUseOf(session, itemId, pokemon),
+  );
   if (!held && available.length === 0) {
-    return say("There are no held items in your bag.");
+    return say("There are no held items for it in your bag.");
   }
 
   const choice = await pickOption<string | null>(heldLabel ? `Holding the ${heldLabel}.` : "Holding nothing.", [

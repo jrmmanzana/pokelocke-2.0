@@ -8,12 +8,13 @@ import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
-import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
+import { addPokelockeBagItem, equipPokelockeHeldItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
+import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemDefinition, TERA_SHARDS, Z_CRYSTALS } from "#pokelocke/items/item-catalog";
 import { useMaxMushrooms, useTeraShard } from "#pokelocke/items/power-items";
 import { getBattleForms } from "#pokelocke/rules/battle-forms";
 import { getUsablePowers } from "#pokelocke/rules/battle-powers";
-import { getMissingPowerItems, getUsefulPowerItems, grantPowerItems } from "#pokelocke/rules/power-gifts";
+import { canMakeUseOf, getMissingPowerItems, getUsefulPowerItems, grantPowerItems } from "#pokelocke/rules/power-gifts";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import type { BattlePowerId, PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getSellPrice } from "#pokelocke/town/shop-inventory";
@@ -65,6 +66,8 @@ describe("Items for the battle powers", () => {
       session.livingBox.push(new PokemonData(create(SpeciesId.GENGAR)));
       expect(getUsablePowers(lucario)).toEqual([]);
       expect(grantPowerItems(session)).toEqual([{ power: "mega", itemId: "lucarionite" }]);
+      expect(getUsablePowers(lucario)).toEqual([]);
+      equipPokelockeHeldItem(session, lucario.id, "lucarionite");
       expect(getUsablePowers(lucario)).toEqual([Command.MEGA]);
       expect(getUsablePowers(pidgey)).toEqual([]);
       expect(grantPowerItems(session)).toEqual([]);
@@ -84,10 +87,12 @@ describe("Items for the battle powers", () => {
     session.battlePowers = ["mega"];
     const charizard = create(SpeciesId.CHARIZARD);
     setParty(charizard);
-    addPokelockeBagItem(session, "charizardite-y", 1);
-    expect(getBattleForms(charizard, "mega").map(({ formKey }) => formKey)).toEqual(["mega-y"]);
-    addPokelockeBagItem(session, "charizardite-x", 1);
-    expect(getBattleForms(charizard, "mega")).toHaveLength(2);
+    for (const letter of ["y", "x"]) {
+      addPokelockeBagItem(session, `charizardite-${letter}`, 1);
+      equipPokelockeHeldItem(session, charizard.id, `charizardite-${letter}`);
+      expect(getBattleForms(charizard, "mega").map(({ formKey }) => formKey)).toEqual([`mega-${letter}`]);
+    }
+    expect(getPokelockeBagQuantity(session, "charizardite-y")).toBe(1);
   });
 
   it("uses up Max Mushrooms on one Pokemon", () => {
@@ -111,9 +116,32 @@ describe("Items for the battle powers", () => {
       setParty(vulpix, squirtle);
       const [{ itemId }] = grantPowerItems(session);
       expect(["firium-z", "waterium-z"]).toContain(itemId);
-      expect(getUsablePowers(vulpix)).toEqual(itemId === "firium-z" ? [Command.Z_MOVE] : []);
-      expect(getUsablePowers(squirtle)).toEqual(itemId === "firium-z" ? [] : [Command.Z_MOVE]);
+      const [user, other] = itemId === "firium-z" ? [vulpix, squirtle] : [squirtle, vulpix];
+      expect(canMakeUseOf(session, itemId, other)).toBe(false);
+      expect(getUsablePowers(user)).toEqual([]);
+      equipPokelockeHeldItem(session, user.id, itemId);
+      expect(getUsablePowers(user)).toEqual([Command.Z_MOVE]);
+      expect(getUsablePowers(other)).toEqual([]);
     }
+  });
+
+  it("counts what is held, and lets everybody have a crystal of their own", () => {
+    session.battlePowers = ["zmove"];
+    const [vulpix, growlithe] = [SpeciesId.VULPIX, SpeciesId.GROWLITHE].map(id => create(id, MoveId.EMBER));
+    setParty(vulpix, growlithe);
+    grantPowerItems(session);
+    equipPokelockeHeldItem(session, vulpix.id, "firium-z");
+    expect(getMissingPowerItems(session)).toEqual(["firium-z"]);
+    addPokelockeBagItem(session, "firium-z", 1);
+    expect(getMissingPowerItems(session)).toEqual([]);
+  });
+
+  it("cannot be knocked off or stolen while it is held", () => {
+    const lucario = create(SpeciesId.LUCARIO);
+    for (const itemId of ["lucarionite", "fightinium-z"]) {
+      expect(createHeldItemModifier(itemId, lucario)?.isTransferable).toBe(false);
+    }
+    expect(createHeldItemModifier("life-orb", lucario)?.isTransferable).toBe(true);
   });
 
   it("changes the Tera Type of one Pokemon with a shard", () => {
@@ -162,7 +190,7 @@ describe("Items for the battle powers", () => {
 
   it("cannot be sold", () => {
     for (const itemId of ["lucarionite", "max-mushrooms", ...Z_CRYSTALS.values(), ...TERA_SHARDS.values()]) {
-      expect(getPokelockeItemDefinition(itemId)?.category).toBe("power");
+      expect(getPokelockeItemDefinition(itemId)).not.toBeNull();
       expect(getSellPrice(itemId)).toBe(0);
     }
   });

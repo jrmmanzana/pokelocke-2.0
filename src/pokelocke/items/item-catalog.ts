@@ -184,6 +184,15 @@ const MEGA_STONES = Object.values(FormChangeItem)
   .filter(value => typeof value === "number")
   .filter(value => value > FormChangeItem.NONE && value <= FormChangeItem.RED_ORB)
   .map(value => FormChangeItem[value].toLowerCase().split("_"));
+const STONES_AND_CRYSTALS: ReadonlySet<string> = new Set([
+  ...MEGA_STONES.map(words => words.join("-")),
+  ...Z_CRYSTALS.values(),
+]);
+
+/** Whether this is a Mega Stone or a Z-Crystal. They are held, but nothing can take them from their holder. */
+export function isStoneOrCrystal(itemId: string): boolean {
+  return STONES_AND_CRYSTALS.has(itemId);
+}
 const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 const POISONED = [StatusEffect.POISON, StatusEffect.TOXIC];
@@ -228,11 +237,21 @@ const ITEMS: readonly PokelockeItemDefinition[] = [
   ),
 
   ...MEGA_STONES.map(words =>
-    item(words.join("-"), words.map(capitalize).join(" "), "power", MEGA_STONE_PRICE, "Lets a Pokemon Mega Evolve."),
+    item(
+      words.join("-"),
+      words.map(capitalize).join(" "),
+      "heldItem",
+      MEGA_STONE_PRICE,
+      "Lets its holder Mega Evolve.",
+      { modifierTypeKey: "POKELOCKE_HELD_ITEM", modifierArg: words.join("-") },
+    ),
   ),
   item(MAX_MUSHROOMS, "Max Mushrooms", "power", MAX_MUSHROOMS_PRICE, "Lets one Pokemon Gigantamax."),
   ...Z_CRYSTAL_NAMES.map(([type, name]) =>
-    item(Z_CRYSTALS.get(type)!, `${name} Z`, "power", Z_CRYSTAL_PRICE, "Turns attacks of its type into Z-Moves."),
+    item(Z_CRYSTALS.get(type)!, `${name} Z`, "heldItem", Z_CRYSTAL_PRICE, "Turns the holder's attacks into Z-Moves.", {
+      modifierTypeKey: "POKELOCKE_HELD_ITEM",
+      modifierArg: Z_CRYSTALS.get(type)!,
+    }),
   ),
   ...TYPE_BOOSTERS.map(([, , type, typeName]) =>
     item(TERA_SHARDS.get(type)!, `${typeName} Tera Shard`, "power", TERA_SHARD_PRICE, "Changes a Tera Type."),

@@ -13,7 +13,7 @@ import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { isPractice } from "#pokelocke/practice";
 import { endBattleForms } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS, grantBattlePowers } from "#pokelocke/rules/battle-powers";
-import { describePowerGift, getMissingPowerItems, grantPowerItems } from "#pokelocke/rules/power-gifts";
+import { getMissingPowerItems, grantPowerItems } from "#pokelocke/rules/power-gifts";
 import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { endsInDoubleBattle, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
@@ -26,6 +26,7 @@ import {
   settlePokelockeBattle,
 } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { presentPowerGift } from "#pokelocke/town/bag-visit";
 import { TOWN_UPGRADES, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
 import { FieldKitScreen } from "#pokelocke/ui/field-kit-screen";
 import { getTypeName, say } from "#pokelocke/ui/menu";
@@ -166,7 +167,7 @@ export class PokelockeTransitionPhase extends Phase {
       await say(`You received a special power: the ${BATTLE_POWERS[power].label}!$Its button is next to Fight.`);
     }
     for (const gift of grantPowerItems(session)) {
-      await say(describePowerGift(session, gift));
+      await presentPowerGift(session, gift);
     }
   }
 
