@@ -9,7 +9,6 @@ import {
   createInitialPokelockeSessionData,
   generatePokelockeRunPlan,
   getWildLevel,
-  POKELOCKE_PLAN_VERSION,
   upgradePokelockeSession,
 } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
@@ -150,14 +149,10 @@ describe("Pokelocke run generator", () => {
     expect(session.bag.find(entry => entry.itemId === "poke-ball")?.quantity).toBeGreaterThan(0);
   });
 
-  it("keeps current sessions as they are and restarts ones with an older plan", () => {
+  it("keeps current sessions as they are", () => {
     const session = createInitialPokelockeSessionData("upgrade");
-    expect(upgradePokelockeSession(session)).toBe(session);
-
-    const old = { ...session, generatedPlan: { ...session.generatedPlan, version: 1 } };
-    old.progress.nextBattleIndex = 7;
-    const upgraded = upgradePokelockeSession(old);
-    expect(upgraded.generatedPlan.version).toBe(POKELOCKE_PLAN_VERSION);
-    expect(upgraded.progress.nextBattleIndex).toBe(0);
+    const before = structuredClone(session);
+    expect(upgradePokelockeSession(session, [5, 14])).toBe(session);
+    expect(session).toEqual(before);
   });
 });

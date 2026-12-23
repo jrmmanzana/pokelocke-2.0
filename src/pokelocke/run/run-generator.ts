@@ -37,6 +37,7 @@ import {
   ROUTE_TRAINERS,
   VETERAN_TRAINERS,
 } from "#pokelocke/content/trainer-plan";
+import { moveToPlan, undoRestart } from "#pokelocke/run/resume";
 import { planRoutes, type RouteSpot } from "#pokelocke/run/route-plan";
 import {
   PokelockeNodeKind,
@@ -51,7 +52,7 @@ import type { PokelockeGeneratedRunPlan, PokelockeSessionData } from "#pokelocke
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { generateTmStock } from "#pokelocke/town/tm-stock";
 
-/** Bump when the plan's shape changes, so that older sessions get a fresh plan instead of crashing. */
+/** Bump when the plan's shape changes, so that older sessions move to a new plan instead of crashing; see `resume.ts`. */
 export const POKELOCKE_PLAN_VERSION = 4;
 
 const STARTING_POKE_BALLS = 5;
@@ -504,13 +505,16 @@ function refreshWildLevels({ nodes }: PokelockeGeneratedRunPlan): void {
 
 /**
  * Bring a saved session up to date with the current plan format.
- * Runs saved in an older format restart from the first town, keeping their party.
+ * Runs saved in an older format get a new plan, and go on from the place that they had got to.
  */
-export function upgradePokelockeSession(session: PokelockeSessionData): PokelockeSessionData {
+export function upgradePokelockeSession(
+  session: PokelockeSessionData,
+  partyLevels: readonly number[] = [],
+): PokelockeSessionData {
   if (session.generatedPlan?.version === POKELOCKE_PLAN_VERSION) {
     refreshWildLevels(session.generatedPlan);
+    undoRestart(session, partyLevels);
     return session;
   }
-  console.warn("Pokelocke session uses an old plan format; restarting it from the first town.");
-  return createInitialPokelockeSessionData(session.runSeed);
+  return moveToPlan(session, generatePokelockeRunPlan(session.runSeed));
 }

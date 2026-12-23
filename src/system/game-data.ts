@@ -995,7 +995,12 @@ export class GameData {
     globalScene.updateScoreText();
 
     globalScene.mysteryEncounterSaveData = new MysteryEncounterSaveData(fromSession.mysteryEncounterSaveData);
-    globalScene.pokelocke = fromSession.pokelocke ? upgradePokelockeSession(fromSession.pokelocke) : null;
+    globalScene.pokelocke = fromSession.pokelocke
+      ? upgradePokelockeSession(
+          fromSession.pokelocke,
+          fromSession.party.map(({ level }) => level),
+        )
+      : null;
 
     globalScene.newArena(fromSession.arena.biome, fromSession.playerFaints);
 

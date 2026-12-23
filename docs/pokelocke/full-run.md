@@ -21,6 +21,7 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | --- | --- |
 | `src/pokelocke/run/run-generator.ts` | Builds the whole run from its seed: nodes, trainers, levels |
 | `src/pokelocke/run/route-plan.ts` | How long each stretch of routes is, how many trainers each route has and who waits at the end |
+| `src/pokelocke/run/resume.ts` | Moves a run from an older version to a new plan, without losing its place |
 | `src/pokelocke/run/region.ts` | The island of a run: which place goes where, and which ones touch |
 | `src/pokelocke/run/run-progress.ts` | Which battle is next, badges, town visits |
 | `src/pokelocke/run/battle-setup.ts` | Turns a planned battle into real enemies |
@@ -41,8 +42,8 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 ## Changing Balance
 
 Level caps are in `gym-plan.ts`. Trainer levels, team sizes and strength limits are set per node in `run-generator.ts`.
-Changing the shape of the generated plan requires raising `POKELOCKE_PLAN_VERSION`; saves with an older plan restart from
-the first town.
+Changing the shape of the generated plan requires raising `POKELOCKE_PLAN_VERSION`; saves with an older plan
+then get a new one from the same seed and go on from the same place in it (`run/resume.ts`), with everything they own.
 
 Opponents get nastier in step with what the player can own: `enemy-items.ts` decides what they hold, `minTotal` keeps
 weak species out of late teams, leaders from gym 5 on Terastallize their ace, and bosses always pick the move they
