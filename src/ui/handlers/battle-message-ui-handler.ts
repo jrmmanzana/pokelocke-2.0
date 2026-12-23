@@ -20,7 +20,9 @@ export class BattleMessageUiHandler extends MessageUiHandler {
   private nameText: Phaser.GameObjects.Text;
 
   public bg: Phaser.GameObjects.Sprite;
-  public commandWindow: Phaser.GameObjects.NineSlice;
+  /** Lies over the message bar while the player picks a command, with a box for the question next to the buttons. */
+  public commandWindow: Phaser.GameObjects.Container;
+  private questionBox: Phaser.GameObjects.NineSlice;
   public movesWindowContainer: Phaser.GameObjects.Container;
   public nameBoxContainer: Phaser.GameObjects.Container;
 
@@ -41,9 +43,10 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     this.bg.setOrigin(0, 1);
     ui.add(this.bg);
 
-    this.commandWindow = addWindow(202, 0, 118, 48);
+    const addPanel = () => globalScene.add.image(0, 0, "pokelocke_skin", "pokelocke_panel").setOrigin(0, 1);
+    this.questionBox = addWindow(1, -1, 201, 46).setOrigin(0, 1);
+    this.commandWindow = globalScene.add.container(0, 0, [addPanel(), this.questionBox]);
     this.commandWindow.setName("window-command");
-    this.commandWindow.setOrigin(0, 1);
     this.commandWindow.setVisible(false);
     ui.add(this.commandWindow);
 
@@ -51,9 +54,7 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     this.movesWindowContainer.setName("moves-bg");
     this.movesWindowContainer.setVisible(false);
 
-    const movesWindow = globalScene.add.sprite(0, 0, "bg", globalScene.windowType);
-    movesWindow.setName("moves-window");
-    movesWindow.setOrigin(0, 1);
+    const movesWindow = addPanel().setName("moves-window");
 
     const moveDetailsWindow = addWindow(241, 0, 79, 48);
     moveDetailsWindow.setName("move-details-window");
@@ -152,6 +153,13 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     this.message.setWordWrapWidth(this.wordWrapWidth);
 
     return true;
+  }
+
+  /** Make room for the question of what to do, up to where the buttons start. */
+  public openCommandWindow(right: number): void {
+    this.questionBox.width = right - this.questionBox.x - 2;
+    this.message.setWordWrapWidth((right - 24) * 6);
+    this.commandWindow.setVisible(true);
   }
 
   processInput(button: Button): boolean {

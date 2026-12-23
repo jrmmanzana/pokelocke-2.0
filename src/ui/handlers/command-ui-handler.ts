@@ -19,6 +19,7 @@ import i18next from "i18next";
 
 const COMMANDS_X = 205;
 const POWERS_X = -58;
+const ROW_HEIGHT = 23;
 const POWER_COLOR = 0x7850a8;
 const COMMANDS = [
   { command: Command.FIGHT, key: "fight", color: 0xd04848 },
@@ -45,7 +46,7 @@ export class CommandUiHandler extends UiHandler {
   setup() {
     const ui = this.getUi();
 
-    this.commandsContainer = globalScene.add.container(COMMANDS_X, -45);
+    this.commandsContainer = globalScene.add.container(COMMANDS_X, -46);
     this.commandsContainer.setName("commands");
     this.commandsContainer.setVisible(false);
     ui.add(this.commandsContainer);
@@ -55,16 +56,16 @@ export class CommandUiHandler extends UiHandler {
         command,
         new BattleButton(
           (index % 2) * 57,
-          index < 2 ? 0 : 21,
+          index < 2 ? 0 : ROW_HEIGHT,
           55,
-          19,
+          21,
           i18next.t(`commandUiHandler:${key}`).toUpperCase(),
           color,
         ),
       ]),
     );
     for (const { command, shortLabel, icon } of Object.values(BATTLE_POWERS)) {
-      const button = new BattleButton(POWERS_X, 0, 54, 19, shortLabel, POWER_COLOR);
+      const button = new BattleButton(POWERS_X, 0, 54, 21, shortLabel, POWER_COLOR);
       this.buttons.set(command, button.addIcon("items", icon, command === Command.Z_MOVE ? 0.7 : 0.5));
     }
     this.commandsContainer.add([...this.buttons.values()]);
@@ -94,7 +95,7 @@ export class CommandUiHandler extends UiHandler {
     }
     powers.forEach((command, index) => {
       // One button is centred, two share the space.
-      this.buttons.get(command)?.setY(powers.length === 1 ? 10.5 : index * 21);
+      this.buttons.get(command)?.setY(powers.length === 1 ? ROW_HEIGHT / 2 : index * ROW_HEIGHT);
     });
 
     const teraType = commandPhase.getPokemon().getTeraType();
@@ -108,9 +109,8 @@ export class CommandUiHandler extends UiHandler {
     this.teraQuestion = `Terastallize into the\n${getTypeName(teraType)} type?`;
     const messageHandler = this.getUi().getMessageHandler();
     messageHandler.bg.setVisible(true);
-    messageHandler.commandWindow.setVisible(false);
     messageHandler.movesWindowContainer.setVisible(false);
-    messageHandler.message.setWordWrapWidth(powers.length > 0 ? 760 : 1110);
+    messageHandler.openCommandWindow(COMMANDS_X + (powers.length > 0 ? POWERS_X : 0));
 
     if (this.getCursor() === Command.POKEMON) {
       this.setCursor(Command.FIGHT);

@@ -5,10 +5,9 @@ import { PokemonType } from "#enums/pokemon-type";
 import { Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import { TextStyle } from "#enums/text-style";
-import { UiTheme } from "#enums/ui-theme";
 import type { Pokemon } from "#field/pokemon";
 import { getVariantTint } from "#sprites/variant";
-import { addTextObject } from "#ui/text";
+import { addTextObject, getTextColor } from "#ui/text";
 import { fixedInt, getLocalizedSpriteKey, getShinyDescriptor } from "#utils/common";
 import { toCamelCase } from "#utils/strings";
 import i18next from "i18next";
@@ -21,7 +20,7 @@ export type BattleInfoParamList = {
   nameTextX: number;
   /** Y offset for the name text */
   nameTextY: number;
-  /** X offset for the level container */
+  /** X offset for the right end of the level */
   levelContainerX: number;
   /** Y offset for the level container */
   levelContainerY: number;
@@ -42,12 +41,13 @@ export type BattleInfoParamList = {
 
 /** How much further than their contents the boxes go, to reach the edge of the screen. */
 export const BOX_BLEED = 10;
+/** The engine's HP bars are 2 pixels high, and the space for them on our boxes is 3. */
+export const HP_BAR_STRETCH = 1.5;
 
 export abstract class BattleInfo extends Phaser.GameObjects.Container {
   public static readonly EXP_GAINS_DURATION_BASE = 1650;
 
   protected baseY: number;
-  protected baseLvContainerX: number;
 
   protected player: boolean;
   protected mini: boolean;
@@ -75,9 +75,8 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
   protected splicedIcon: Phaser.GameObjects.Sprite;
   protected statusIndicator: Phaser.GameObjects.Sprite;
   protected levelContainer: Phaser.GameObjects.Container;
-  protected hpLabel: Phaser.GameObjects.Image;
   protected hpBar: Phaser.GameObjects.Image;
-  protected levelNumbersContainer: Phaser.GameObjects.Container;
+  protected levelText: Phaser.GameObjects.Text;
   protected type1Icon: Phaser.GameObjects.Sprite;
   protected type2Icon: Phaser.GameObjects.Sprite;
   protected type3Icon: Phaser.GameObjects.Sprite;
@@ -229,7 +228,6 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
     this.lastExp = -1;
     this.lastLevelExp = -1;
     this.lastLevel = -1;
-    this.baseLvContainerX = posParams.levelContainerX;
 
     // Initially invisible and shown via Pokemon.showInfo
     this.setVisible(false);
@@ -263,21 +261,12 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
       .setName("container_level");
     this.add(this.levelContainer);
 
-    const levelOverlay = globalScene.add.image(5.5, 0, getLocalizedSpriteKey("overlay_lv")).setOrigin(1, 0.5);
-    this.levelContainer.add(levelOverlay);
+    this.levelText = addTextObject(0, 0, "", TextStyle.BATTLE_INFO).setName("text_level").setOrigin(1, 0);
+    this.levelContainer.add(this.levelText);
 
     this.hpBar = globalScene.add.image(posParams.hpBarX, posParams.hpBarY, "overlay_hp").setName("hp_bar").setOrigin(0);
+    this.hpBar.scaleY = HP_BAR_STRETCH;
     this.add(this.hpBar);
-
-    this.hpLabel = globalScene.add
-      .image(posParams.hpBarX - 1, posParams.hpBarY - 3, getLocalizedSpriteKey("overlay_hp_label"))
-      .setOrigin(1, 0);
-    this.add(this.hpLabel);
-
-    this.levelNumbersContainer = globalScene.add
-      .container(9.5, globalScene.uiTheme === UiTheme.LEGACY ? 0 : -0.5)
-      .setName("container_level");
-    this.levelContainer.add(this.levelNumbersContainer);
 
     this.constructStatContainer(posParams.statBox);
 
@@ -388,7 +377,7 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
       this.fusionShinyIcon.setTint(getVariantTint(pokemon.fusionVariant));
     }
 
-    this.hpBar.setScale(pokemon.getHpRatio(true), 1);
+    this.hpBar.scaleX = pokemon.getHpRatio(true);
     this.lastHpFrame = this.hpBar.scaleX > 0.5 ? "high" : this.hpBar.scaleX > 0.25 ? "medium" : "low";
     this.hpBar.setFrame(this.lastHpFrame);
     this.lastHp = pokemon.hp;
@@ -663,24 +652,9 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
     }
   }
 
-  /**
-   * Set the level numbers container to display the provided level
-   *
-   * @remarks
-   * The numbers in the pokemon's level uses images for each number rather than a text object with a special font.
-   * This method sets the images for each digit of the level number and then positions the level container based
-   * on the number of digits.
-   *
-   * @param level - The level to display
-   * @param textureKey - The texture key for the level numbers
-   */
-  setLevel(level: number, textureKey: "numbers" | "numbers_red" = "numbers"): void {
-    this.levelNumbersContainer.removeAll(true);
-    const levelStr = level.toString();
-    for (let i = 0; i < levelStr.length; i++) {
-      this.levelNumbersContainer.add(globalScene.add.image(i * 8, 0, textureKey, levelStr[i]));
-    }
-    this.levelContainer.setX(this.baseLvContainerX - 8 * Math.max(levelStr.length - 3, 0));
+  /** @param isCapped - Whether to show the level in red, because it can't go any higher for now */
+  setLevel(level: number, isCapped = false): void {
+    this.levelText.setText(`Lv${level}`).setColor(isCapped ? "#c82820" : getTextColor(TextStyle.BATTLE_INFO));
   }
 
   updateStats(stats: number[]): void {

@@ -2,14 +2,16 @@ import { globalScene } from "#app/global-scene";
 import { getLevelRelExp, getLevelTotalExp } from "#data/exp";
 import { ExpGainsSpeed } from "#enums/exp-gains-speed";
 import { Stat } from "#enums/stat";
+import { TextStyle } from "#enums/text-style";
 import type { PlayerPokemon } from "#field/pokemon";
 import type { BattleInfoParamList } from "#ui/battle-info";
 import { BattleInfo, BOX_BLEED } from "#ui/battle-info";
+import { addTextObject } from "#ui/text";
 import { getLocalizedSpriteKey } from "#utils/common";
 
 export class PlayerBattleInfo extends BattleInfo {
   protected player: true = true;
-  protected hpNumbersContainer: Phaser.GameObjects.Container;
+  protected hpText: Phaser.GameObjects.Text;
   protected expBarLabel: Phaser.GameObjects.Image;
 
   override get statOrder(): Stat[] {
@@ -31,8 +33,8 @@ export class PlayerBattleInfo extends BattleInfo {
     const posParams: BattleInfoParamList = {
       nameTextX: -115,
       nameTextY: -15.2,
-      levelContainerX: -41,
-      levelContainerY: -10,
+      levelContainerX: -12,
+      levelContainerY: -15.2,
       hpBarX: -61,
       hpBarY: -1,
       statBox: {
@@ -46,19 +48,19 @@ export class PlayerBattleInfo extends BattleInfo {
     this.box.x = BOX_BLEED;
     this.statsBox.x = BOX_BLEED;
 
-    this.hpNumbersContainer = globalScene.add.container(-15, 10).setName("container_hp");
+    this.hpText = addTextObject(-12, 9.5, "", TextStyle.BATTLE_INFO).setName("text_hp").setOrigin(1, 0.5);
 
-    // hp number container must be beneath the stat container for overlay to display properly
-    this.addAt(this.hpNumbersContainer, this.getIndex(this.statsContainer));
+    // The HP must be beneath the stat container for overlay to display properly
+    this.addAt(this.hpText, this.getIndex(this.statsContainer));
 
     const expBarLabel = globalScene.add
       .image(-91, 20, getLocalizedSpriteKey("overlay_exp_label"))
       .setName("overlay_exp_label")
       .setOrigin(1, 1);
-    this.add(expBarLabel);
 
     const expBar = globalScene.add.image(-98, 18, "overlay_exp").setName("overlay_exp").setOrigin(0);
-    this.add(expBar);
+    // Below the stats, which take the place of everything else
+    this.addAt([expBarLabel, expBar], this.getIndex(this.statsContainer));
 
     const expMaskRect = globalScene.make
       .graphics({})
@@ -120,7 +122,7 @@ export class PlayerBattleInfo extends BattleInfo {
     this.statValuesContainer.x += 2 * (mini ? 1 : -1);
     this.statValuesContainer.y += -7 * (mini ? 1 : -1);
 
-    const toggledElements = [this.hpNumbersContainer, this.expBarLabel, this.expBar];
+    const toggledElements = [this.hpText, this.expBarLabel, this.expBar];
     toggledElements.forEach(el => el.setVisible(!mini));
   }
 
@@ -230,26 +232,16 @@ export class PlayerBattleInfo extends BattleInfo {
     if (!globalScene) {
       return;
     }
-    this.hpNumbersContainer.removeAll(true);
-    const hpStr = hp.toString();
-    const maxHpStr = maxHp.toString();
-    let offset = 0;
-    for (let i = maxHpStr.length - 1; i >= 0; i--) {
-      this.hpNumbersContainer.add(globalScene.add.image(offset++ * -8, 0, "numbers", maxHpStr[i]));
-    }
-    this.hpNumbersContainer.add(globalScene.add.image(offset++ * -8, 0, "numbers", "/"));
-    for (let i = hpStr.length - 1; i >= 0; i--) {
-      this.hpNumbersContainer.add(globalScene.add.image(offset++ * -8, 0, "numbers", hpStr[i]));
-    }
+    this.hpText.setText(`${hp}/${maxHp}`);
   }
 
   /**
-   * Set the level numbers container to display the provided level
+   * Show the level
    *
    * Overrides the default implementation to handle displaying level capped numbers in red.
    * @param level - The level to display
    */
   override setLevel(level: number): void {
-    super.setLevel(level, level >= globalScene.getMaxExpLevel() ? "numbers_red" : "numbers");
+    super.setLevel(level, level >= globalScene.getMaxExpLevel());
   }
 }

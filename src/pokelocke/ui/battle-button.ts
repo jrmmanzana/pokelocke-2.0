@@ -42,7 +42,9 @@ export class BattleButton extends Phaser.GameObjects.Container {
     this.face = slice("pokelocke_button").setTint(color);
     this.corners = slice("pokelocke_corners", BRACKET).setVisible(false);
     this.label = this.addText(buttonWidth / 2, label, 68).setOrigin(0.5);
-    this.add([this.face, this.corners]).bringToTop(this.label).bringToTop(this.corners);
+    this.add([this.face, slice("pokelocke_button_rim"), this.corners])
+      .bringToTop(this.label)
+      .bringToTop(this.corners);
   }
 
   /** Put a picture on the left, with the label next to it. */

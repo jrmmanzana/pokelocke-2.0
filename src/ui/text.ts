@@ -539,7 +539,7 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
     case TextStyle.WINDOW_ALT:
       return shadow ? "#d0d0c8" : "#484848";
     case TextStyle.BATTLE_INFO:
-      return shadow ? "#ded6b5" : "#404040";
+      return shadow ? "#b4b8c4" : "#383c48";
     case TextStyle.PARTY:
     case TextStyle.PARTY_CANCEL_BUTTON:
     case TextStyle.INSTRUCTIONS_TEXT:

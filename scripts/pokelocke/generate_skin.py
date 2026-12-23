@@ -22,7 +22,6 @@ OUT = Path("src/pokelocke/assets")
 INK = (40, 48, 72, 255)
 PAPER = (248, 248, 248, 255)
 PAPER_SHADE = (216, 220, 232, 255)
-MOSS_SHADE = (88, 112, 104, 255)
 TEAL = (40, 88, 112, 255)
 TEAL_DARK = (32, 68, 92, 255)
 TEAL_LIGHT = (72, 128, 152, 255)
@@ -32,8 +31,10 @@ NIGHT = (16, 24, 33, 255)
 NIGHT_LINE = (24, 34, 46, 255)
 NIGHT_DOT = (44, 56, 72, 255)
 SLATE = (56, 64, 80, 255)
-PLATE = (244, 244, 236, 255)
-PLATE_SHADE = (200, 204, 196, 255)
+# The plates of the HP boxes, from top to bottom.
+PLATE = [(236, 238, 242, 255), (224, 227, 233, 255), (212, 216, 223, 255), (196, 201, 210, 255)]
+# How much further the end of a plate reaches at the bottom.
+SLANT = 10
 # Border colours, by the window type that players can pick in the settings.
 ACCENTS = [(104, 144, 208, 255), (208, 88, 64, 255), (88, 176, 112, 255), (224, 168, 64, 255), (136, 136, 152, 255)]
 # The frame of name boxes, in the same order.
@@ -101,45 +102,52 @@ def row(images):
     return sheet
 
 
-def groove(img, box):
-    """The track of an HP bar: a white ring in the grey-green that the HP label sits on."""
+def hp_track(img, box):
+    """Where an HP bar goes: a dark case with HP on it in orange, and a white line around the bar itself."""
     d = ImageDraw.Draw(img)
     x0, y0, x1, y1 = box
-    d.rounded_rectangle(box, 2, fill=MOSS_SHADE)
-    d.rounded_rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], 1, fill=WHITE)
-    d.rectangle([x0 + 1, y0 + 2, x1 - 2, y1 - 2], fill=(72, 72, 96, 255))
+    d.rounded_rectangle([x0 - 16, y0 - 2, x1 + 2, y1 + 2], 2, fill=INK)
+    d.rectangle([x0 - 1, y0 - 1, x1 + 1, y1 + 1], fill=WHITE)
+    d.rectangle(box, fill=(72, 72, 88, 255))
+    letters = ["##.##.####.", "##.##.##.##", "#####.####.", "##.##.##...", "##.##.##..."]
+    top = (y0 + y1) // 2 - 2
+    for y, line in enumerate(letters):
+        for x, value in enumerate(line):
+            if value == "#":
+                img.putpixel((x0 - 14 + x, top + y), (248, 168, 48, 255))
 
 
 def hp_box(size, body, side, hp=None, exp=None):
-    """A light plate that comes out of the edge of the screen and points at its Pokemon.
+    """A metal plate that comes out of the edge of the screen, with a slanted end towards its Pokemon.
 
     `body` is the part in view. The plate runs on to the edge of the image on the side that it comes from.
     """
     img = Image.new("RGBA", size, CLEAR)
-    d = ImageDraw.Draw(img)
     x0, y0, x1, y1 = body
-    left, right = (-8, x1) if side == "left" else (x0, size[0] + 8)
-    middle = y0 + 12
+    foot = y1 - 5 if exp else y1
 
-    def plate(inset, fill, bottom=y1):
-        d.rounded_rectangle([left + inset, y0 + inset, right - inset, bottom - inset], max(4 - inset, 1), fill=fill)
+    def plate(inset, top, bottom):
+        """Which pixels are on the plate. The slanted end reaches further out at the bottom."""
+        for y in range(top + inset, bottom + 1 - inset):
+            slant = round((y1 - y) * SLANT / (y1 - y0)) + inset
+            cells = range(0, x1 - slant + 1) if side == "left" else range(x0 + slant, size[0])
+            for x in cells:
+                yield x, y
 
-    def arrow(inset, fill):
-        tip, base = (x1 + 6 - inset, x1 - 1) if side == "left" else (x0 - 6 + inset, x0 + 1)
-        d.polygon([(base, middle - 6 + inset), (tip, middle), (base, middle + 6 - inset)], fill=fill)
-
-    arrow(0, SLATE)
-    plate(0, SLATE)
-    arrow(1.5, PLATE)
-    plate(1, PLATE_SHADE)
-    plate(1, PLATE, y1 - 3)
-    d.line([max(left + 4, 0), y0 + 1, min(right - 4, size[0]), y0 + 1], fill=WHITE)
+    for x, y in plate(0, y0, foot):
+        img.putpixel((x, y), INK)
+    height = foot - y0
+    for x, y in plate(1, y0, foot):
+        depth = (y - y0) / height
+        img.putpixel((x, y), WHITE if y == y0 + 1 else PLATE[min(int(depth * len(PLATE)), len(PLATE) - 1)])
     if exp:
-        # A dark foot for the experience bar
-        d.rounded_rectangle([left, exp[1] - 3, right, y1], 3, fill=SLATE)
-        d.rectangle(exp, fill=(104, 112, 128, 255))
+        # A dark strip under the plate for the experience bar
+        for y in range(foot + 1, y1 + 1):
+            for x in range(x0 + 2 + y - foot, size[0]):
+                img.putpixel((x, y), SLATE)
+        ImageDraw.Draw(img).rectangle(exp, fill=(104, 112, 128, 255))
     if hp:
-        groove(img, hp)
+        hp_track(img, hp)
     return img
 
 
@@ -279,6 +287,27 @@ def button():
     return img
 
 
+def button_rim():
+    """The white edge of a button, which keeps its colour whatever the face is tinted."""
+    img = Image.new("RGBA", (16, 16), CLEAR)
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([0, 0, 15, 15], 4, fill=(24, 28, 40, 255))
+    d.rounded_rectangle([1, 1, 14, 14], 3, fill=WHITE)
+    d.rounded_rectangle([2, 2, 13, 13], 2, fill=CLEAR)
+    return img
+
+
+def control_panel():
+    """What the buttons of the battle menus lie on."""
+    img = Image.new("RGBA", (320, 48), (64, 70, 86, 255))
+    d = ImageDraw.Draw(img)
+    for y in range(2, 48, 4):
+        d.line([0, y, 319, y], fill=(58, 64, 79, 255))
+    d.line([0, 0, 319, 0], fill=INK)
+    d.line([0, 1, 319, 1], fill=(112, 120, 140, 255))
+    return img
+
+
 def corners():
     """The four red brackets around whatever the cursor is on."""
     img = Image.new("RGBA", (18, 18), CLEAR)
@@ -316,8 +345,8 @@ def level_tab():
     img = Image.new("RGBA", (34, 14), CLEAR)
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([0, 0, 40, 13], 5, fill=SLATE)
-    d.rounded_rectangle([1, 1, 40, 12], 4, fill=PLATE_SHADE)
-    d.rounded_rectangle([1, 1, 40, 10], 4, fill=PLATE)
+    d.rounded_rectangle([1, 1, 40, 12], 4, fill=PLATE[-1])
+    d.rounded_rectangle([1, 1, 40, 10], 4, fill=PLATE[0])
     return img
 
 
@@ -334,13 +363,13 @@ def main():
 
     # The engine's boxes, and 10 more pixels to reach the edge of the screen.
     for suffix in ("", "_stats"):
-        hp = None if suffix else [67, 18, 118, 23]
-        pieces[f"pbinfo_player{suffix}"] = hp_box((140, 42), [6, 1, 139, 41], "right", hp, None if suffix else [32, 39, 116, 40])
+        hp = None if suffix else [69, 20, 116, 22]
+        pieces[f"pbinfo_player{suffix}"] = hp_box((140, 42), [3, 1, 139, 41], "right", hp, None if suffix else [32, 39, 116, 40])
         height = Image.open(ENGINE / f"pbinfo_player_mini{suffix}.png").height
-        pieces[f"pbinfo_player_mini{suffix}"] = hp_box((140, height), [10, 1, 139, 27], "right", hp)
-        hp = None if suffix else [67, 18, 118, 23]
+        pieces[f"pbinfo_player_mini{suffix}"] = hp_box((140, height), [3, 1, 139, 27], "right", hp)
+        hp = None if suffix else [69, 20, 116, 22]
         pieces[f"pbinfo_enemy_mini{suffix}"] = hp_box((140, 31), [0, 0, 128, 27], "left", hp)
-        hp = None if suffix else [77, 17, 166, 24]
+        hp = None if suffix else [79, 18, 164, 21]
         pieces[f"pbinfo_enemy_boss{suffix}"] = hp_box((188, 31), [0, 0, 176, 27], "left", hp)
     for side in ("player", "enemy"):
         for suffix in ("", "1", "2"):
@@ -350,6 +379,8 @@ def main():
         pieces[name] = party_background()
     pieces["party_exp_bar"] = level_tab()
     pieces["pokelocke_button"] = button()
+    pieces["pokelocke_button_rim"] = button_rim()
+    pieces["pokelocke_panel"] = control_panel()
     pieces["pokelocke_corners"] = corners()
     pieces["pokelocke_move_frame"] = move_frame()
     pieces["pokelocke_move_face"] = move_face()
