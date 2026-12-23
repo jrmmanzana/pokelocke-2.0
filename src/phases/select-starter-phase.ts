@@ -88,10 +88,11 @@ export class SelectStarterPhase extends Phase {
         starterPokemon.nickname = starter.nickname;
       }
 
-      if (starter.teraType == null) {
-        starterPokemon.teraType = starterPokemon.species.type1;
-      } else {
+      if (starter.teraType != null) {
         starterPokemon.teraType = starter.teraType;
+      } else if (!globalScene.gameMode.isNuzlockeRoguelite) {
+        // In a Nuzlocke it stays one of its own types at random, as for everybody else.
+        starterPokemon.teraType = starterPokemon.species.type1;
       }
 
       if (globalScene.gameMode.isSplicedOnly || Overrides.STARTER_FUSION_OVERRIDE) {

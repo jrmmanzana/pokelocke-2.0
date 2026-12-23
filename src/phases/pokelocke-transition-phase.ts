@@ -13,6 +13,7 @@ import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { isPractice } from "#pokelocke/practice";
 import { endBattleForms } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS, grantBattlePowers } from "#pokelocke/rules/battle-powers";
+import { describePowerGift, getMissingPowerItems, grantPowerItems } from "#pokelocke/rules/power-gifts";
 import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { endsInDoubleBattle, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
@@ -117,7 +118,12 @@ export class PokelockeTransitionPhase extends Phase {
     if (isWildStep(battle)) {
       await this.claimRouteItem(session, battle.node);
     }
-    for (const find of getBattleFinds(session, battle, getMissingEvolutionItems(session))) {
+    for (const find of getBattleFinds(
+      session,
+      battle,
+      getMissingEvolutionItems(session),
+      getMissingPowerItems(session),
+    )) {
       addPokelockeBagItem(session, find.itemId, find.quantity);
       const label = getPokelockeItemLabel(find.itemId);
       globalScene.playSound("item_fanfare");
@@ -156,9 +162,11 @@ export class PokelockeTransitionPhase extends Phase {
       ...session.livingBox.map(({ species }) => species),
     ];
     for (const power of grantBattlePowers(session, team)) {
-      const { label, description } = BATTLE_POWERS[power];
       globalScene.playSound("item_fanfare");
-      await say(`You received a special power: the ${label}!$${description}$Its button is next to Fight.`);
+      await say(`You received a special power: the ${BATTLE_POWERS[power].label}!$Its button is next to Fight.`);
+    }
+    for (const gift of grantPowerItems(session)) {
+      await say(describePowerGift(session, gift));
     }
   }
 

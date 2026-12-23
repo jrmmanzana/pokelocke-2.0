@@ -2,11 +2,10 @@ import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import type { Pokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
-import { hasBattleForm } from "#pokelocke/rules/battle-forms";
 import { getBattlePowerWeights, grantBattlePowers } from "#pokelocke/rules/battle-powers";
 import { createZMove } from "#pokelocke/rules/z-moves";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import type { BattlePowerId, PokelockeSessionData } from "#pokelocke/run/run-state";
 import { beforeAll, describe, expect, it } from "vitest";
 
 const SEEDS = Array.from({ length: 400 }, (_, index) => `power-${index}`);
@@ -50,12 +49,12 @@ describe("Pokelocke battle powers", () => {
     expect(count([SpeciesId.BIDOOF], "mega") + count([SpeciesId.BIDOOF], "dynamax")).toBe(0);
   });
 
-  it("look ahead at evolutions", () => {
-    expect(getBattlePowerWeights([], [SpeciesId.CHARMANDER]).map(([power]) => power)).toEqual([
-      ...["mega", "dynamax", "tera", "zmove"],
-    ]);
-    expect(getBattlePowerWeights(["mega"], [SpeciesId.CHARMANDER]).map(([power]) => power)).not.toContain("mega");
-    expect(hasBattleForm(SpeciesId.CHARMANDER, "mega")).toBe(false);
+  it("have to work right away, so evolutions still to come do not count", () => {
+    const getOffer = (owned: BattlePowerId[], team: SpeciesId[]) =>
+      getBattlePowerWeights(owned, team).map(([power]) => power);
+    expect(getOffer([], [SpeciesId.CHARIZARD])).toEqual(["mega", "dynamax", "tera", "zmove"]);
+    expect(getOffer(["mega"], [SpeciesId.CHARIZARD])).not.toContain("mega");
+    expect(getOffer([], [SpeciesId.CHARMANDER])).toEqual(["tera", "zmove"]);
   });
 });
 

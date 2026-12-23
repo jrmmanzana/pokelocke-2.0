@@ -172,6 +172,11 @@ export class SummaryScreen extends PokelockeScreen<void> {
       this.image(left + 36, 91, "items", getItemFrame(heldItem)).setScale(0.45);
     }
     this.text(left + (heldItem ? 45 : 30), 86, heldItem ? getPokelockeItemLabel(heldItem) : "None", 60);
+    if (globalScene.pokelocke?.battlePowers?.includes("tera")) {
+      const type = PokemonType[pokemon.getTeraType()].toLowerCase();
+      this.image(right - 14, 91, getLocalizedSpriteKey("types"), type).setScale(0.8);
+      this.heading(right - 48, 87, "Tera", 48);
+    }
   }
 
   private drawMove(pokemon: PlayerPokemon, pokemonMove: PokemonMove, left: number, right: number): void {

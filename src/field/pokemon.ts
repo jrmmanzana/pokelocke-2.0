@@ -6189,6 +6189,7 @@ export class PlayerPokemon extends Pokemon {
     }
     return new Promise(resolve => {
       this.pauseEvolutions = false;
+      const hadOwnTeraType = this.getTypes(false, false, true).includes(this.teraType);
       // Handles Nincada evolving into Ninjask + Shedinja
       this.handleSpecialEvolutions(evolution);
       const isFusion = evolution instanceof FusionSpeciesFormEvolution;
@@ -6209,6 +6210,11 @@ export class PlayerPokemon extends Pokemon {
         } else {
           this.formIndex = formIndex;
         }
+      }
+      const newTypes = this.getTypes(false, false, true);
+      if (globalScene.gameMode.isNuzlockeRoguelite && hadOwnTeraType && !newTypes.includes(this.teraType)) {
+        // Without a Tera Shard, the Tera Type is always one of its own types.
+        this.teraType = randSeedItem(newTypes);
       }
       this.generateName();
       if (isFusion) {

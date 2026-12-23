@@ -153,11 +153,19 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   out of the early game. Shops roll their held items for every town.
 - Battle powers (`rules/battle-powers.ts`): the Mega Bracelet, Dynamax Band, Tera Orb and Z-Ring. Every run gets one with
   badge 4 and half of the runs a second one with badge 7. Mega and Gigantamax only come up if the party or the box can
-  use them, and are then three times as likely as the other two. Each works once per battle, and forms last until it ends.
+  use them right away, and are then three times as likely as the other two. Each works once per battle, and forms last
+  until it ends.
+- Every power also needs an item (`items/power-items.ts`): the Mega Stone of the Pokemon, Max Mushrooms, the Z-Crystal of
+  the move's type, or a Tera Shard to change a Tera Type. One comes with the power, picked for somebody in the party, or
+  else in the box (`rules/power-gifts.ts`). Stones and crystals only have to be in the bag, so nobody has to hold them.
+  Mushrooms and shards are used up on one Pokemon. More of them turn up like evolution items: a 30% chance each in a
+  Pokemart, up to two for each power, up to four in malls, and a 15% chance from trainers who are not bosses.
+- The Tera Type of a Pokemon is one of its own types at random, and stays so when it evolves, unless a shard changed it.
 - A Z-Move (`rules/z-moves.ts`) is a copy of the chosen attack with the power, name and accuracy of the main series.
   Status moves cannot become one.
 - The Ability Capsule is the only epic item. It gives a Pokemon its hidden ability.
-- Every shop buys items for half their price, including what the party is holding. Only the Master Ball cannot be sold.
+- Every shop buys items for half their price, including what the party is holding. The Master Ball and the items
+  for battle powers cannot be sold.
 - Every run has a road network of its own (`run/roads.ts`). A route leads down any road from the last place, so there are
   three to five choices, never three of the same kind. Badges open new places, and long roads then make way for shorter
   ones. The region map shows the real chance of each type, worked out from the biome's pool, the time of day, the level

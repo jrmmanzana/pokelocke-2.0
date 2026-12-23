@@ -23,6 +23,9 @@ const SECOND_MALL_CHANCE = 50;
 const SPECIAL_CHANCE = 45;
 /** Chance, in percent, that a shop has any one of the evolution items that the player can use. */
 const EVOLUTION_ITEM_CHANCES = { mart: 30, upgraded: 55, mall: 100 } as const;
+/** The same for what a battle power needs, and how many of those there can be for each power. */
+const POWER_ITEM_CHANCES = { mart: 30, mall: 100 } as const;
+const MAX_POWER_ITEMS = { mart: 2, mall: 4 } as const;
 const SPECIAL_HELD_ITEMS = 6;
 const SPECIAL_TMS = 4;
 
@@ -38,6 +41,8 @@ export interface TownShop {
   tms: PokelockeTmOffer[];
   /** Evolution items for the Pokemon that the player has. */
   evolutionItems: string[];
+  /** Mega Stones, Z-Crystals and the like, for the battle powers of the run. */
+  powerItems: string[];
   hasReminder: boolean;
 }
 
@@ -64,11 +69,13 @@ function countBadges(nodes: readonly PokelockeNodePlan[], node: PokelockeNodePla
  * The shop of the town the player is in. It only depends on the run and on unlocked upgrades,
  * so leaving and reloading never change what is for sale.
  * @param usefulItems - The evolution items that the player can use. Shops do not bother with others
+ * @param powerItems - The items that the player could use with each battle power
  */
 export function getTownShop(
   session: PokelockeSessionData,
   system: PokelockeSystemData,
   usefulItems: readonly string[] = [],
+  powerItems: readonly (readonly string[])[] = [],
 ): TownShop {
   const { badges, generatedPlan } = session;
   const nodeId = peekNextPokelockeBattle(session)?.node.id ?? "";
@@ -76,6 +83,15 @@ export function getTownShop(
   // Each item has a roll of its own, so that nothing comes or goes when the party changes.
   const rollEvolutionItems = (chance: number) =>
     usefulItems.filter(itemId => new SeededPicker(`${session.runSeed}-${nodeId}-${itemId}`).nextInt(100) < chance);
+  const rollPowerItems = (kind: "mart" | "mall") =>
+    powerItems.flatMap(items =>
+      items
+        .map(itemId => ({ itemId, roll: new SeededPicker(`${session.runSeed}-${nodeId}-${itemId}`).nextInt(100) }))
+        .filter(({ roll }) => roll < POWER_ITEM_CHANCES[kind])
+        .sort((a, b) => a.roll - b.roll)
+        .slice(0, MAX_POWER_ITEMS[kind])
+        .map(({ itemId }) => itemId),
+    );
   if (getMallNodeIds(session).includes(nodeId)) {
     return {
       isMall: true,
@@ -83,6 +99,7 @@ export function getTownShop(
       heldItems: rollStock(stockPicker, getHeldItemStock(true), "mall", badges),
       tms: getTmsOnSale(generatedPlan.tmStock, badges, 2),
       evolutionItems: rollEvolutionItems(EVOLUTION_ITEM_CHANCES.mall),
+      powerItems: rollPowerItems("mall"),
       hasReminder: true,
     };
   }
@@ -97,6 +114,7 @@ export function getTownShop(
     evolutionItems: rollEvolutionItems(
       EVOLUTION_ITEM_CHANCES[hasTownUpgrade(system, "evolution-shop") ? "upgraded" : "mart"],
     ),
+    powerItems: rollPowerItems("mart"),
     hasReminder: hasTownUpgrade(system, "move-relearner"),
   };
   const picker = new SeededPicker(`${session.runSeed}-${nodeId}-shop`);

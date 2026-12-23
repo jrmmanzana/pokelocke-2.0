@@ -13,6 +13,7 @@ import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
 import { grantBattlePowers } from "#pokelocke/rules/battle-powers";
 import { addTaughtMove } from "#pokelocke/rules/move-pool";
+import { describePowerGift, grantPowerItems } from "#pokelocke/rules/power-gifts";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { endsInDoubleBattle, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
@@ -127,8 +128,11 @@ export async function choosePractice(): Promise<boolean> {
   return goal !== null;
 }
 
-/** Fill the scene with a practice run that is about to arrive in the town before its challenge. */
-export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<void> {
+/**
+ * Fill the scene with a practice run that is about to arrive in the town before its challenge.
+ * @returns What to tell the player about the battle powers of the run
+ */
+export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<string[]> {
   activeGoal = goal;
   const setup = SETUPS[goal];
   globalScene.setSeed(seed);
@@ -165,7 +169,12 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<v
     taken.add(itemId);
     session.heldItemSlots.push({ pokemonId: pokemon.id, itemId });
   });
-  grantBattlePowers(session, families);
+  // Only the party counts, so that every power can be tried out in the first battle.
+  grantBattlePowers(
+    session,
+    globalScene.getPlayerParty().map(pokemon => pokemon.species.speciesId),
+  );
+  const gifts = grantPowerItems(session);
   for (const itemId of SPARE_ITEMS) {
     if (!taken.has(itemId)) {
       addPokelockeBagItem(session, itemId, 1);
@@ -175,6 +184,7 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<v
     addPokelockeBagItem(session, itemId, quantity);
   }
   syncPokelockeHeldItemModifiers(globalScene);
+  return gifts.map(gift => describePowerGift(session, gift));
 }
 
 function createMember(speciesId: number, level: number, index: number): PlayerPokemon {

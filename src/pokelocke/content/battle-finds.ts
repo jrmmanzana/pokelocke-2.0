@@ -22,6 +22,9 @@ const HELD_ITEM_CHANCE = 45;
 /** Chance, in percent, that a trainer hands over an evolution item, as long as the player can use one. */
 const EVOLUTION_ITEM_CHANCE = 15;
 
+/** The same for an item that one of the battle powers of the run needs. */
+const POWER_ITEM_CHANCE = 15;
+
 /** Supplies by run stage: badges 0-1, 2-4 and 5+. */
 const SUPPLIES: readonly (readonly [itemId: string, quantity: number][])[] = [
   [
@@ -57,14 +60,16 @@ const SUPPLIES: readonly (readonly [itemId: string, quantity: number][])[] = [
  * Leaders, bosses and trainers in optional battles always give an item, with better odds of a rare one.
  * The boss of the evil team also gives up a Master Ball, just in time for the legendary.
  * Trainers may give up an evolution item instead, but only one of `evolutionItems`, so that it never goes to waste.
+ * The same goes for `powerItems`, which are for the battle powers of the run.
  * @returns Nothing for some battles; the wild catch of a route has its own reward
  */
 export function getBattleFinds(
   session: PokelockeSessionData,
   battle: PokelockeBattlePlan,
   evolutionItems: readonly string[] = [],
+  powerItems: readonly string[] = [],
 ): PokelockeFind[] {
-  const find = getBattleFind(session, battle, evolutionItems);
+  const find = getBattleFind(session, battle, evolutionItems, powerItems);
   const isEvilBoss = battle.endsNode && battle.node.kind === PokelockeNodeKind.EVIL_TEAM;
   return [...(find ? [find] : []), ...(isEvilBoss ? [{ itemId: "master-ball", quantity: 1 }] : [])];
 }
@@ -73,6 +78,7 @@ function getBattleFind(
   session: PokelockeSessionData,
   { node, step, endsNode }: PokelockeBattlePlan,
   evolutionItems: readonly string[],
+  powerItems: readonly string[],
 ): PokelockeFind | null {
   if (step.kind !== PokelockeStepKind.TRAINER_BATTLE || node.kind === PokelockeNodeKind.CHAMPION) {
     return null;
@@ -86,6 +92,10 @@ function getBattleFind(
   const evolutionPicker = new SeededPicker(`${session.runSeed}-${step.id}-evolution`);
   if (!isBoss && evolutionItems.length > 0 && evolutionPicker.nextInt(100) < EVOLUTION_ITEM_CHANCE) {
     return { itemId: evolutionPicker.pick(evolutionItems), quantity: 1 };
+  }
+  const powerPicker = new SeededPicker(`${session.runSeed}-${step.id}-power-item`);
+  if (!isBoss && powerItems.length > 0 && powerPicker.nextInt(100) < POWER_ITEM_CHANCE) {
+    return { itemId: powerPicker.pick(powerItems), quantity: 1 };
   }
   if (isBoss || (isRoute && picker.nextInt(100) < HELD_ITEM_CHANCE)) {
     const owned = new Set([...session.bag, ...session.heldItemSlots].map(({ itemId }) => itemId));

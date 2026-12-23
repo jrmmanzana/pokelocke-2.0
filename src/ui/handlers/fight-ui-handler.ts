@@ -11,6 +11,7 @@ import { UiMode } from "#enums/ui-mode";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonMove } from "#moves/pokemon-move";
 import type { CommandPhase } from "#phases/command-phase";
+import { hasZCrystal } from "#pokelocke/items/power-items";
 import { createZMove } from "#pokelocke/rules/z-moves";
 import { MoveButton } from "#pokelocke/ui/move-button";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
@@ -265,17 +266,17 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
 
   /** With Z-Power, the attacks are shown as what they are about to become. */
   private getShownMove(pokemon: Pokemon, move: PokemonMove): PokemonMove {
-    return (this.fromCommand === Command.Z_MOVE && createZMove(pokemon, move)) || move;
+    return (this.fromCommand === Command.Z_MOVE && hasZCrystal(move.getMove()) && createZMove(pokemon, move)) || move;
   }
 
-  /** Status moves cannot take Z-Power. Everything else is up to the {@linkcode CommandPhase}. */
+  /** Only attacks that the player has the crystal for can take Z-Power. Everything else is up to the {@linkcode CommandPhase}. */
   private canUseMove(index: number): boolean {
     if (this.fromCommand !== Command.Z_MOVE) {
       return true;
     }
     const pokemon = (globalScene.phaseManager.getCurrentPhase() as CommandPhase).getPokemon();
     const move = pokemon.getMoveset().at(index);
-    return !!move && createZMove(pokemon, move) !== null;
+    return !!move && hasZCrystal(move.getMove());
   }
 
   /**

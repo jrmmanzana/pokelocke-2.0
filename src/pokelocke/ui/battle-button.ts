@@ -24,6 +24,7 @@ export class BattleButton extends Phaser.GameObjects.Container {
   private readonly face: Phaser.GameObjects.NineSlice;
   private readonly corners: Phaser.GameObjects.NineSlice;
   private readonly label: Phaser.GameObjects.Text;
+  private icon: Phaser.GameObjects.Image | null = null;
 
   constructor(
     x: number,
@@ -46,8 +47,14 @@ export class BattleButton extends Phaser.GameObjects.Container {
 
   /** Put a picture on the left, with the label next to it. */
   public addIcon(texture: string, frame: string, scale: number): this {
-    this.add(globalScene.add.image(9, this.buttonHeight / 2 - 0.5, texture, frame).setScale(scale));
+    this.icon = globalScene.add.image(9, this.buttonHeight / 2 - 0.5, texture, frame).setScale(scale);
+    this.add(this.icon);
     this.label.setOrigin(0, 0.5).setX(17);
+    return this;
+  }
+
+  public setIconFrame(frame: string): this {
+    this.icon?.setFrame(frame);
     return this;
   }
 

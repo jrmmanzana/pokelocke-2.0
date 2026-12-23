@@ -35,6 +35,10 @@ export interface TeamScreenOptions {
   canLeave?: boolean;
   /** @returns Why a Pokemon can't be picked, or `null` if it can */
   getObstacle?: (pokemon: PlayerPokemon, index: number) => string | null;
+  /** Whether whoever can't be picked is dimmed from the start. */
+  dimsObstacles?: boolean;
+  /** A word or two for the foot of a card. */
+  getTag?: ((pokemon: PlayerPokemon) => string) | undefined;
 }
 
 /**
@@ -59,18 +63,19 @@ export class TeamScreen extends PokelockeScreen<number | null> {
     return this.options.canLeave ?? true;
   }
 
-  private getObstacle(): string | null {
-    return this.options.getObstacle?.(this.options.team[this.index], this.index) ?? null;
+  private getObstacle(index = this.index): string | null {
+    return this.options.getObstacle?.(this.options.team[index], index) ?? null;
   }
 
   // #region Drawing
 
   protected draw(): void {
-    const { team, title, leadCount = 0 } = this.options;
+    const { team, title, leadCount = 0, dimsObstacles, getTag } = this.options;
     team.forEach((pokemon, index) => {
       const isSelected = index === this.index && !this.isOnCancel;
-      const tag = index < leadCount ? "In battle" : undefined;
-      this.add(createPartyCard(this.getCardArea(index), pokemon, { isSelected, tag }));
+      const tag = index < leadCount ? "In battle" : getTag?.(pokemon);
+      const card = createPartyCard(this.getCardArea(index), pokemon, { isSelected, tag });
+      this.add(card).setAlpha(dimsObstacles && this.getObstacle(index) !== null ? 0.45 : 1);
     });
 
     const { x, y, height } = MESSAGE;

@@ -13,12 +13,13 @@ import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeld
 import { describeEvolutions, getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { addTaughtMove, type ForgottenMove, getForgottenMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
+import { describePowerItem, getUsefulPowerItems, isPowerItemMissing } from "#pokelocke/rules/power-gifts";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeTmOffer } from "#pokelocke/run/run-state";
-import { offerEvolution, pickPartyMember } from "#pokelocke/town/bag-visit";
+import { offerEvolution, pickPartyMember, usePowerItem } from "#pokelocke/town/bag-visit";
 import { openMoves } from "#pokelocke/town/pc-visit";
 import { buyPokelockeItem, getMartStock, getSellPrice, sellPokelockeItem } from "#pokelocke/town/shop-inventory";
-import { getTownShop, type ShopSpecial } from "#pokelocke/town/town-shop";
+import { getTownShop, type ShopSpecial, type TownShop } from "#pokelocke/town/town-shop";
 import { TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { formatPrice } from "#pokelocke/ui/format";
@@ -40,7 +41,12 @@ const MAX_PER_PURCHASE = 99;
 type Purchase = () => Promise<TownVisitResult>;
 
 export async function visitMart(session: PokelockeSessionData): Promise<TownVisitResult> {
-  const shop = getTownShop(session, globalScene.gameData.pokelocke, getUsefulEvolutionItems(session));
+  const shop = getTownShop(
+    session,
+    globalScene.gameData.pokelocke,
+    getUsefulEvolutionItems(session),
+    getUsefulPowerItems(session),
+  );
   session.progress.seenShopNodeId = peekNextPokelockeBattle(session)?.node.id ?? "";
   const special = (name: ShopSpecial) => ({ isNew: shop.special === name });
   const screen = new ListScreen<Purchase>({
@@ -58,7 +64,10 @@ export async function visitMart(session: PokelockeSessionData): Promise<TownVisi
         ...special("heldItems"),
       }),
       whenOpen(shop.tms.length > 0, "tm-shop", { ...createTmTab(session, shop.tms), ...special("tms") }),
-      { ...createEvolutionTab(session, shop.evolutionItems), isNew: !shop.isMall && shop.evolutionItems.length > 0 },
+      {
+        ...createSpecialTab(session, shop),
+        isNew: !shop.isMall && shop.evolutionItems.length + shop.powerItems.length > 0,
+      },
       whenOpen(shop.hasReminder, "move-relearner", createReminderTab(session)),
       createSellTab(session),
     ],
@@ -343,26 +352,40 @@ function createReminderOffer(
   };
 }
 
-function createEvolutionTab(session: PokelockeSessionData, stock: readonly string[]): ListTab<Purchase> {
+/** What is only there for the Pokemon and the battle powers that the player has. */
+function createSpecialTab(session: PokelockeSessionData, { evolutionItems, powerItems }: TownShop): ListTab<Purchase> {
   return {
-    name: "Evolution",
+    name: "Special",
     icon: "water_stone",
-    empty: "No evolution item for your team today. Any shop may have one, and malls always do.",
+    empty: "Nothing for your team today. Any shop may have evolution items or items for your powers. Malls always do.",
     entries: () => {
       const useful = getUsefulEvolutionItems(session);
-      return stock
-        .filter(itemId => useful.includes(itemId))
-        .map(itemId => {
+      const createEntry =
+        (describe: (itemId: string) => string, buy: (itemId: string) => Promise<TownVisitResult>) =>
+        (itemId: string): ListEntry<Purchase> => {
           const { label, price } = getPokelockeItemDefinition(itemId)!;
           return {
             label,
             detail: formatPrice(price),
-            description: `${describeEvolutions(itemId)} You have ${getPokelockeBagQuantity(session, itemId)}.`,
+            description: `${describe(itemId)} You have ${getPokelockeBagQuantity(session, itemId)}.`,
             icon: getItemFrame(itemId),
             dimmed: globalScene.money < price,
-            value: () => buyEvolutionItem(session, stock, itemId),
+            value: () => buy(itemId),
           };
-        });
+        };
+      return [
+        ...evolutionItems
+          .filter(itemId => useful.includes(itemId))
+          .map(createEntry(describeEvolutions, itemId => buyEvolutionItem(session, evolutionItems, itemId))),
+        ...powerItems
+          .filter(itemId => isPowerItemMissing(session, itemId))
+          .map(
+            createEntry(
+              itemId => describePowerItem(session, itemId),
+              itemId => buyPowerItem(session, powerItems, itemId),
+            ),
+          ),
+      ];
     },
   };
 }
@@ -380,6 +403,22 @@ async function buyEvolutionItem(
     pay(result.item.price);
   }
   return (await offerEvolution(session, itemId)) ? "left" : "stay";
+}
+
+async function buyPowerItem(
+  session: PokelockeSessionData,
+  stock: readonly string[],
+  itemId: string,
+): Promise<TownVisitResult> {
+  if (!(await canAfford(getPokelockeItemDefinition(itemId)!.price))) {
+    return "stay";
+  }
+  const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
+  if (result.success) {
+    pay(result.item.price);
+    await usePowerItem(session, itemId);
+  }
+  return "stay";
 }
 
 async function canAfford(cost: number): Promise<boolean> {

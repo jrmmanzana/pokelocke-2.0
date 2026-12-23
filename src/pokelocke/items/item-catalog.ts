@@ -5,11 +5,12 @@
  */
 
 import { BerryType } from "#enums/berry-type";
+import { FormChangeItem } from "#enums/form-change-item";
 import { PokemonType } from "#enums/pokemon-type";
 import { StatusEffect } from "#enums/status-effect";
 import type { ModifierTypeKeys } from "#modifiers/modifier-type";
 
-export type PokelockeItemCategory = "pokeball" | "medicine" | "heldItem" | "evolution" | "special";
+export type PokelockeItemCategory = "pokeball" | "medicine" | "heldItem" | "evolution" | "power" | "special";
 
 export interface PokelockeMedicineEffect {
   /** HP restored; `"full"` restores everything. */
@@ -143,6 +144,48 @@ const EVOLUTION_ITEMS: readonly [id: string, label: string][] = [
 ];
 const EVOLUTION_ITEM_PRICE = 2000;
 
+const Z_CRYSTAL_NAMES: readonly [type: PokemonType, name: string][] = [
+  [PokemonType.NORMAL, "Normalium"],
+  [PokemonType.FIGHTING, "Fightinium"],
+  [PokemonType.FLYING, "Flyinium"],
+  [PokemonType.POISON, "Poisonium"],
+  [PokemonType.GROUND, "Groundium"],
+  [PokemonType.ROCK, "Rockium"],
+  [PokemonType.BUG, "Buginium"],
+  [PokemonType.GHOST, "Ghostium"],
+  [PokemonType.STEEL, "Steelium"],
+  [PokemonType.FIRE, "Firium"],
+  [PokemonType.WATER, "Waterium"],
+  [PokemonType.GRASS, "Grassium"],
+  [PokemonType.ELECTRIC, "Electrium"],
+  [PokemonType.PSYCHIC, "Psychium"],
+  [PokemonType.ICE, "Icium"],
+  [PokemonType.DRAGON, "Dragonium"],
+  [PokemonType.DARK, "Darkinium"],
+  [PokemonType.FAIRY, "Fairium"],
+];
+
+/** The Z-Crystal of every type. What the power items do is up to `power-items.ts`. */
+export const Z_CRYSTALS: ReadonlyMap<PokemonType, string> = new Map(
+  Z_CRYSTAL_NAMES.map(([type, name]) => [type, `${name.toLowerCase()}-z`]),
+);
+/** The Tera Shard of every type. */
+export const TERA_SHARDS: ReadonlyMap<PokemonType, string> = new Map(
+  TYPE_BOOSTERS.map(([, , type, typeName]) => [type, `${typeName.toLowerCase()}-tera-shard`]),
+);
+export const MAX_MUSHROOMS = "max-mushrooms";
+const MEGA_STONE_PRICE = 6000;
+const MAX_MUSHROOMS_PRICE = 6000;
+const Z_CRYSTAL_PRICE = 3000;
+const TERA_SHARD_PRICE = 3000;
+
+/** The engine lists the Mega Stones and the two orbs of Primal Reversion first. */
+const MEGA_STONES = Object.values(FormChangeItem)
+  .filter(value => typeof value === "number")
+  .filter(value => value > FormChangeItem.NONE && value <= FormChangeItem.RED_ORB)
+  .map(value => FormChangeItem[value].toLowerCase().split("_"));
+const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
 const POISONED = [StatusEffect.POISON, StatusEffect.TOXIC];
 const ANY_STATUS = [...POISONED, StatusEffect.PARALYSIS, StatusEffect.SLEEP, StatusEffect.FREEZE, StatusEffect.BURN];
 
@@ -182,6 +225,17 @@ const ITEMS: readonly PokelockeItemDefinition[] = [
 
   ...EVOLUTION_ITEMS.map(([id, label]) =>
     item(id, label, "evolution", EVOLUTION_ITEM_PRICE, "Makes certain Pokemon evolve."),
+  ),
+
+  ...MEGA_STONES.map(words =>
+    item(words.join("-"), words.map(capitalize).join(" "), "power", MEGA_STONE_PRICE, "Lets a Pokemon Mega Evolve."),
+  ),
+  item(MAX_MUSHROOMS, "Max Mushrooms", "power", MAX_MUSHROOMS_PRICE, "Lets one Pokemon Gigantamax."),
+  ...Z_CRYSTAL_NAMES.map(([type, name]) =>
+    item(Z_CRYSTALS.get(type)!, `${name} Z`, "power", Z_CRYSTAL_PRICE, "Turns attacks of its type into Z-Moves."),
+  ),
+  ...TYPE_BOOSTERS.map(([, , type, typeName]) =>
+    item(TERA_SHARDS.get(type)!, `${typeName} Tera Shard`, "power", TERA_SHARD_PRICE, "Changes a Tera Type."),
   ),
 
   item("sitrus-berry", "Sitrus Berry", "heldItem", 400, "Heals a quarter of the HP once, at half HP.", {

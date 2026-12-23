@@ -20,7 +20,7 @@ const ITEM_FRAMES: Readonly<Record<string, string>> = {
 
 /** Frame of a catalog item in the `items` atlas. */
 export function getItemFrame(itemId: string): string {
-  const frame = ITEM_FRAMES[itemId] ?? itemId.replaceAll("-", "_");
+  const frame = ITEM_FRAMES[itemId] ?? (itemId.endsWith("ium-z") ? "z_crystal" : itemId.replaceAll("-", "_"));
   return globalScene.textures.get("items").has(frame) ? frame : "unknown";
 }
 

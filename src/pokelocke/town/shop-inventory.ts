@@ -103,7 +103,9 @@ export function buyPokelockeItem(
 
 /** What a shop pays for an item. The Master Ball is one of a kind, so nobody buys it. */
 export function getSellPrice(itemId: string): number {
-  return itemId === "master-ball" ? 0 : Math.floor((getPokelockeItemDefinition(itemId)?.price ?? 0) * SELL_SHARE);
+  const item = getPokelockeItemDefinition(itemId);
+  // There is no telling when what a battle power needs turns up again.
+  return !item || itemId === "master-ball" || item.category === "power" ? 0 : Math.floor(item.price * SELL_SHARE);
 }
 
 /** @returns The money earned; nothing is sold if the bag does not hold that many */

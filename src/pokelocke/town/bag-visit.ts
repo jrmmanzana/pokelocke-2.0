@@ -13,23 +13,34 @@ import { describeEvolutions, getItemEvolution, useEvolutionItem } from "#pokeloc
 import {
   getPokelockeItemDefinition,
   getPokelockeItemLabel,
+  MAX_MUSHROOMS,
   type PokelockeItemCategory,
+  type PokelockeItemDefinition,
 } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
+import {
+  canUseTeraShard,
+  getShardType,
+  hasEatenMushrooms,
+  useMaxMushrooms,
+  useTeraShard,
+} from "#pokelocke/items/power-items";
+import { getFormsFor } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS } from "#pokelocke/rules/battle-powers";
+import { describePowerItem } from "#pokelocke/rules/power-gifts";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { describePokemon } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
-import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
+import { choose, confirmChoice, getTypeName, say } from "#pokelocke/ui/menu";
 import { TeamScreen } from "#pokelocke/ui/team-screen";
 
 const POCKETS: readonly [name: string, icon: string, ...categories: PokelockeItemCategory[]][] = [
   ["Medicine", "potion", "medicine"],
   ["Poke Balls", "pb", "pokeball"],
   ["Held items", "leftovers", "heldItem"],
-  ["Special", "ability_capsule", "special", "evolution"],
+  ["Special", "ability_capsule", "special", "power", "evolution"],
 ];
 
 /** @returns `"left"` if the town has to make way for an evolution */
@@ -78,7 +89,7 @@ function createPocket(
               {
                 label: item.label,
                 value: itemId,
-                description: item.category === "evolution" ? describeEvolutions(itemId) : item.description,
+                description: describeItem(session, item),
                 detail: `x${quantity}`,
                 icon: getItemFrame(itemId),
               },
@@ -87,6 +98,17 @@ function createPocket(
       }),
     ],
   };
+}
+
+function describeItem(session: PokelockeSessionData, { id, category, description }: PokelockeItemDefinition): string {
+  switch (category) {
+    case "evolution":
+      return describeEvolutions(id);
+    case "power":
+      return describePowerItem(session, id);
+    default:
+      return description;
+  }
 }
 
 function listPowers(session: PokelockeSessionData): ListEntry<string>[] {
@@ -120,6 +142,8 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
       }
       return;
     }
+    case "power":
+      return usePowerItem(session, itemId);
     case "special":
       return openCapsule(session);
     case "heldItem": {
@@ -151,6 +175,53 @@ export async function offerEvolution(
     { label: decline, value: null },
   ]);
   return pokemon !== null && useEvolutionItem(session, pokemon, itemId);
+}
+
+/** Mushrooms and shards go to one Pokemon. The rest just has to be in the bag. */
+export async function usePowerItem(session: PokelockeSessionData, itemId: string): Promise<void> {
+  const label = getPokelockeItemLabel(itemId);
+  if (itemId === MAX_MUSHROOMS) {
+    const eater = await pickPartyMember(
+      `Give the ${label} to whom?`,
+      pokemon =>
+        getFormsFor(pokemon.species.speciesId, pokemon.getFormKey(), "dynamax").length > 0
+        && !hasEatenMushrooms(session, pokemon.id),
+      "Give",
+    );
+    if (eater === "nobody") {
+      return say("Nobody in your party needs them right now. They are safe in your bag.");
+    }
+    if (eater && useMaxMushrooms(session, eater)) {
+      globalScene.playSound("se/restore");
+      await say(`${eater.getNameToRender()} can Gigantamax from now on!`);
+    }
+    return;
+  }
+
+  const type = getShardType(itemId);
+  if (type === undefined) {
+    return say(`${label}: ${describePowerItem(session, itemId)}`);
+  }
+  const user = await pickPartyMember(
+    `Whose Tera Type should be ${getTypeName(type)}?`,
+    pokemon => canUseTeraShard(pokemon, itemId),
+    "Use",
+    pokemon => `Tera: ${getTypeName(pokemon.getTeraType())}`,
+  );
+  if (user === "nobody") {
+    return say("It would not change anybody in your party. It is safe in your bag.");
+  }
+  if (!user) {
+    return;
+  }
+  const name = user.getNameToRender();
+  const isSure = await confirmChoice(
+    `Change the Tera Type of ${name} from ${getTypeName(user.getTeraType())} to ${getTypeName(type)}?`,
+  );
+  if (isSure && useTeraShard(session, user, itemId)) {
+    globalScene.playSound("se/restore");
+    await say(`The Tera Type of ${name} is now ${getTypeName(type)}!`);
+  }
 }
 
 async function openCapsule(session: PokelockeSessionData): Promise<void> {
@@ -187,12 +258,14 @@ export async function giveItem(session: PokelockeSessionData, pokemon: PlayerPok
 /**
  * Show the party, to pick somebody from it.
  * @param action - Name of the option that picks a Pokemon
+ * @param getTag - Something to know about each Pokemon
  * @returns The chosen Pokemon, `null` if the player backed out or `"nobody"` if none was eligible
  */
 export async function pickPartyMember(
   prompt: string,
   filter: (pokemon: PlayerPokemon) => boolean = () => true,
   action = "Choose",
+  getTag?: (pokemon: PlayerPokemon) => string,
 ): Promise<PlayerPokemon | "nobody" | null> {
   const team = globalScene.getPlayerParty();
   const index = team.findIndex(filter);
@@ -204,6 +277,8 @@ export async function pickPartyMember(
     team,
     index,
     action,
+    dimsObstacles: true,
+    getTag,
     getObstacle: pokemon => (filter(pokemon) ? null : `It won't work on ${pokemon.getNameToRender()}.`),
   });
   const choice = await screen.ask();

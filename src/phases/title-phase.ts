@@ -23,6 +23,7 @@ import {
   setUpPractice,
   takePracticeRequest,
 } from "#pokelocke/practice";
+import { say } from "#pokelocke/ui/menu";
 import { vouchers } from "#system/voucher";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
@@ -92,7 +93,10 @@ export class TitlePhase extends Phase {
     await globalScene.ui.setMode(UiMode.MESSAGE);
     globalScene.gameMode = getGameMode(GameModes.NUZLOCKE_ROGUELITE);
     globalScene.newArena(globalScene.gameMode.getStartingBiome());
-    await setUpPractice(goal, seed);
+    const news = await setUpPractice(goal, seed);
+    for (const text of news) {
+      await say(text);
+    }
     globalScene.startPokelockePrep();
     globalScene.arena.init();
     globalScene.playBgm();

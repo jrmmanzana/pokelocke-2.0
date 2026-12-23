@@ -6,10 +6,10 @@
 
 import type { Battle } from "#app/battle";
 import { globalScene } from "#app/global-scene";
-import { pokemonEvolutions } from "#balance/pokemon-evolutions";
 import { Command } from "#enums/command";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
+import { hasZCrystal } from "#pokelocke/items/power-items";
 import { type BattleFormKind, getBattleForms, hasBattleForm } from "#pokelocke/rules/battle-forms";
 import type { BattlePowerId, PokelockeSessionData } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
@@ -30,14 +30,14 @@ export const BATTLE_POWERS: Readonly<Record<BattlePowerId, BattlePower>> = {
     label: "Mega Bracelet",
     shortLabel: "Mega",
     icon: "mega_bracelet",
-    description: "Once per battle, a Pokemon that can Mega Evolve does so until the battle ends.",
+    description: "Once per battle, a Pokemon can Mega Evolve until the battle ends, if you have its Mega Stone.",
     command: Command.MEGA,
   },
   dynamax: {
     label: "Dynamax Band",
     shortLabel: "G-Max",
     icon: "dynamax_band",
-    description: "Once per battle, a Pokemon that can Gigantamax does so until the battle ends.",
+    description: "Once per battle, a Pokemon that has eaten Max Mushrooms can Gigantamax until the battle ends.",
     command: Command.DYNAMAX,
   },
   tera: {
@@ -51,7 +51,8 @@ export const BATTLE_POWERS: Readonly<Record<BattlePowerId, BattlePower>> = {
     label: "Z-Ring",
     shortLabel: "Z-Move",
     icon: "z_crystal",
-    description: "Once per battle, any Pokemon can turn an attack into a far stronger Z-Move that never misses.",
+    description:
+      "Once per battle, an attack becomes a far stronger Z-Move that never misses, if you have the Z-Crystal of its type.",
     command: Command.Z_MOVE,
   },
 };
@@ -62,7 +63,7 @@ const FIRST_POWER_BADGES = 4;
 const SECOND_POWER_BADGES = 7;
 const SECOND_POWER_CHANCE = 50;
 
-/** Mega Evolution and Gigantamax only come up for players who can use them, and are then the likeliest. */
+/** Mega Evolution and Gigantamax only come up for players who can use them right away, and are then the likeliest. */
 const FORM_WEIGHT = 3;
 const UNIVERSAL_WEIGHT = 1;
 
@@ -72,7 +73,7 @@ export function getBattlePowerWeights(
   team: readonly SpeciesId[],
 ): [power: BattlePowerId, weight: number][] {
   const getFormWeight = (kind: BattleFormKind) =>
-    team.some(speciesId => getFamilyAhead(speciesId).some(member => hasBattleForm(member, kind))) ? FORM_WEIGHT : 0;
+    team.some(speciesId => hasBattleForm(speciesId, kind)) ? FORM_WEIGHT : 0;
   const weights: [BattlePowerId, number][] = [
     ["mega", getFormWeight("mega")],
     ["dynamax", getFormWeight("dynamax")],
@@ -80,12 +81,6 @@ export function getBattlePowerWeights(
     ["zmove", UNIVERSAL_WEIGHT],
   ];
   return weights.filter(([power, weight]) => weight > 0 && !owned.includes(power));
-}
-
-/** The species itself and everything that it can still evolve into. */
-function getFamilyAhead(speciesId: SpeciesId): SpeciesId[] {
-  const evolutions = Object.hasOwn(pokemonEvolutions, speciesId) ? pokemonEvolutions[speciesId] : [];
-  return [speciesId, ...evolutions.flatMap(evolution => getFamilyAhead(evolution.speciesId))];
 }
 
 /**
@@ -124,10 +119,10 @@ export function getUsablePowers(pokemon: PlayerPokemon): Command[] {
   const isTransformed = pokemon.isTerastallized || pokemon.isMega() || pokemon.isMax();
   return owned
     .filter(power => power !== "tera" && !used?.has(BATTLE_POWERS[power].command))
-    .filter(
-      power =>
-        power === "zmove"
-        || (!isTransformed && getBattleForms(pokemon, power === "mega" ? "mega" : "dynamax").length > 0),
+    .filter(power =>
+      power === "zmove"
+        ? pokemon.getMoveset().some(move => hasZCrystal(move.getMove()))
+        : !isTransformed && getBattleForms(pokemon, power === "mega" ? "mega" : "dynamax").length > 0,
     )
     .map(power => BATTLE_POWERS[power].command);
 }

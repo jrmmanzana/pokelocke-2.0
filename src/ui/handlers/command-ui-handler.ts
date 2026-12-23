@@ -3,12 +3,14 @@ import { globalScene } from "#app/global-scene";
 import { getTypeRgb } from "#data/type";
 import { Button } from "#enums/buttons";
 import { Command } from "#enums/command";
+import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesFormKey } from "#enums/species-form-key";
 import { UiMode } from "#enums/ui-mode";
 import type { CommandPhase } from "#phases/command-phase";
 import { chooseBattleForm, getBattleForms } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS, getUsablePowers } from "#pokelocke/rules/battle-powers";
 import { BattleButton, getButtonColor } from "#pokelocke/ui/battle-button";
+import { getTypeName } from "#pokelocke/ui/menu";
 import { PartyUiHandler, PartyUiMode } from "#ui/party-ui-handler";
 import { UiHandler } from "#ui/ui-handler";
 import type { Hotspot } from "#ui/utils/hotspots";
@@ -28,6 +30,10 @@ const COMMANDS = [
 export class CommandUiHandler extends UiHandler {
   private commandsContainer: Phaser.GameObjects.Container;
   private buttons: Map<Command, BattleButton>;
+
+  private question = "";
+  /** Takes its place while the cursor is on the button for it. */
+  private teraQuestion = "";
 
   protected fieldIndex = 0;
   protected cursor2 = 0;
@@ -91,16 +97,20 @@ export class CommandUiHandler extends UiHandler {
       this.buttons.get(command)?.setY(powers.length === 1 ? 10.5 : index * 21);
     });
 
-    const teraColor = getButtonColor(getTypeRgb(commandPhase.getPokemon().getTeraType()));
-    this.buttons.get(Command.TERA)?.setColor(teraColor);
+    const teraType = commandPhase.getPokemon().getTeraType();
+    this.buttons
+      .get(Command.TERA)
+      ?.setColor(getButtonColor(getTypeRgb(teraType)))
+      .setIconFrame(`${PokemonType[teraType].toLowerCase()}_tera_shard`);
 
     const pokemonName = commandPhase.getPokemon().getNameToRender({ prependFormName: false });
+    this.question = i18next.t("commandUiHandler:actionMessage", { pokemonName });
+    this.teraQuestion = `Terastallize into the\n${getTypeName(teraType)} type?`;
     const messageHandler = this.getUi().getMessageHandler();
     messageHandler.bg.setVisible(true);
     messageHandler.commandWindow.setVisible(false);
     messageHandler.movesWindowContainer.setVisible(false);
     messageHandler.message.setWordWrapWidth(powers.length > 0 ? 760 : 1110);
-    messageHandler.showText(i18next.t("commandUiHandler:actionMessage", { pokemonName }), 0);
 
     if (this.getCursor() === Command.POKEMON) {
       this.setCursor(Command.FIGHT);
@@ -277,6 +287,10 @@ export class CommandUiHandler extends UiHandler {
 
     for (const [command, button] of this.buttons) {
       button.setSelected(command === cursor);
+    }
+    if (this.active) {
+      const text = cursor === Command.TERA ? this.teraQuestion : this.question;
+      this.getUi().getMessageHandler().showText(text, 0);
     }
 
     return changed;

@@ -4,11 +4,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { globalScene } from "#app/global-scene";
 import { SpeciesFormChangeItemTrigger } from "#data/form-change-triggers";
 import { pokemonFormChanges, type SpeciesFormChange } from "#data/pokemon-forms";
 import { SpeciesFormKey } from "#enums/species-form-key";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
+import { hasEatenMushrooms, hasMegaStone } from "#pokelocke/items/power-items";
 
 export type BattleFormKind = "mega" | "dynamax";
 
@@ -28,11 +30,18 @@ export function hasBattleForm(speciesId: SpeciesId, kind: BattleFormKind): boole
   return getFormChanges(speciesId, kind).length > 0;
 }
 
-/** The forms that a Pokemon can take on for a battle. A few have two Mega Evolutions. */
+/** The forms that a species can take on from another one, whether or not the player has what it takes. */
+export function getFormsFor(speciesId: SpeciesId, formKey: string, kind: BattleFormKind): SpeciesFormChange[] {
+  return getFormChanges(speciesId, kind).filter(({ preFormKey }) => preFormKey === formKey);
+}
+
+/** The forms that a Pokemon can take on for a battle right now. A few have two Mega Evolutions. */
 export function getBattleForms(pokemon: PlayerPokemon, kind: BattleFormKind): SpeciesFormChange[] {
-  return getFormChanges(pokemon.species.speciesId, kind).filter(
+  const { pokelocke } = globalScene;
+  return getFormsFor(pokemon.species.speciesId, pokemon.getFormKey(), kind).filter(
     change =>
-      change.preFormKey === pokemon.getFormKey() && change.conditions.every(({ predicate }) => predicate(pokemon)),
+      (kind === "mega" ? hasMegaStone(change) : !!pokelocke && hasEatenMushrooms(pokelocke, pokemon.id))
+      && change.conditions.every(({ predicate }) => predicate(pokemon)),
   );
 }
 

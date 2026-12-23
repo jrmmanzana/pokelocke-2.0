@@ -109,6 +109,10 @@ export interface PokelockeSessionData {
   newMoves?: PokelockeNewMove[];
   /** Powers received so far. Missing in older runs. */
   battlePowers?: BattlePowerId[];
+  /** Powers that the item to go with them was handed over for. */
+  powerGifts?: BattlePowerId[];
+  /** Pokemon that have eaten Max Mushrooms, by id. */
+  gigantamaxIds?: number[];
   generatedPlan: PokelockeGeneratedRunPlan;
   progress: PokelockeRunProgress;
 }
