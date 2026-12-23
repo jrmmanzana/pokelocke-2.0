@@ -16,6 +16,7 @@ import mallUrl from "../assets/mall.png?no-inline";
 import mapUrl from "../assets/map.png?no-inline";
 import martUrl from "../assets/mart.png?no-inline";
 import memorialUrl from "../assets/memorial.png?no-inline";
+import openBagUrl from "../assets/open-bag.png?no-inline";
 import pcUrl from "../assets/pc.png?no-inline";
 import pinUrl from "../assets/pin.png?no-inline";
 import centerUrl from "../assets/pokemon-center.png?no-inline";
@@ -41,13 +42,25 @@ const POKELOCKE_ART: Readonly<Record<string, string>> = {
   pokelocke_hideout: hideoutUrl,
   pokelocke_league: leagueUrl,
   pokelocke_bag: bagUrl,
+  pokelocke_open_bag: openBagUrl,
   pokelocke_memorial: memorialUrl,
   pokelocke_items: itemIconsUrl,
   pokelocke_skin: skinUrl,
 };
 
-/** Frames of `item-icons.png`, from left to right. They come from the item sheet of Pokemon Showdown. */
-const EXTRA_ITEM_FRAMES = ["life_orb", "choice_band", "assault_vest", "rocky_helmet", "z_crystal"] as const;
+/** Frames of `item-icons.png`, from left to right. They come from Pokemon Showdown and PokeAPI. */
+const EXTRA_ITEM_FRAMES = [
+  "life_orb",
+  "choice_band",
+  "assault_vest",
+  "rocky_helmet",
+  "z_crystal",
+  "antidote",
+  "paralyze_heal",
+  "awakening",
+  "burn_heal",
+  "ice_heal",
+] as const;
 const ITEM_FRAME_SIZE = 32;
 
 /** Add our item icons to the engine's item atlas, so that they work wherever its own icons do. */
@@ -62,6 +75,7 @@ export function extendItemAtlas(textures: Phaser.Textures.TextureManager): void 
 /**
  * Draw the engine's windows, HP boxes and party slots with our own art, wherever they are used.
  * Each piece has the layout of the texture it replaces, so only the image behind the frames has to change.
+ * The HP boxes are the exception: they are wider, to reach the edge of the screen.
  * See `scripts/pokelocke/generate_skin.py`.
  */
 export function applySkin(textures: Phaser.Textures.TextureManager): void {
@@ -75,6 +89,12 @@ export function applySkin(textures: Phaser.Textures.TextureManager): void {
     }
     const texture = textures.get(key);
     texture.source[0] = skin;
+    if (key.startsWith("pbinfo_") && !key.includes("_type")) {
+      const frame = texture.get();
+      frame.source = skin;
+      frame.setSize(width, height, x, y);
+      continue;
+    }
     for (const frame of Object.values(texture.frames as Record<string, Phaser.Textures.Frame>)) {
       if (frame.source !== skin) {
         frame.source = skin;
@@ -86,9 +106,9 @@ export function applySkin(textures: Phaser.Textures.TextureManager): void {
   }
 }
 
-/** Small battle and menu pieces of which the engine also has a version for light backgrounds. */
+/** Pieces of which the engine also has a version that looks like the handheld games. */
 const CLASSIC_PIECES =
-  /^(numbers|numbers_red|cursor|prompt|overlay_hp|overlay_hp_boss|pbinfo_stat_numbers|(overlay_lv|overlay_hp_label|overlay_hp_label_boss|overlay_exp_label|pbinfo_stat)(_[a-zA-Z-]+)?)$/;
+  /^(numbers|numbers_red|party_(slot|slot_main|slot_main_short|cancel|pb)|cursor|prompt|overlay_hp|overlay_hp_boss|pbinfo_stat_numbers|(overlay_lv|overlay_hp_label|overlay_hp_label_boss|overlay_exp_label|pbinfo_stat)(_[a-zA-Z-]+)?)$/;
 const CLASSIC_SUFFIX = "_legacy";
 
 /** Our windows and HP boxes are light, so digits, labels and cursors have to be dark whatever theme is set. */

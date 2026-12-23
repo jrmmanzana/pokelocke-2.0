@@ -30,9 +30,9 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
 | `src/pokelocke/rules/unlocks.ts` | Counting catches and wins, granting achievements and eggs |
 | `src/pokelocke/rules/move-pool.ts` | Which moves can be swapped in |
-| `src/pokelocke/ui/` | The screens: town, region map (`route-screen.ts`), bag and mart (`list-screen.ts`), box, moves, starters, and the team (`team-screen.ts`, for switching in battle and for summaries) |
+| `src/pokelocke/ui/` | The screens: town, region map (`route-screen.ts`), bag and mart (`list-screen.ts`), box, moves, starters, and the party (`team-screen.ts`, for switching in battle), a Pokemon's summary (`summary-screen.ts`) and the bag between battles (`field-kit-screen.ts`) |
 | `src/pokelocke/assets/` | Logo and town art and the region map, drawn by `scripts/pokelocke/generate_art.py` |
-| `src/pokelocke/assets/ui-skin.png` | Windows, HP boxes, type badges and party slots that replace the engine's own (`applySkin`), drawn by `scripts/pokelocke/generate_skin.py` |
+| `src/pokelocke/assets/ui-skin.png` | Windows, HP boxes, type badges and battle buttons that replace the engine's own (`applySkin`), drawn by `scripts/pokelocke/generate_skin.py` |
 | `src/phases/pokelocke-*.ts` | Everything the player sees between battles |
 
 ## Changing Balance

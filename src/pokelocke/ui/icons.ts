@@ -16,11 +16,6 @@ const ITEM_FRAMES: Readonly<Record<string, string>> = {
   "ultra-ball": "ub",
   "rogue-ball": "rb",
   "master-ball": "mb",
-  antidote: "wl_antidote",
-  "paralyze-heal": "wl_paralyze_heal",
-  awakening: "wl_awakening",
-  "burn-heal": "wl_burn_heal",
-  "ice-heal": "wl_ice_heal",
 };
 
 /** Frame of a catalog item in the `items` atlas. */

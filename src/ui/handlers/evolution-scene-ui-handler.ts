@@ -34,7 +34,7 @@ export class EvolutionSceneUiHandler extends MessageUiHandler {
 
     this.messageContainer = globalScene.add.container(12, -39).setVisible(false);
 
-    const message = addTextObject(0, 0, "", TextStyle.MESSAGE, {
+    const message = addTextObject(0, 0, "", TextStyle.WINDOW, {
       maxLines: 2,
       wordWrap: {
         width: 1780,
@@ -69,7 +69,7 @@ export class EvolutionSceneUiHandler extends MessageUiHandler {
         .rectangle(0, 0, width, height, 0x404868)
         .setOrigin(0)
         .setStrokeStyle(1, 0xf8f8f8);
-      const label = addTextObject(width / 2, height / 2, "Stop evolving", TextStyle.WINDOW, { fontSize: "54px" });
+      const label = addTextObject(width / 2, height / 2, "Stop evolving", TextStyle.MESSAGE, { fontSize: "54px" });
       this.stopButton = globalScene.add.container(x, y - globalScene.scaledCanvas.height, [
         background,
         label.setOrigin(0.5),

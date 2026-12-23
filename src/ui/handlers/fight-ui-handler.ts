@@ -1,6 +1,5 @@
 import type { InfoToggle } from "#app/battle-scene";
 import { globalScene } from "#app/global-scene";
-import { getTypeRgb } from "#data/type";
 import { BattleType } from "#enums/battle-type";
 import { Button } from "#enums/buttons";
 import { Command } from "#enums/command";
@@ -13,7 +12,7 @@ import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import type { PokemonMove } from "#moves/pokemon-move";
 import type { CommandPhase } from "#phases/command-phase";
 import { createZMove } from "#pokelocke/rules/z-moves";
-import { BattleButton, getButtonColor } from "#pokelocke/ui/battle-button";
+import { MoveButton } from "#pokelocke/ui/move-button";
 import { MoveInfoOverlay } from "#ui/move-info-overlay";
 import { addTextObject, getTextColor } from "#ui/text";
 import { UiHandler } from "#ui/ui-handler";
@@ -33,7 +32,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
   private powerText: Phaser.GameObjects.Text;
   private accuracyLabel: Phaser.GameObjects.Text;
   private accuracyText: Phaser.GameObjects.Text;
-  private moveButtons: BattleButton[] = [];
+  private moveButtons: MoveButton[] = [];
   private moveCategoryIcon: Phaser.GameObjects.Sprite;
   private moveInfoOverlay: MoveInfoOverlay;
 
@@ -371,22 +370,16 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
       const { x, y, width, height } = this.getButtonArea(index);
       const move = moveset.at(index) && this.getShownMove(pokemon, moveset[index]);
       if (!move) {
-        return new BattleButton(x, y, width, height, "-", 0x404868).setAlpha(0.5);
+        return new MoveButton(x, y, width, height, null).setAlpha(0.6);
       }
-      const effectiveness = this.getHint(pokemon, move);
-      const pp = `${move.getMovePp() - move.ppUsed}/${move.getMovePp()}`;
-      const button = new BattleButton(
-        x,
-        y,
-        width,
-        height,
-        move.getName(),
-        getButtonColor(getTypeRgb(pokemon.getMoveType(move.getMove()))),
-      )
-        .alignLeft()
-        .addDetail(effectiveness ? `${effectiveness}  ${pp}` : pp, move.isOutOfPp() ? "#f8a090" : undefined);
-      button.setName(move.getName()).setAlpha(this.canUseMove(index) && !move.isOutOfPp() ? 1 : 0.45);
-      return button;
+      const isOutOfPp = move.isOutOfPp();
+      return new MoveButton(x, y, width, height, {
+        name: move.getName(),
+        type: pokemon.getMoveType(move.getMove()),
+        pp: `${move.getMovePp() - move.ppUsed}/${move.getMovePp()}`,
+        isOutOfPp,
+        hint: this.getHint(pokemon, move),
+      }).setAlpha(this.canUseMove(index) && !isOutOfPp ? 1 : 0.5);
     });
     this.movesContainer.add(this.moveButtons);
     this.highlightMove();
@@ -394,7 +387,7 @@ export class FightUiHandler extends UiHandler implements InfoToggle {
 
   /** Place of a move's button, relative to the bottom left corner of the screen. */
   private getButtonArea(index: number) {
-    return { x: 4 + (index % 2) * 119, y: index < 2 ? -43 : -22, width: 117, height: 19 };
+    return { x: 3 + (index % 2) * 119, y: index < 2 ? -46 : -23, width: 118, height: 22 };
   }
 
   private highlightMove(): void {

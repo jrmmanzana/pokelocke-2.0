@@ -40,6 +40,9 @@ export type BattleInfoParamList = {
   };
 };
 
+/** How much further than their contents the boxes go, to reach the edge of the screen. */
+export const BOX_BLEED = 10;
+
 export abstract class BattleInfo extends Phaser.GameObjects.Container {
   public static readonly EXP_GAINS_DURATION_BASE = 1650;
 
@@ -153,7 +156,7 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
     this.statValuesContainer = globalScene.add.container();
     this.statsContainer.add(this.statValuesContainer);
 
-    const startingX = -this.statsBox.width + xOffset;
+    const startingX = BOX_BLEED - this.statsBox.width + xOffset;
 
     // this gives us a different starting location from the left of the label and padding between stats for a player vs enemy
     // since the player won't have HP to show, it doesn't need to change from the current version

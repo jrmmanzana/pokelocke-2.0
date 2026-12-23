@@ -38,19 +38,20 @@ export class PokelockePartyUiHandler extends PartyUiHandler {
     const firstChoice = party.findIndex((pokemon, index) => index >= battlerCount && !pokemon.isFainted());
     const isTrapped = this.partyUiMode === PartyUiMode.SWITCH && party[this.fieldIndex].isTrapped();
     this.screen = new TeamScreen({
-      title: this.partyUiMode === PartyUiMode.FAINT_SWITCH ? "Who goes next?" : "Switch Pokémon",
+      title: this.partyUiMode === PartyUiMode.FAINT_SWITCH ? "Who goes next?" : "Choose a Pokémon.",
       team: party,
       index: Math.max(firstChoice, 0),
+      leadCount: Math.min(battlerCount, party.length),
       action: "Send out",
       canLeave: this.allowCancel(),
       getObstacle: (pokemon, index) => {
         if (pokemon.isFainted()) {
-          return "Can't battle";
+          return `${pokemon.getNameToRender()} has no energy left!`;
         }
         if (index < battlerCount) {
-          return "Already out";
+          return `${pokemon.getNameToRender()} is already in battle!`;
         }
-        return isTrapped ? "Trapped: can't switch" : null;
+        return isTrapped ? `${party[this.fieldIndex].getNameToRender()} can't be switched out!` : null;
       },
     });
     this.screen.browse(choice => {

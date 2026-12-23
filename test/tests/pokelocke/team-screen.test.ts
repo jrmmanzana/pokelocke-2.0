@@ -73,10 +73,32 @@ describe("Team screen", () => {
     expect(onDone).toHaveBeenCalledExactlyOnceWith(2);
   });
 
-  it("can be used just to look", () => {
-    const screen = open({ action: undefined });
+  it("shows the summary of a Pokemon, and comes back to whoever was on show last", () => {
+    const screen = open();
+    screen.processInput(Button.ACTION);
+    screen.processInput(Button.DOWN);
+    screen.processInput(Button.ACTION);
+    // The summary is open now, so this goes on to the next Pokemon.
+    screen.processInput(Button.DOWN);
+    screen.processInput(Button.CANCEL);
+    expect(onDone).not.toHaveBeenCalled();
+    screen.processInput(Button.ACTION);
+    screen.processInput(Button.ACTION);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
+  it("has a cancel button after the last Pokemon", () => {
+    const screen = open({ index: team.length - 1 });
     screen.processInput(Button.DOWN);
     screen.processInput(Button.ACTION);
     expect(onDone).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it("gives everyone who is out a place of their own", () => {
+    for (const leadCount of [1, 2]) {
+      const spots = open({ leadCount }).getHotspots().slice(0, team.length);
+      expect(spots.filter(({ x }) => x < 100)).toHaveLength(leadCount);
+      expect(new Set(spots.map(({ x, y }) => `${x},${y}`)).size).toBe(team.length);
+    }
   });
 });

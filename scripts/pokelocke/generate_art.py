@@ -319,6 +319,36 @@ def bag():
     return outline(img, INK, diagonal=False)
 
 
+def open_bag():
+    """The bag seen from above, with its two pockets open. Keep in step with COLUMNS in field-kit-screen.ts."""
+    img = Image.new("RGBA", (198, 118), CLEAR)
+    d = ImageDraw.Draw(img)
+    base, light, dark = (206, 74, 70, 255), (244, 130, 112, 255), (142, 40, 56, 255)
+    d.rounded_rectangle([0, 0, 197, 117], 12, fill=INK)
+    d.rounded_rectangle([1, 1, 196, 116], 11, fill=base)
+    d.arc([2, 2, 24, 24], 180, 270, fill=light, width=2)
+    d.line([12, 2, 185, 2], fill=light)
+    d.line([12, 115, 185, 115], fill=dark)
+    for x, tab, lining, seam in (
+        (4, (232, 104, 152, 255), (252, 220, 232, 255), (240, 168, 196, 255)),
+        (101, (72, 128, 208, 255), (216, 232, 250, 255), (156, 190, 234, 255)),
+    ):
+        d.rounded_rectangle([x, 4, x + 92, 113], 6, fill=dark)
+        d.rounded_rectangle([x + 1, 5, x + 91, 112], 5, fill=tab)
+        d.rounded_rectangle([x + 1, 15, x + 91, 112], 4, fill=lining)
+        # Stitching around every place for an item
+        for row in range(6):
+            top = 16 + row * 16
+            for dash in range(x + 4, x + 88, 4):
+                d.line([dash, top + 15, dash + 1, top + 15], fill=seam)
+    # Buckle
+    d.rectangle([97, 40, 100, 78], fill=dark)
+    d.rounded_rectangle([95, 52, 102, 65], 2, fill=INK)
+    d.rounded_rectangle([96, 53, 101, 64], 1, fill=(250, 206, 84, 255))
+    d.rectangle([98, 56, 99, 61], fill=(180, 130, 40, 255))
+    img.save(OUT / "open-bag.png")
+
+
 def memorial():
     img = Image.new("RGBA", (30, 32), CLEAR)
     d = ImageDraw.Draw(img)
@@ -668,6 +698,7 @@ def main():
     memorial().save(OUT / "memorial.png")
     town()
     town("road.png", 11, ())
+    open_bag()
     region_map()
     pin()
     journey_stops()

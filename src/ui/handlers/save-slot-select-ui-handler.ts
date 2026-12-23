@@ -388,15 +388,14 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
         1,
         15,
         "pokelocke_skin",
-        "pokelocke_button_ring",
+        "pokelocke_corners",
         294,
         this.sessionSlots[prevSlotIndex ?? 0]?.saveData?.name ? 50 : 60,
-        6,
-        6,
-        6,
-        6,
+        8,
+        8,
+        8,
+        8,
       );
-      cursorBox.setTint(0xf8d068);
       const rightArrow = globalScene.add.image(0, 0, "cursor");
       rightArrow.setPosition(160, 15);
       rightArrow.setName("rightArrow");

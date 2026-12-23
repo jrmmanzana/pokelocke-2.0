@@ -9,6 +9,7 @@ import { TextStyle } from "#enums/text-style";
 import { addTextObject } from "#ui/text";
 
 const CORNER = 5;
+const BRACKET = 8;
 const SHADOW = "#20243c";
 
 /** Darken a colour until white text is easy to read on it. */
@@ -18,13 +19,11 @@ export function getButtonColor([red, green, blue]: readonly number[]): number {
   return Phaser.Display.Color.GetColor(red * factor, green * factor, blue * factor);
 }
 
-/** A coloured button of the battle menus, placed by its top left corner. It gets a white ring under the cursor. */
+/** A coloured button of the battle menus, placed by its top left corner. It gets red corners under the cursor. */
 export class BattleButton extends Phaser.GameObjects.Container {
   private readonly face: Phaser.GameObjects.NineSlice;
-  private readonly ring: Phaser.GameObjects.NineSlice;
+  private readonly corners: Phaser.GameObjects.NineSlice;
   private readonly label: Phaser.GameObjects.Text;
-  /** The small print, if there is any. */
-  public detail = "";
 
   constructor(
     x: number,
@@ -35,15 +34,14 @@ export class BattleButton extends Phaser.GameObjects.Container {
     color: number,
   ) {
     super(globalScene, x, y);
-    const slice = (piece: string) =>
+    const slice = (piece: string, corner = CORNER) =>
       globalScene.add
-        .nineslice(0, 0, "pokelocke_skin", piece, buttonWidth, buttonHeight, CORNER, CORNER, CORNER, CORNER)
+        .nineslice(0, 0, "pokelocke_skin", piece, buttonWidth, buttonHeight, corner, corner, corner, corner)
         .setOrigin(0);
     this.face = slice("pokelocke_button").setTint(color);
-    this.ring = slice("pokelocke_button_ring").setVisible(false);
+    this.corners = slice("pokelocke_corners", BRACKET).setVisible(false);
     this.label = this.addText(buttonWidth / 2, label, 68).setOrigin(0.5);
-    this.add([this.face, this.ring]);
-    this.bringToTop(this.label);
+    this.add([this.face, this.corners]).bringToTop(this.label).bringToTop(this.corners);
   }
 
   /** Put a picture on the left, with the label next to it. */
@@ -53,34 +51,13 @@ export class BattleButton extends Phaser.GameObjects.Container {
     return this;
   }
 
-  public alignLeft(): this {
-    this.label.setOrigin(0, 0.5).setX(6);
-    return this;
-  }
-
-  /** Small print at the right end. */
-  public addDetail(text: string, color?: string): this {
-    this.detail = text;
-    const detail = this.addText(this.buttonWidth - 5, text, 48).setOrigin(1, 0.5);
-    if (color) {
-      detail.setColor(color);
-    }
-    // Long names make room for it.
-    const room = this.buttonWidth - 14 - detail.displayWidth;
-    if (this.label.displayWidth > room) {
-      this.label.setScale((this.label.scaleX * room) / this.label.displayWidth, this.label.scaleY);
-    }
-    return this;
-  }
-
   public setColor(color: number): this {
     this.face.setTint(color);
     return this;
   }
 
   public setSelected(isSelected: boolean): this {
-    this.ring.setVisible(isSelected);
-    this.face.setAlpha(isSelected ? 1 : 0.85);
+    this.corners.setVisible(isSelected);
     return this;
   }
 

@@ -9,6 +9,9 @@ import { addWindow } from "#ui/ui-theme";
 import i18next from "i18next";
 import type BBCodeText from "phaser3-rex-plugins/plugins/bbcodetext";
 
+/** Right above the message bar, measured from the bottom of the screen. */
+const LEVEL_UP_WINDOW = { x: 196, y: -49, width: 122, rowHeight: 10, padding: 7 };
+
 export class BattleMessageUiHandler extends MessageUiHandler {
   private levelUpStatsContainer: Phaser.GameObjects.Container;
   private levelUpStatsIncrContent: Phaser.GameObjects.Text;
@@ -62,7 +65,7 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     const messageContainer = globalScene.add.container(12, -39);
     ui.add(messageContainer);
 
-    const message = addTextObject(0, 0, "", TextStyle.MESSAGE, {
+    const message = addTextObject(0, 0, "", TextStyle.WINDOW, {
       maxLines: 2,
       wordWrap: {
         width: this.wordWrapWidth,
@@ -199,25 +202,35 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     super.showDialogue(text, name, delay, callback, callbackDelay, prompt, promptDelay);
   }
 
-  promptLevelUpStats(partyMemberIndex: number, prevStats: number[], showTotals: boolean): Promise<void> {
+  /** Show what the stats went up to and by how much, all at once. */
+  promptLevelUpStats(partyMemberIndex: number, prevStats: number[]): Promise<void> {
     return new Promise(resolve => {
       if (!globalScene.showLevelUpStats) {
         return resolve();
       }
-      const newStats = globalScene.getPlayerParty()[partyMemberIndex].stats;
-      let levelUpStatsValuesText = "";
-      for (const s of PERMANENT_STATS) {
-        levelUpStatsValuesText += `${showTotals ? newStats[s] : newStats[s] - prevStats[s]}\n`;
-      }
-      this.levelUpStatsValuesContent.text = levelUpStatsValuesText;
-      this.levelUpStatsIncrContent.setVisible(!showTotals);
-      this.levelUpStatsContainer.setVisible(true);
+      const { stats } = globalScene.getPlayerParty()[partyMemberIndex];
+      const { x, y, width, rowHeight, padding } = LEVEL_UP_WINDOW;
+      const height = PERMANENT_STATS.length * rowHeight + padding * 2;
+      const window = globalScene.add.container(x, y - height, [addWindow(0, 0, width, height)]);
+      PERMANENT_STATS.forEach((stat, row) => {
+        const addColumn = (left: number, content: string) => {
+          const text = addTextObject(left, padding + (row + 0.5) * rowHeight, content, TextStyle.WINDOW, {
+            fontSize: "72px",
+          });
+          window.add(text);
+          return text.setOrigin(0, 0.5);
+        };
+        addColumn(9, i18next.t(getStatKey(stat)));
+        addColumn(width - 32, `${stats[stat]}`).setOrigin(1, 0.5);
+        addColumn(width - 8, `+${stats[stat] - prevStats[stat]}`)
+          .setOrigin(1, 0.5)
+          .setColor("#187848")
+          .setShadowColor("#b8e0c0");
+      });
+      this.getUi().add(window);
       this.awaitingActionInput = true;
       this.onActionInput = () => {
-        if (!showTotals) {
-          return this.promptLevelUpStats(partyMemberIndex, [], true).then(() => resolve());
-        }
-        this.levelUpStatsContainer.setVisible(false);
+        window.destroy();
         resolve();
       };
     });

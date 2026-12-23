@@ -2,7 +2,7 @@ import { Button } from "#enums/buttons";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
-import type { BattleButton } from "#pokelocke/ui/battle-button";
+import type { MoveButton } from "#pokelocke/ui/move-button";
 import { GameManager } from "#test/framework/game-manager";
 import { FightUiHandler } from "#ui/fight-ui-handler";
 import i18next from "i18next";
@@ -47,7 +47,7 @@ describe("UI - Type Hints", () => {
       const { ui } = game.scene;
       const movesContainer = ui.getByName<Phaser.GameObjects.Container>(FightUiHandler.MOVES_CONTAINER_NAME);
       const dragonClawButton = movesContainer
-        .getAll<BattleButton>()
+        .getAll<MoveButton>()
         .find(button => button.name === i18next.t("move:dragonClaw.name"))!;
 
       expect.soft(dragonClawButton.detail).toMatch(/^x0 /);
@@ -71,7 +71,7 @@ describe("UI - Type Hints", () => {
       const { ui } = game.scene;
       const movesContainer = ui.getByName<Phaser.GameObjects.Container>(FightUiHandler.MOVES_CONTAINER_NAME);
       const growlButton = movesContainer
-        .getAll<BattleButton>()
+        .getAll<MoveButton>()
         .find(button => button.name === i18next.t("move:growl.name"))!;
 
       expect.soft(growlButton.detail).not.toContain("x");
@@ -106,7 +106,7 @@ describe("UI - Type Hints", () => {
       const { ui } = game.scene;
       const movesContainer = ui.getByName<Phaser.GameObjects.Container>(FightUiHandler.MOVES_CONTAINER_NAME);
       const shadowBallButton = movesContainer
-        .getAll<BattleButton>()
+        .getAll<MoveButton>()
         .find(button => button.name === i18next.t("move:shadowBall.name"))!;
       expect.soft(shadowBallButton).toBeDefined();
 

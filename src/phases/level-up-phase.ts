@@ -46,7 +46,7 @@ export class LevelUpPhase extends PlayerPartyMemberPokemonPhase {
         () =>
           globalScene.ui
             .getMessageHandler()
-            .promptLevelUpStats(this.partyMemberIndex, prevStats, false)
+            .promptLevelUpStats(this.partyMemberIndex, prevStats)
             .then(() => this.end()),
         null,
         true,
@@ -57,7 +57,7 @@ export class LevelUpPhase extends PlayerPartyMemberPokemonPhase {
       // we still want to display the stats if activated
       globalScene.ui
         .getMessageHandler()
-        .promptLevelUpStats(this.partyMemberIndex, prevStats, false)
+        .promptLevelUpStats(this.partyMemberIndex, prevStats)
         .then(() => this.end());
     }
   }

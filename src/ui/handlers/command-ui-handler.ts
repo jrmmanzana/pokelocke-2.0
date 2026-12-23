@@ -47,7 +47,14 @@ export class CommandUiHandler extends UiHandler {
     this.buttons = new Map(
       COMMANDS.map(({ command, key, color }, index) => [
         command,
-        new BattleButton((index % 2) * 57, index < 2 ? 0 : 21, 55, 19, i18next.t(`commandUiHandler:${key}`), color),
+        new BattleButton(
+          (index % 2) * 57,
+          index < 2 ? 0 : 21,
+          55,
+          19,
+          i18next.t(`commandUiHandler:${key}`).toUpperCase(),
+          color,
+        ),
       ]),
     );
     for (const { command, shortLabel, icon } of Object.values(BATTLE_POWERS)) {

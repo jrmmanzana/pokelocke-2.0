@@ -4,7 +4,7 @@ import { ExpGainsSpeed } from "#enums/exp-gains-speed";
 import { Stat } from "#enums/stat";
 import type { PlayerPokemon } from "#field/pokemon";
 import type { BattleInfoParamList } from "#ui/battle-info";
-import { BattleInfo } from "#ui/battle-info";
+import { BattleInfo, BOX_BLEED } from "#ui/battle-info";
 import { getLocalizedSpriteKey } from "#utils/common";
 
 export class PlayerBattleInfo extends BattleInfo {
@@ -21,9 +21,9 @@ export class PlayerBattleInfo extends BattleInfo {
   }
 
   override constructTypeIcons(): void {
-    this.type1Icon = globalScene.add.sprite(-139, -17, "pbinfo_player_type1").setName("icon_type_1").setOrigin(0);
-    this.type2Icon = globalScene.add.sprite(-139, -1, "pbinfo_player_type2").setName("icon_type_2").setOrigin(0);
-    this.type3Icon = globalScene.add.sprite(-154, -17, "pbinfo_player_type").setName("icon_type_3").setOrigin(0);
+    this.type1Icon = globalScene.add.sprite(-147, -17, "pbinfo_player_type1").setName("icon_type_1").setOrigin(0);
+    this.type2Icon = globalScene.add.sprite(-147, -1, "pbinfo_player_type2").setName("icon_type_2").setOrigin(0);
+    this.type3Icon = globalScene.add.sprite(-162, -17, "pbinfo_player_type").setName("icon_type_3").setOrigin(0);
     this.add([this.type1Icon, this.type2Icon, this.type3Icon]);
   }
 
@@ -42,6 +42,9 @@ export class PlayerBattleInfo extends BattleInfo {
       },
     };
     super(Math.floor(globalScene.scaledCanvas.width) - 10, -72, true, posParams);
+
+    this.box.x = BOX_BLEED;
+    this.statsBox.x = BOX_BLEED;
 
     this.hpNumbersContainer = globalScene.add.container(-15, 10).setName("container_hp");
 

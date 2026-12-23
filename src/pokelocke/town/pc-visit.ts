@@ -19,7 +19,7 @@ import { type BoxPlace, BoxScreen } from "#pokelocke/ui/box-screen";
 import { describePokemon, getSavedName } from "#pokelocke/ui/format";
 import { choose, say } from "#pokelocke/ui/menu";
 import { MovesScreen } from "#pokelocke/ui/moves-screen";
-import { TeamScreen } from "#pokelocke/ui/team-screen";
+import { SummaryScreen } from "#pokelocke/ui/summary-screen";
 
 /** Look after the party and the box until the player is done. */
 export async function visitPc(session: PokelockeSessionData): Promise<TownVisitResult> {
@@ -258,7 +258,7 @@ export async function openMoves(
 
 /** Everything about one Pokemon, with the rest of its team a button press away. */
 async function showSummary(pokemon: PlayerPokemon, team: readonly PlayerPokemon[] = [pokemon]): Promise<void> {
-  const screen = new TeamScreen({ title: "Summary", team, index: team.indexOf(pokemon) });
+  const screen = new SummaryScreen(team, team.indexOf(pokemon));
   await screen.ask();
   screen.close();
 }

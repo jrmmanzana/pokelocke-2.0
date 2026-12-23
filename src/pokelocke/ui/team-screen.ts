@@ -5,61 +5,60 @@
  */
 
 import { globalScene } from "#app/global-scene";
-import { getNatureName } from "#data/nature";
-import { getTypeRgb } from "#data/type";
+import { getGenderColor, getGenderSymbol } from "#data/gender";
 import { Button } from "#enums/buttons";
-import { PokemonType } from "#enums/pokemon-type";
-import { getShortenedStatKey, type PermanentStat, Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import { TextStyle } from "#enums/text-style";
 import type { PlayerPokemon } from "#field/pokemon";
-import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
-import { BattleButton, getButtonColor } from "#pokelocke/ui/battle-button";
+import { createHpBar } from "#pokelocke/ui/hp-bar";
 import { addPokemonIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
-import { getHeldItem, STATUS_COLORS } from "#pokelocke/ui/team-column";
+import { SummaryScreen } from "#pokelocke/ui/summary-screen";
+import { getHeldItem } from "#pokelocke/ui/team-column";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
-import i18next from "i18next";
 
-const ROW = { x: 4, y: 22, width: 128, height: 24, spacing: 26 };
-const DETAILS = { x: 136, y: 21, width: 181, height: 137 };
-const BUTTONS = { y: 161, height: 16 };
-const STATS: readonly PermanentStat[] = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD];
-
-const STATUS_LABELS: Partial<Record<StatusEffect, string>> = {
-  [StatusEffect.POISON]: "Poisoned",
-  [StatusEffect.TOXIC]: "Badly poisoned",
-  [StatusEffect.PARALYSIS]: "Paralyzed",
-  [StatusEffect.SLEEP]: "Asleep",
-  [StatusEffect.FREEZE]: "Frozen",
-  [StatusEffect.BURN]: "Burned",
-};
+const LEAD = { x: 9, width: 110, height: 49 };
+const BENCH = { x: 142, y: 8, width: 175, height: 24, spacing: 27 };
+const MESSAGE = { x: 3, y: 148, height: 30 };
+const CANCEL = { x: 262, y: 155, width: 52, height: 16 };
+const MENU = { x: 238, width: 80, rowHeight: 14, padding: 7 };
 
 export interface TeamScreenOptions {
+  /** What the player is asked for. */
   title: string;
   team: readonly PlayerPokemon[];
   /** Who the cursor starts on. */
   index?: number;
-  /** Label of the button that picks a Pokemon. Without it, the screen only shows the team. */
-  action?: string | undefined;
+  /** How many Pokemon are out, which get the big cards on the left. */
+  leadCount?: number;
+  /** Name of the menu option that picks a Pokemon. */
+  action: string;
   /** Whether the player may leave without picking anyone. */
   canLeave?: boolean;
   /** @returns Why a Pokemon can't be picked, or `null` if it can */
   getObstacle?: (pokemon: PlayerPokemon, index: number) => string | null;
 }
 
+interface MenuOption {
+  label: string;
+  isDimmed?: boolean;
+  /** @returns Whether it worked */
+  run: () => boolean;
+}
+
 /**
- * The team on the left, and everything about the Pokemon under the cursor on the right.
- * Picking takes two presses: the first one settles on a Pokemon, the second one confirms.
+ * The party menu of the handheld games: whoever is out on the left, everyone else down the right.
+ * A menu with what to do opens on the chosen Pokemon.
  * Resolves with the place of the Pokemon in the team, or with `null` if the player left.
  */
 export class TeamScreen extends PokelockeScreen<number | null> {
   private index: number;
-  /** Whether the player settled on the Pokemon under the cursor, which puts the cursor on the buttons. */
-  private isSettled = false;
-  private isOnBack = false;
+  private isOnCancel = false;
+  /** Place of the cursor in the menu, or `null` while the menu is closed. */
+  private menuCursor: number | null = null;
+  private summary: SummaryScreen | null = null;
 
   constructor(private readonly options: TeamScreenOptions) {
     super("team");
@@ -71,180 +70,225 @@ export class TeamScreen extends PokelockeScreen<number | null> {
     return this.options.canLeave ?? true;
   }
 
-  private getObstacle(index = this.index): string | null {
-    return this.options.getObstacle?.(this.options.team[index], index) ?? null;
+  private get leadCount(): number {
+    return this.options.leadCount ?? 1;
   }
+
+  private getObstacle(): string | null {
+    return this.options.getObstacle?.(this.options.team[this.index], this.index) ?? null;
+  }
+
+  private getMenu(): MenuOption[] {
+    return [
+      { label: this.options.action, isDimmed: this.getObstacle() !== null, run: () => this.confirm() },
+      { label: "Summary", run: () => this.openSummary() },
+      { label: "Cancel", run: () => this.closeMenu() },
+    ];
+  }
+
+  // #region Drawing
 
   protected draw(): void {
-    const { title, team, action } = this.options;
-    this.panel(0, 0, 320, 18, 0x205c80, 0x203048);
-    if (this.canLeave) {
-      this.image(8, 9, "cursor_reverse");
-    }
-    this.text(16, 3, title, 66, TextStyle.SUMMARY_GOLD);
-    team.forEach((pokemon, index) => this.drawRow(pokemon, index));
-    this.drawDetails(team[this.index]);
+    const { team, title } = this.options;
+    team.forEach((pokemon, index) => this.drawSlot(pokemon, index));
 
-    const { y, height } = BUTTONS;
-    if (action) {
-      const obstacle = this.getObstacle();
-      const button = new BattleButton(DETAILS.x, y, 116, height, obstacle ?? action, obstacle ? 0x585c78 : 0x389858);
-      this.add(button).setSelected(this.isSettled && !this.isOnBack);
-    }
-    if (this.canLeave) {
-      const button = new BattleButton(256, y, 61, height, "Back", 0x4878c8);
-      this.add(button).setSelected(this.isOnBack || !action);
+    const isMenuOpen = this.menuCursor !== null;
+    const { x, y, height } = MESSAGE;
+    this.add(addWindow(x, y, isMenuOpen ? MENU.x - x - 1 : this.canLeave ? 238 : 314, height));
+    const message = isMenuOpen ? (this.getObstacle() ?? `Do what with ${team[this.index].getNameToRender()}?`) : title;
+    this.text(x + 9, y + height / 2, message, 80).setOrigin(0, 0.5);
+
+    if (isMenuOpen) {
+      this.drawMenu();
+    } else if (this.canLeave) {
+      this.image(
+        CANCEL.x + CANCEL.width / 2,
+        CANCEL.y + 8,
+        "party_cancel",
+        this.withCursor("party_cancel", this.isOnCancel),
+      );
+      this.image(CANCEL.x - 3, CANCEL.y + 8, "party_pb", this.withCursor("party_pb", this.isOnCancel));
+      this.text(CANCEL.x + 30, CANCEL.y + 7.5, "CANCEL", 50, TextStyle.PARTY).setOrigin(0.5);
     }
   }
 
-  private drawRow(pokemon: PlayerPokemon, index: number): void {
-    const { x, width, height } = ROW;
-    const y = ROW.y + index * ROW.spacing;
+  private withCursor(frame: string, isSelected: boolean): string {
+    return `${frame}${isSelected ? "_sel" : ""}`;
+  }
+
+  private getSlotArea(index: number) {
+    const { leadCount } = this;
+    if (index < leadCount) {
+      return { x: LEAD.x, y: leadCount > 1 ? 12 + index * 66 : 40, width: LEAD.width, height: LEAD.height };
+    }
+    return {
+      x: BENCH.x,
+      y: BENCH.y + (index - leadCount) * BENCH.spacing,
+      width: BENCH.width,
+      height: BENCH.height,
+    };
+  }
+
+  private drawSlot(pokemon: PlayerPokemon, index: number): void {
+    const { x, y, width } = this.getSlotArea(index);
+    const isLead = index < this.leadCount;
     const isFainted = pokemon.isFainted();
-    const isSelected = index === this.index;
-    const frame = `party_slot${isFainted ? "_fnt" : ""}${isSelected ? "_sel" : ""}`;
-    this.add(globalScene.add.nineslice(x, y, "party_slot", frame, width, height, 6, 6, 6, 6).setOrigin(0));
+    const isSelected = index === this.index && !this.isOnCancel;
+    const texture = isLead ? "party_slot_main" : "party_slot";
+    const frame = this.withCursor(`${texture}${isFainted ? "_fnt" : ""}`, isSelected);
+    this.image(x, y, texture, frame).setOrigin(0);
 
-    const icon = this.add(addPokemonIcon(x + 16, y + 9, pokemon)).setScale(0.8);
+    // The ball and the icon stick out on the left.
+    this.image(x + 5, y + 11, "party_pb", this.withCursor("party_pb", isSelected));
+    const icon = this.add(addPokemonIcon(x + 11, y + (isLead ? 15 : 8), pokemon));
     if (isFainted) {
-      icon.setTint(0x808090).setAlpha(0.7);
+      icon.setTint(0xa0a0a8);
     }
-    const name = this.text(x + 33, y + 2, pokemon.getNameToRender(), 60, TextStyle.MESSAGE);
-    // Long nicknames make room for the level.
-    name.setScale(Math.min(name.scaleX, (name.scaleX * 62) / name.displayWidth), name.scaleY);
-    this.text(x + width - 5, y + 2, `Lv.${pokemon.level}`, 54, TextStyle.MESSAGE).setOrigin(1, 0);
-
-    const ratio = pokemon.getHpRatio(true);
-    const color = ratio > 0.5 ? 0x48d068 : ratio > 0.25 ? 0xf8c030 : 0xf05040;
-    this.panel(x + 34, y + 15, 48, 4, 0x304058, 0xe8f0f8);
-    if (!isFainted) {
-      this.add(globalScene.add.rectangle(x + 34.5, y + 15.5, Math.max(47 * ratio, 1), 3, color).setOrigin(0));
-    }
-    const isOut = pokemon.isOnField() && !isFainted;
-    const health = isFainted ? "Fainted" : `${pokemon.hp}/${pokemon.getMaxHp()}`;
-    this.text(x + width - 5, y + 12, health, 48, TextStyle.MESSAGE).setOrigin(1, 0);
-    const statusColor = STATUS_COLORS[pokemon.status?.effect ?? StatusEffect.NONE];
-    if (statusColor !== undefined && !isFainted) {
-      this.panel(x + 27, y + 15, 4, 4, statusColor, 0x141828);
-    }
-    if (isOut) {
-      // Marks who is in battle
-      this.add(globalScene.add.rectangle(x + 2, y + 5, 2, height - 10, 0xf8d068).setOrigin(0));
-    }
-  }
-
-  private drawDetails(pokemon: PlayerPokemon): void {
-    const left = DETAILS.x + 7;
-    const right = DETAILS.x + DETAILS.width - 7;
-    this.add(addWindow(DETAILS.x, DETAILS.y, DETAILS.width, DETAILS.height));
-
-    const name = this.heading(left, 25, pokemon.getNameToRender(), 72);
-    this.text(left + name.displayWidth + 4, 26, `Lv.${pokemon.level}`, 60);
-    pokemon.getTypes(true).forEach((type, index) => {
-      const key = getLocalizedSpriteKey("types");
-      this.image(right - 12 - index * 26, 32, key, PokemonType[type].toLowerCase()).setScale(0.75);
-    });
-
-    const status = pokemon.isFainted() ? "Fainted" : STATUS_LABELS[pokemon.status?.effect ?? StatusEffect.NONE];
-    const nature = getNatureName(pokemon.getNature(), true, true, true);
-    this.text(left, 38, `HP ${pokemon.hp}/${pokemon.getMaxHp()}${status ? `   ${status}` : ""}`, 54);
-    this.text(right, 38, nature, 54).setOrigin(1, 0);
-
-    // Stats side by side
-    const width = (right - left) / STATS.length;
-    STATS.forEach((stat, index) => {
-      const x = left + index * width;
-      this.panel(x, 50, width - 2, 17, 0xe4e8f0, 0xa8b0c8);
-      const label = i18next.t(getShortenedStatKey(stat));
-      this.text(x + width / 2 - 1, 54.5, label, 42)
-        .setOrigin(0.5)
-        .setColor("#606880");
-      this.text(x + width / 2 - 1, 62, `${pokemon.getStat(stat, false)}`, 54).setOrigin(0.5);
-    });
-
-    const ability = pokemon.getAbility();
-    this.highlight(left, 69, ability.name, 57);
-    this.text(left, 77, ability.description, 45).setWordWrapWidth((right - left) * 6);
-
     const heldItem = getHeldItem(pokemon);
     if (heldItem) {
-      this.image(left + 5, 107, "items", getItemFrame(heldItem)).setScale(0.4);
+      this.image(x + 24, y + (isLead ? 25 : 18), "items", getItemFrame(heldItem)).setScale(0.4);
     }
-    const itemLabel = heldItem ? getPokelockeItemLabel(heldItem) : "No held item";
-    this.text(left + (heldItem ? 13 : 0), 102, itemLabel, 54);
 
-    pokemon.moveset.slice(0, 4).forEach((move, index) => {
-      const color = getButtonColor(getTypeRgb(pokemon.getMoveType(move.getMove())));
-      const buttonWidth = (right - left) / 2 - 1;
-      const x = left + (index % 2) * (buttonWidth + 2);
-      const button = new BattleButton(x, 113 + Math.floor(index / 2) * 20, buttonWidth, 18, move.getName(), color);
-      this.add(button)
-        .alignLeft()
-        .addDetail(`${move.getMovePp() - move.ppUsed}/${move.getMovePp()}`);
+    const textX = x + 34;
+    const nameY = y + (isLead ? 12 : 7);
+    const levelY = nameY + 10.5;
+    const label = (left: number, middle: number, content: string, size: number) =>
+      this.text(left, middle, content, size, TextStyle.PARTY).setOrigin(0, 0.5);
+    const name = label(textX, nameY, pokemon.getNameToRender(), 58);
+    // Long nicknames have to fit in front of the HP bar.
+    name.setScale(Math.min(name.scaleX, (name.scaleX * (isLead ? 72 : 60)) / name.displayWidth), name.scaleY);
+    label(textX + 5, levelY, `Lv${pokemon.level}`, 52);
+    const statusEffect = isFainted ? StatusEffect.FAINT : pokemon.status?.effect;
+    if (statusEffect) {
+      const statusFrame = StatusEffect[statusEffect].toLowerCase();
+      this.image(textX + 44, levelY, getLocalizedSpriteKey("statuses"), statusFrame).setScale(0.9);
+    } else {
+      label(textX + 38, levelY, getGenderSymbol(pokemon.gender), 52)
+        .setColor(getGenderColor(pokemon.gender))
+        .setShadowColor(getGenderColor(pokemon.gender, true));
+    }
+
+    const barWidth = isLead ? 84 : 74;
+    const barY = isLead ? y + 29 : y + 4;
+    const right = x + width - 5;
+    this.add(createHpBar(right - barWidth, barY, barWidth, pokemon.getHpRatio(true)));
+    label(right, barY + (isLead ? 13 : 13.5), `${pokemon.hp}/${pokemon.getMaxHp()}`, 52).setOrigin(1, 0.5);
+  }
+
+  private getMenuTop(): number {
+    return 178 - this.getMenu().length * MENU.rowHeight - MENU.padding * 2;
+  }
+
+  private drawMenu(): void {
+    const { x, width, rowHeight, padding } = MENU;
+    const top = this.getMenuTop();
+    const menu = this.getMenu();
+    this.add(addWindow(x, top, width, menu.length * rowHeight + padding * 2));
+    menu.forEach(({ label, isDimmed }, row) => {
+      const middle = top + padding + (row + 0.5) * rowHeight;
+      this.text(x + 17, middle, label, 80)
+        .setOrigin(0, 0.5)
+        .setAlpha(isDimmed ? 0.45 : 1);
+      if (row === this.menuCursor) {
+        this.image(x + 11, middle, "cursor");
+      }
     });
+  }
+
+  // #endregion
+  // #region Input
+
+  public override processInput(button: Button): boolean {
+    return this.summary ? this.summary.processInput(button) : super.processInput(button);
   }
 
   protected press(button: Button): boolean {
-    const { team, action } = this.options;
+    if (this.menuCursor !== null) {
+      return this.pressInMenu(button, this.menuCursor);
+    }
+    const { leadCount } = this;
+    const { length } = this.options.team;
+    const stops = length + (this.canLeave ? 1 : 0);
+    const cursor = this.isOnCancel ? length : this.index;
     switch (button) {
       case Button.ACTION:
-        if (!action || this.isOnBack) {
-          return this.leave();
-        }
-        return this.isSettled ? this.confirm() : this.settle(this.index);
+        return this.isOnCancel ? this.leave() : this.openMenu(this.index);
       case Button.CANCEL:
-        if (this.isSettled) {
-          this.isSettled = false;
-          this.isOnBack = false;
-          this.refresh();
-          return true;
-        }
         return this.leave();
       case Button.UP:
-      case Button.DOWN: {
-        const step = button === Button.UP ? team.length - 1 : 1;
-        this.isSettled = false;
-        return this.moveTo((this.index + step) % team.length);
-      }
+        return this.pointAt((cursor + stops - 1) % stops);
+      case Button.DOWN:
+        return this.pointAt((cursor + 1) % stops);
       case Button.LEFT:
-        if (this.isOnBack && action) {
-          this.isOnBack = false;
-        } else if (this.isSettled) {
-          this.isSettled = false;
-        } else {
-          return false;
-        }
-        this.refresh();
-        return true;
+        return cursor >= leadCount && this.pointAt(0);
       case Button.RIGHT:
-        if (!action || this.isOnBack) {
-          return false;
-        }
-        if (!this.isSettled) {
-          return this.settle(this.index);
-        }
-        return this.canLeave && this.pointAtBack();
+        return cursor < leadCount && length > leadCount && this.pointAt(leadCount);
       default:
         return false;
     }
   }
 
+  private pressInMenu(button: Button, cursor: number): boolean {
+    const menu = this.getMenu();
+    switch (button) {
+      case Button.ACTION:
+        return menu[cursor].run();
+      case Button.CANCEL:
+        return this.closeMenu();
+      case Button.UP:
+        return this.pointAtOption((cursor + menu.length - 1) % menu.length);
+      case Button.DOWN:
+        return this.pointAtOption((cursor + 1) % menu.length);
+      default:
+        return false;
+    }
+  }
+
+  private pointAt(stop: number): boolean {
+    return stop < this.options.team.length ? this.moveTo(stop) : this.pointAtCancel();
+  }
+
   /** Put the cursor on a Pokemon. */
   public moveTo(index: number): boolean {
-    this.isOnBack = false;
+    this.isOnCancel = false;
     this.index = index;
     this.refresh();
     return true;
   }
 
-  private settle(index: number): boolean {
-    this.isSettled = true;
+  private pointAtCancel(): boolean {
+    this.isOnCancel = true;
+    this.refresh();
+    return true;
+  }
+
+  private pointAtOption(cursor: number): boolean {
+    this.menuCursor = cursor;
+    this.refresh();
+    return true;
+  }
+
+  private openMenu(index: number): boolean {
+    this.menuCursor = 0;
     return this.moveTo(index);
   }
 
-  private pointAtBack(): boolean {
-    this.isOnBack = true;
+  private closeMenu(): boolean {
+    this.menuCursor = null;
     this.refresh();
+    return true;
+  }
+
+  private openSummary(): boolean {
+    const summary = new SummaryScreen(this.options.team, this.index);
+    this.summary = summary;
+    summary.browse(() => {
+      this.summary = null;
+      summary.close();
+      // Whoever was on show last is who the player is interested in.
+      this.index = summary.index;
+      this.closeMenu();
+    });
     return true;
   }
 
@@ -264,38 +308,55 @@ export class TeamScreen extends PokelockeScreen<number | null> {
     return true;
   }
 
+  public override close(): void {
+    this.summary?.close();
+    this.summary = null;
+    super.close();
+  }
+
   public getHotspots(): Hotspot[] {
-    const { team, action } = this.options;
-    const rows = team.map((_, index): Hotspot => {
-      const area = { x: ROW.x, y: ROW.y + index * ROW.spacing, width: ROW.width, height: ROW.height };
-      const isCurrent = index === this.index;
-      if (!action) {
-        return { ...area, selected: isCurrent, select: () => this.moveTo(index), confirm: () => {} };
-      }
-      // Once settled, the mouse can cross other rows on its way to the button. A click still picks another one.
+    if (this.summary) {
+      return this.summary.getHotspots();
+    }
+    const isMenuOpen = this.menuCursor !== null;
+    const slots = this.options.team.map((_, index): Hotspot => {
+      const isCurrent = index === this.index && !this.isOnCancel;
       return {
-        ...area,
-        selected: (isCurrent && !this.isOnBack) || this.isSettled,
+        ...this.getSlotArea(index),
+        // With the menu open, the mouse can cross the others on its way there. A click still picks another one.
+        selected: isMenuOpen || isCurrent,
         select: () => this.moveTo(index),
-        confirm: () => (this.isSettled && isCurrent ? this.confirm() : this.settle(index)),
+        confirm: () => (isMenuOpen && isCurrent ? this.closeMenu() : this.openMenu(index)),
       };
     });
-    const { y, height } = BUTTONS;
-    if (action) {
-      rows.push({
-        x: DETAILS.x,
-        y,
-        width: 116,
-        height,
-        selected: this.isSettled && !this.isOnBack,
-        select: () => this.settle(this.index),
-        confirm: () => this.confirm(),
-      });
+    if (isMenuOpen) {
+      const options = this.getMenu().map(
+        ({ run }, row): Hotspot => ({
+          x: MENU.x,
+          y: this.getMenuTop() + MENU.padding + row * MENU.rowHeight,
+          width: MENU.width,
+          height: MENU.rowHeight,
+          selected: this.menuCursor === row,
+          select: () => this.pointAtOption(row),
+          confirm: run,
+        }),
+      );
+      return [...slots, ...options];
     }
     if (this.canLeave) {
-      const back = { selected: this.isOnBack, select: () => this.pointAtBack(), confirm: () => this.leave() };
-      rows.push({ x: 256, y, width: 61, height, ...back }, { x: 0, y: 0, width: 130, height: 18, ...back });
+      const { x, y, width, height } = CANCEL;
+      slots.push({
+        x: x - 12,
+        y: y - 4,
+        width: width + 12,
+        height: height + 8,
+        selected: this.isOnCancel,
+        select: () => this.pointAtCancel(),
+        confirm: () => this.leave(),
+      });
     }
-    return rows;
+    return slots;
   }
+
+  // #endregion
 }
