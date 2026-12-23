@@ -12,6 +12,7 @@ Run from the repository root; needs Pillow and the `assets` submodule.
 """
 
 import json
+import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -27,6 +28,9 @@ TEAL_DARK = (32, 68, 92, 255)
 TEAL_LIGHT = (72, 128, 152, 255)
 WHITE = (248, 248, 248, 255)
 CLEAR = (0, 0, 0, 0)
+NIGHT = (16, 24, 33, 255)
+NIGHT_LINE = (24, 34, 46, 255)
+NIGHT_DOT = (44, 56, 72, 255)
 SLATE = (56, 64, 80, 255)
 PLATE = (244, 244, 236, 255)
 PLATE_SHADE = (200, 204, 196, 255)
@@ -168,14 +172,92 @@ def type_badges(name):
 
 
 def party_background():
-    """Teal pinstripes in a darker frame, as in the third generation."""
-    img = Image.new("RGBA", (320, 180), (32, 104, 96, 255))
+    """A dark sheet with a faint grid, as in the fifth generation."""
+    img = Image.new("RGBA", (320, 180), NIGHT)
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([14, 5, 340, 200], 8, fill=(72, 168, 160, 255))
-    for y in range(6, 180, 2):
-        inset = max(0, 6 - (y - 5)) if y < 11 else 0
-        d.line([14 + inset, y, 320, y], fill=(56, 144, 136, 255))
-    d.rectangle([0, 146, 320, 180], fill=(32, 104, 96, 255))
+    for x in range(5, 320, 12):
+        d.line([x, 0, x, 179], fill=NIGHT_LINE)
+    for y in range(3, 180, 12):
+        d.line([0, y, 319, y], fill=NIGHT_LINE)
+        for x in range(5, 320, 12):
+            d.point((x, y), fill=NIGHT_DOT)
+    return img
+
+
+# Colours of the party cards: outline, rim, body, body light and the band at the foot.
+CARDS = {
+    "": ((99, 90, 132, 255), (232, 232, 240, 255), (50, 55, 86, 255), (72, 78, 114, 255), (26, 24, 50, 255)),
+    "_sel": ((24, 120, 136, 255), (72, 232, 232, 255), (39, 92, 132, 255), (72, 150, 184, 255), (10, 47, 85, 255)),
+    "_fnt": ((84, 48, 60, 255), (184, 144, 152, 255), (74, 38, 52, 255), (98, 54, 68, 255), (40, 20, 32, 255)),
+    "_fnt_sel": ((136, 40, 56, 255), (248, 136, 136, 255), (124, 48, 64, 255), (164, 76, 88, 255), (72, 20, 36, 255)),
+    "_swap": ((128, 88, 24, 255), (240, 200, 88, 255), (98, 78, 40, 255), (132, 108, 58, 255), (56, 42, 20, 255)),
+    "_swap_sel": ((160, 104, 16, 255), (255, 232, 120, 255), (150, 112, 40, 255), (190, 150, 66, 255), (88, 62, 20, 255)),
+}
+
+
+def slanted(size, cut, inset=0):
+    """The outline of a plate whose top left and bottom right corners are cut off."""
+    width, height = size
+    right, bottom = width - 1 - inset, height - 1 - inset
+    dx, dy = cut
+    return [(dx + inset / 2, inset), (right, inset), (right, bottom - dy + inset / 2), (right - dx + inset / 2, bottom),
+            (inset, bottom), (inset, dy + inset / 2)]
+
+
+def party_card(colors):
+    """Keep in step with the slices in `party-card.ts`."""
+    outline, rim, body, light, band = colors
+    size = (24, 30)
+    img = Image.new("RGBA", size, CLEAR)
+    d = ImageDraw.Draw(img)
+    for inset, color in ((0, outline), (1, rim), (2, body)):
+        d.polygon(slanted(size, (4, 7), inset), fill=color)
+    face = Image.new("L", size, 0)
+    ImageDraw.Draw(face).polygon(slanted(size, (4, 7), 2), fill=255)
+    paint = Image.new("RGBA", size, body)
+    pd = ImageDraw.Draw(paint)
+    pd.rectangle([0, 0, 23, 3], fill=light)
+    pd.rectangle([0, 17, 23, 29], fill=band)
+    img.paste(paint, (0, 0), face)
+    return img
+
+
+def dark_button(is_selected):
+    outline, rim, body, light, foot = CARDS["_sel" if is_selected else ""]
+    size = (20, 15)
+    img = Image.new("RGBA", size, CLEAR)
+    d = ImageDraw.Draw(img)
+    d.polygon(slanted(size, (3, 4)), fill=(8, 10, 18, 255))
+    d.polygon(slanted(size, (3, 4), 1), fill=rim if is_selected else (150, 152, 176, 255))
+    d.polygon(slanted(size, (3, 4), 2), fill=body)
+    d.line([5, 2, 17, 2], fill=light)
+    d.rectangle([2, 9, 14, 12], fill=foot if is_selected else (34, 36, 62, 255))
+    return img
+
+
+def pixels(rows, color, shadow=None):
+    img = Image.new("RGBA", (len(rows[0]) + 1, len(rows) + 1), CLEAR)
+    for offset, paint in ((1, shadow), (0, color)):
+        for y, row in enumerate(rows):
+            for x, value in enumerate(row):
+                if paint and value == "#":
+                    img.putpixel((x + offset, y + offset), paint)
+    return img
+
+
+def box_wallpaper():
+    """Grass, with darker blades and lighter tips here and there. Keep the size in step with BOX in `box-screen.ts`."""
+    img = Image.new("RGBA", (192, 118), (140, 206, 132, 255))
+    rng = random.Random(5)
+    for row in range(0, 118, 5):
+        for column in range(0, 192, 7):
+            x, y = column + rng.randrange(6), row + rng.randrange(4)
+            for dx, dy, color in (
+                (0, 0, (156, 239, 148, 255)), (0, 1, (156, 222, 148, 255)), (0, 2, (132, 189, 123, 255)),
+                (2, 1, (156, 222, 148, 255)), (1, 2, (132, 189, 123, 255)), (2, 2, (123, 176, 115, 255)),
+            ):
+                if rng.random() < 0.85 and x + dx < 192 and y + dy < 118:
+                    img.putpixel((x + dx, y + dy), color)
     return img
 
 
@@ -271,6 +353,17 @@ def main():
     pieces["pokelocke_corners"] = corners()
     pieces["pokelocke_move_frame"] = move_frame()
     pieces["pokelocke_move_face"] = move_face()
+
+    for state, colors in CARDS.items():
+        pieces[f"pokelocke_card{state}"] = party_card(colors)
+    pieces["pokelocke_dark_button"] = dark_button(False)
+    pieces["pokelocke_dark_button_sel"] = dark_button(True)
+    pieces["pokelocke_box_wallpaper"] = box_wallpaper()
+    cross = ["##...##", "###.###", ".#####.", "..###..", ".#####.", "###.###", "##...##"]
+    pieces["pokelocke_cross"] = pixels(cross, (240, 64, 56, 255), (72, 8, 16, 255))
+    chevrons = ["...#...#", "..##..##", ".##..##.", "##..##..", ".##..##.", "..##..##", "...#...#"]
+    pieces["pokelocke_chevrons"] = pixels(chevrons, WHITE, (24, 24, 24, 255))
+    pieces["pokelocke_arrow"] = pixels(["#...", "##..", "###.", "####", "###.", "##..", "#..."], WHITE)
 
     # Next to each other in columns, which keeps the image within what every graphics card can load.
     limit, x, y, width = 1024, 0, 0, 0

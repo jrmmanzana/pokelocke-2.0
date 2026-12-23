@@ -1,6 +1,9 @@
 import { Button } from "#enums/buttons";
+import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
+import { PokemonMove } from "#moves/pokemon-move";
+import { SummaryScreen } from "#pokelocke/ui/summary-screen";
 import { TeamScreen, type TeamScreenOptions } from "#pokelocke/ui/team-screen";
 import { GameManager } from "#test/framework/game-manager";
 import Phaser from "phaser";
@@ -79,7 +82,7 @@ describe("Team screen", () => {
     screen.processInput(Button.DOWN);
     screen.processInput(Button.ACTION);
     // The summary is open now, so this goes on to the next Pokemon.
-    screen.processInput(Button.DOWN);
+    screen.processInput(Button.RIGHT);
     screen.processInput(Button.CANCEL);
     expect(onDone).not.toHaveBeenCalled();
     screen.processInput(Button.ACTION);
@@ -94,11 +97,50 @@ describe("Team screen", () => {
     expect(onDone).toHaveBeenCalledExactlyOnceWith(null);
   });
 
-  it("gives everyone who is out a place of their own", () => {
-    for (const leadCount of [1, 2]) {
-      const spots = open({ leadCount }).getHotspots().slice(0, team.length);
-      expect(spots.filter(({ x }) => x < 100)).toHaveLength(leadCount);
-      expect(new Set(spots.map(({ x, y }) => `${x},${y}`)).size).toBe(team.length);
-    }
+  it("moves through two columns", () => {
+    const screen = open({ index: 0 });
+    const getSelected = () => screen.getHotspots().findIndex(({ selected }) => selected);
+    screen.processInput(Button.RIGHT);
+    expect(getSelected()).toBe(1);
+    expect(screen.processInput(Button.RIGHT)).toBe(false);
+    screen.processInput(Button.LEFT);
+    screen.processInput(Button.DOWN);
+    expect(getSelected()).toBe(2);
+    screen.processInput(Button.UP);
+    expect(getSelected()).toBe(0);
+  });
+
+  it("renames a Pokemon", async () => {
+    const { ui } = game.scene;
+    vi.spyOn(ui, "revertMode").mockResolvedValue(true);
+    let submit: (nickname: string) => void = () => {};
+    vi.spyOn(ui, "setOverlayMode").mockImplementation(async (_mode, { buttonActions }) => {
+      submit = buttonActions[0];
+    });
+    const screen = open();
+    screen.processInput(Button.ACTION);
+    screen.processInput(Button.DOWN);
+    screen.processInput(Button.DOWN);
+    screen.processInput(Button.ACTION);
+    submit(btoa("Uri"));
+    await expect.poll(() => team[1].getNameToRender()).toBe("Uri");
+    // The menu is closed again, so this opens it.
+    screen.processInput(Button.ACTION);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("shows what a move does when pointing at it in the summary", () => {
+    team[0].moveset = [new PokemonMove(MoveId.SPLASH), new PokemonMove(MoveId.TACKLE)];
+    const summary = new SummaryScreen(team, 0);
+    summary.browse(vi.fn());
+    const move = () => summary.getHotspots().at(-team[0].moveset.length)!;
+    expect(move().selected).toBe(false);
+    move().select();
+    expect(move().selected).toBe(true);
+    // Back up to the ability, and then on to somebody else
+    summary.processInput(Button.UP);
+    expect(move().selected).toBe(false);
+    summary.processInput(Button.RIGHT);
+    expect(summary.index).toBe(1);
   });
 });

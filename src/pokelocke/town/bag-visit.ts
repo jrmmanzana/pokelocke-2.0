@@ -8,7 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { allAbilities } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
 import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/ability-capsule";
-import { equipPokelockeHeldItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
+import { equipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { describeEvolutions, getItemEvolution, useEvolutionItem } from "#pokelocke/items/evolution-items";
 import {
   getPokelockeItemDefinition,
@@ -23,6 +23,7 @@ import { describePokemon } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
 import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
+import { TeamScreen } from "#pokelocke/ui/team-screen";
 
 const POCKETS: readonly [name: string, icon: string, ...categories: PokelockeItemCategory[]][] = [
   ["Medicine", "potion", "medicine"],
@@ -107,7 +108,7 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
       const patient = await pickPartyMember(
         `Use the ${item.label} on whom?`,
         pokemon => canUseMedicine(itemId, pokemon),
-        pokemon => `${pokemon.getNameToRender()} ${pokemon.hp}/${pokemon.getMaxHp()}`,
+        "Use",
       );
       if (patient === "nobody") {
         return say("It would not have any effect.");
@@ -122,16 +123,7 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
     case "special":
       return openCapsule(session);
     case "heldItem": {
-      const holder = await pickPartyMember(
-        `Give the ${item.label} to whom?`,
-        () => true,
-        pokemon => {
-          const held = getPokelockeHeldItemSlot(session, pokemon.id);
-          return held
-            ? `${pokemon.getNameToRender()} (${getPokelockeItemDefinition(held.itemId)?.label})`
-            : describePokemon(pokemon);
-        },
-      );
+      const holder = await pickPartyMember(`Give the ${item.label} to whom?`, () => true, "Give item");
       if (holder && holder !== "nobody") {
         await giveItem(session, holder, itemId);
       }
@@ -192,18 +184,29 @@ export async function giveItem(session: PokelockeSessionData, pokemon: PlayerPok
   );
 }
 
-/** @returns The chosen Pokemon, `null` if the player backed out or `"nobody"` if none was eligible */
+/**
+ * Show the party, to pick somebody from it.
+ * @param action - Name of the option that picks a Pokemon
+ * @returns The chosen Pokemon, `null` if the player backed out or `"nobody"` if none was eligible
+ */
 export async function pickPartyMember(
   prompt: string,
   filter: (pokemon: PlayerPokemon) => boolean = () => true,
-  getLabel: (pokemon: PlayerPokemon) => string = describePokemon,
+  action = "Choose",
 ): Promise<PlayerPokemon | "nobody" | null> {
-  const candidates = globalScene.getPlayerParty().filter(filter);
-  if (candidates.length === 0) {
+  const team = globalScene.getPlayerParty();
+  const index = team.findIndex(filter);
+  if (index < 0) {
     return "nobody";
   }
-  return choose<PlayerPokemon | null>(prompt, [
-    ...candidates.map(pokemon => ({ label: getLabel(pokemon), value: pokemon })),
-    { label: "Back", value: null },
-  ]);
+  const screen = new TeamScreen({
+    title: prompt,
+    team,
+    index,
+    action,
+    getObstacle: pokemon => (filter(pokemon) ? null : `It won't work on ${pokemon.getNameToRender()}.`),
+  });
+  const choice = await screen.ask();
+  screen.close();
+  return choice === null ? null : team[choice];
 }

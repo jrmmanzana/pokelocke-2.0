@@ -604,7 +604,7 @@ export class BattleScene extends SceneBase {
     this.journeyStrip = new JourneyStrip(319 - JOURNEY_STRIP_WIDTH, 1 - this.scaledCanvas.height) //
       .setName("journey-strip")
       .setVisible(false);
-    this.teamColumn = new TeamColumn(1, 51 - this.scaledCanvas.height) //
+    this.teamColumn = new TeamColumn(1, 51 - this.scaledCanvas.height, true) //
       .setName("team-column")
       .setVisible(false);
 
@@ -2195,6 +2195,15 @@ export class BattleScene extends SceneBase {
     if (isShown) {
       this.teamColumn.sync(this.pokelocke!.progress.nextBattleIndex, this.currentBattle.double);
     }
+  }
+
+  /**
+   * Fold the team at the side of the battle out or back in, if its arrow is at this point on the screen.
+   * @returns Whether it is
+   */
+  public clickTeamColumn(x: number, y: number): boolean {
+    const { teamColumn } = this;
+    return teamColumn.clickArrow(x - teamColumn.x, y - teamColumn.y - this.scaledCanvas.height);
   }
 
   updateBiomeWaveText(): void {

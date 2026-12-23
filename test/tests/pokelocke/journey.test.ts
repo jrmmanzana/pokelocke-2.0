@@ -91,6 +91,16 @@ describe("Pokelocke team column", () => {
     column.sync(2);
     expect(column["order"]).toEqual(ids.toReversed());
 
+    // Folded out by its arrow, which only the column in battle has
+    expect(column.clickArrow(28, 20)).toBe(false);
+    const battleColumn = new TeamColumn(0, 0, true);
+    battleColumn.sync(1);
+    expect(battleColumn.clickArrow(10, 20)).toBe(false);
+    expect(battleColumn.clickArrow(28, 20)).toBe(true);
+    battleColumn.sync(1);
+    expect(battleColumn.clickArrow(28, 20)).toBe(false);
+    expect(battleColumn.clickArrow(100, 20)).toBe(true);
+
     // Buried
     party.splice(2, 1);
     expect(() => column.sync(2)).not.toThrow();

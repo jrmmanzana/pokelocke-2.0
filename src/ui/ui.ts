@@ -79,6 +79,15 @@ const transitionModes = [
   UiMode.RUN_HISTORY,
 ];
 
+/** Menus that leave the team at the side of the battle in view. */
+const TEAM_COLUMN_MODES: readonly UiMode[] = [
+  UiMode.MESSAGE,
+  UiMode.COMMAND,
+  UiMode.FIGHT,
+  UiMode.BALL,
+  UiMode.TARGET_SELECT,
+];
+
 const noTransitionModes = [
   UiMode.TITLE,
   UiMode.CONFIRM,
@@ -282,6 +291,10 @@ export class UI extends Phaser.GameObjects.Container {
     const handler = this.getHandler();
     if (handler instanceof AwaitableUiHandler && handler.tutorialActive) {
       return handler.processTutorialInput(Button.ACTION);
+    }
+    if (TEAM_COLUMN_MODES.includes(this.mode) && globalScene.clickTeamColumn(x, y)) {
+      this.playSelect();
+      return true;
     }
     return handler.processClick(x, y);
   }

@@ -108,7 +108,12 @@ box does to move Pokemon. Ask for confirmation only when the player may have for
 
 The road through the run (`journey-strip.ts`, from `run/journey.ts`) is a strip with a sign for every town and battle that
 slides by under an arrow. It shows the last stop, the current one and the next four. It shows in town, on the region map, between fights and in battle. In battle, the team is also
-listed down the left side (`team-column.ts`): everyone keeps their place there when they switch.
+listed down the left side (`team-column.ts`): everyone keeps their place there when they switch. A click on its arrow
+folds it out to show names, levels and HP.
+
+Party screens take after the fifth generation. They share the cards in `ui/party-card.ts` and the option menu in
+`ui/option-menu.ts`; `pickOption` asks something on top of any open screen. Every party menu offers a summary, where
+pointing at a move shows its power and accuracy, and a new nickname (`ui/rename.ts`).
 
 In town, Auto-heal (on by default) and Auto-level (off by default) do the work of the Pokemon Center and the PC's Rare
 Candy on arrival. The switches are part of the permanent save, so they hold for every run.

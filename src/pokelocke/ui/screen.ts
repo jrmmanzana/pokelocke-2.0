@@ -26,6 +26,8 @@ export abstract class PokelockeScreen<T> {
   /** Holds everything that {@linkcode draw} creates, and is emptied before each redraw. */
   protected readonly layer: Phaser.GameObjects.Container;
   private resolve: ((value: T) => void) | null = null;
+  /** The screen that opened this one and still waits for the player itself. It gets control back afterwards. */
+  private opener: PokelockeScreen<any> | null = null;
 
   constructor(name: string) {
     this.root = globalScene.add.container(0, -globalScene.scaledCanvas.height).setName(`${NAME_PREFIX}${name}`);
@@ -78,6 +80,7 @@ export abstract class PokelockeScreen<T> {
     this.root.add(this.layer);
     this.refresh();
     const handler = ui.handlers[UiMode.POKELOCKE_SCREEN] as PokelockeScreenUiHandler;
+    this.opener = handler.screen?.isWaiting ? handler.screen : null;
     handler.screen = this;
     await ui.setMode(UiMode.POKELOCKE_SCREEN);
     ui.resetModeChain();
@@ -104,8 +107,12 @@ export abstract class PokelockeScreen<T> {
   }
 
   protected finish(value: T): void {
-    const { resolve } = this;
+    const { resolve, opener } = this;
     this.resolve = null;
+    this.opener = null;
+    if (opener) {
+      (globalScene.ui.handlers[UiMode.POKELOCKE_SCREEN] as PokelockeScreenUiHandler).screen = opener;
+    }
     resolve?.(value);
   }
 

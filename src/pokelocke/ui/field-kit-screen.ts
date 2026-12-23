@@ -6,28 +6,27 @@
 
 import { globalScene } from "#app/global-scene";
 import { Button } from "#enums/buttons";
-import { StatusEffect } from "#enums/status-effect";
 import { TextStyle } from "#enums/text-style";
 import type { PlayerPokemon } from "#field/pokemon";
 import { equipPokelockeHeldItem, getPokelockeBagQuantity, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
 import type { PokelockeBagEntry, PokelockeSessionData } from "#pokelocke/run/run-state";
-import { createHpBar } from "#pokelocke/ui/hp-bar";
-import { addPokemonIcon, getItemFrame } from "#pokelocke/ui/icons";
+import { getItemFrame } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
+import { OptionMenu } from "#pokelocke/ui/option-menu";
+import { createDarkButton, createPartyCard, getSmallCardArea } from "#pokelocke/ui/party-card";
+import { renamePokemon } from "#pokelocke/ui/rename";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { showSummary } from "#pokelocke/ui/summary-screen";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
-import { getLocalizedSpriteKey } from "#utils/common";
 
 const ROWS = 6;
 const ROW_HEIGHT = 16;
 /** The bag, seen from above. Keep in step with `open_bag` in `generate_art.py`. */
 const BAG = { x: 121, y: 20 };
 const TOP = BAG.y + 16;
-/** The party stands in two columns. */
-const CARD = { x: 3, y: 21, width: 57, height: 37, spacingX: 58.5, spacingY: 39 };
 const CARD_COLUMNS = 2;
 const CONTINUE = { x: 228, y: 151, width: 86, height: 15 };
 
@@ -55,6 +54,8 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   private pickedPokemon: PlayerPokemon | null = null;
   private readonly scroll: Record<ItemSide, number> = { medicine: 0, heldItem: 0 };
   private notice: string | null = null;
+  /** What can be done with the Pokemon under the cursor, while that is being asked. */
+  private menu: OptionMenu | null = null;
 
   constructor(
     private readonly session: PokelockeSessionData,
@@ -90,7 +91,7 @@ export class FieldKitScreen extends PokelockeScreen<void> {
     }
     cursor.index = Phaser.Math.Clamp(cursor.index, 0, Math.max(this.getCount(cursor.side) - 1, 0));
 
-    this.panel(0, 0, 320, 18, 0x205048, 0x183830);
+    this.panel(0, 0, 320, 18, 0x32375a, 0x101018);
     this.text(8, 3, "Catch your breath", 72, TextStyle.SUMMARY_GOLD);
     this.add(new JourneyStrip(129, 3).show(this.session));
     this.text(312, 4, this.nextUp, 60, TextStyle.MESSAGE).setOrigin(1, 0);
@@ -110,7 +111,11 @@ export class FieldKitScreen extends PokelockeScreen<void> {
     }
     const textX = itemId ? 34 : 11;
     this.text(textX, 147, this.describe(), 60).setWordWrapWidth((216 - textX) * 6);
-    this.button(CONTINUE.x, CONTINUE.y, CONTINUE.width, "Continue", cursor.side === "continue");
+    if (this.menu) {
+      this.add(this.menu.create());
+    } else {
+      this.add(createDarkButton(CONTINUE, "Continue", cursor.side === "continue"));
+    }
   }
 
   private drawItems(side: ItemSide): void {
@@ -137,39 +142,13 @@ export class FieldKitScreen extends PokelockeScreen<void> {
     }
   }
 
-  private getCardArea(index: number) {
-    const { x, y, width, height, spacingX, spacingY } = CARD;
-    const column = index % CARD_COLUMNS;
-    const row = Math.floor(index / CARD_COLUMNS);
-    return { x: x + column * spacingX, y: y + row * spacingY, width, height };
-  }
-
   private drawPokemon(pokemon: PlayerPokemon, index: number): void {
-    const { x, y, width, height } = this.getCardArea(index);
-    const state = this.pickedPokemon === pokemon ? "_swap" : pokemon.isFainted() ? "_fnt" : "";
-    const frame = `party_slot_main${state}${this.isAt("party", index) ? "_sel" : ""}`;
-    const card = this.add(globalScene.add.nineslice(x, y, "party_slot_main", frame, width, height, 4, 4, 4, 4));
-    card.setOrigin(0);
-    const alpha = this.pickedItem && !this.canUse(this.pickedItem, pokemon) ? 0.4 : 1;
-
-    this.add(addPokemonIcon(x + 14, y + 10, pokemon).setScale(0.8)).setAlpha(alpha);
-    this.text(x + width - 4, y + 7, `Lv${pokemon.level}`, 44, TextStyle.PARTY)
-      .setOrigin(1, 0.5)
-      .setAlpha(alpha);
-    const held = getPokelockeHeldItemSlot(this.session, pokemon.id);
-    if (held) {
-      this.image(x + width - 9, y + 16, "items", getItemFrame(held.itemId))
-        .setScale(0.4)
-        .setAlpha(alpha);
-    }
-    if (pokemon.status) {
-      const status = StatusEffect[pokemon.status.effect].toLowerCase();
-      this.image(x + 35, y + 16.5, getLocalizedSpriteKey("statuses"), status).setScale(0.8);
-    }
-    this.add(createHpBar(x + 4, y + 20.5, width - 8, pokemon.getHpRatio(true))).setAlpha(alpha);
-    this.text(x + width - 4, y + 30.5, `${pokemon.hp}/${pokemon.getMaxHp()}`, 42, TextStyle.PARTY)
-      .setOrigin(1, 0.5)
-      .setAlpha(alpha);
+    const isSelected = this.isAt("party", index);
+    const card = createPartyCard(getSmallCardArea(index), pokemon, {
+      isSelected,
+      isPicked: this.pickedPokemon === pokemon,
+    });
+    this.add(card).setAlpha(this.pickedItem && !this.canUse(this.pickedItem, pokemon) ? 0.45 : 1);
   }
 
   private drawItem(side: ItemSide, { itemId, quantity }: PokelockeBagEntry, row: number): void {
@@ -193,6 +172,9 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   private describe(): string {
     if (this.notice) {
       return this.notice;
+    }
+    if (this.menu) {
+      return `Do what with ${globalScene.getPlayerParty()[this.cursor.index].getNameToRender()}?`;
     }
     if (this.pickedItem) {
       return `Use the ${getPokelockeItemLabel(this.pickedItem)} on whom?`;
@@ -227,6 +209,9 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   }
 
   protected press(button: Button): boolean {
+    if (this.menu) {
+      return this.menu.press(button);
+    }
     const { side, index } = this.cursor;
     const count = this.getCount(side);
     const rowLength = side === "party" ? CARD_COLUMNS : 1;
@@ -286,6 +271,9 @@ export class FieldKitScreen extends PokelockeScreen<void> {
   }
 
   public override scrollBy(rows: number): void {
+    if (this.menu) {
+      return;
+    }
     // The cursor follows the pointer, so this is the column that the wheel was turned over.
     const side = this.itemSide;
     if (!side) {
@@ -331,10 +319,50 @@ export class FieldKitScreen extends PokelockeScreen<void> {
       const pokemon = globalScene.getPlayerParty()[index];
       if (this.pickedItem) {
         this.use(this.pickedItem, pokemon);
+      } else if (this.pickedPokemon === pokemon) {
+        this.pickedPokemon = null;
       } else {
-        this.pickedPokemon = this.pickedPokemon === pokemon ? null : pokemon;
+        this.openMenu(pokemon);
       }
     }
+    this.refresh();
+    return true;
+  }
+
+  private openMenu(pokemon: PlayerPokemon): void {
+    const party = globalScene.getPlayerParty();
+    // The rename form and the summary open on top, and the menu closes once they are done.
+    const open = (task: Promise<void>) => {
+      void task.then(() => this.isWaiting && this.closeMenu());
+      return true;
+    };
+    const itemSide = ITEM_SIDES.find(side => this.getItems(side).some(({ itemId }) => this.canUse(itemId, pokemon)));
+    this.pickedPokemon = null;
+    this.menu = new OptionMenu(
+      [
+        {
+          label: "Use item",
+          isDimmed: !itemSide,
+          run: () => {
+            if (!itemSide) {
+              return false;
+            }
+            this.menu = null;
+            this.pickedPokemon = pokemon;
+            const index = this.getItems(itemSide).findIndex(({ itemId }) => this.canUse(itemId, pokemon));
+            return this.moveTo(itemSide, index);
+          },
+        },
+        { label: "Summary", run: () => open(showSummary(pokemon, party)) },
+        { label: "Rename", run: () => open(renamePokemon(pokemon)) },
+        { label: "Cancel", run: () => this.closeMenu() },
+      ],
+      () => this.refresh(),
+    );
+  }
+
+  private closeMenu(): boolean {
+    this.menu = null;
     this.refresh();
     return true;
   }
@@ -378,12 +406,29 @@ export class FieldKitScreen extends PokelockeScreen<void> {
       selected: this.isAt(side, index),
       select: () => this.moveTo(side, index),
     });
+    const { menu } = this;
+    const cards = globalScene.getPlayerParty().map((pokemon, index): Hotspot => {
+      const isCurrent = this.isAt("party", index);
+      const card = { ...getSmallCardArea(index), select: () => this.moveTo("party", index) };
+      if (!menu) {
+        return { ...card, selected: isCurrent };
+      }
+      // With the menu open, pointing at another card does nothing, but a click asks about that one instead.
+      const confirm = () => {
+        if (isCurrent) {
+          this.closeMenu();
+        } else {
+          this.openMenu(pokemon);
+          this.moveTo("party", index);
+        }
+      };
+      return { ...card, selected: true, confirm };
+    });
+    if (menu) {
+      return [...cards, ...menu.getHotspots()];
+    }
     return [
-      ...globalScene.getPlayerParty().map((_, index) => ({
-        ...this.getCardArea(index),
-        selected: this.isAt("party", index),
-        select: () => this.moveTo("party", index),
-      })),
+      ...cards,
       ...ITEM_SIDES.flatMap(side =>
         this.getItems(side)
           .slice(this.scroll[side], this.scroll[side] + ROWS)

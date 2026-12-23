@@ -124,9 +124,7 @@ export abstract class FormModalUiHandler extends ModalUiHandler {
       [this.submitAction, this.cancelAction] = buttonActions;
 
       // Auto focus the first input field after a short delay, to prevent accidental inputs
-      setTimeout(() => {
-        this.inputs[0]?.setFocus();
-      }, 50);
+      this.focusFirstInput();
 
       // #region: Override button pointerDown
       // Override the pointerDown event for the buttonBgs to call the `submitAction` and `cancelAction`
@@ -164,6 +162,20 @@ export abstract class FormModalUiHandler extends ModalUiHandler {
     }
 
     return false;
+  }
+
+  /** The field can't take the focus until it has been drawn, which takes a while on a slow device. */
+  private focusFirstInput(attempts = 20): void {
+    setTimeout(() => {
+      const input = this.inputs[0];
+      if (!this.active || !input) {
+        return;
+      }
+      input.setFocus();
+      if (attempts > 1 && !input.isFocused) {
+        this.focusFirstInput(attempts - 1);
+      }
+    }, 50);
   }
 
   public override processInput(button: Button): boolean {

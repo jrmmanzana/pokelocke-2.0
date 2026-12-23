@@ -15,8 +15,9 @@ import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { getNewMoves } from "#pokelocke/rules/move-pool";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getSavedName } from "#pokelocke/ui/format";
-import { addSpeciesIcon, getItemFrame, type IconLook } from "#pokelocke/ui/icons";
+import { addSpeciesIcon, type IconLook } from "#pokelocke/ui/icons";
 import { getTypeName } from "#pokelocke/ui/menu";
+import { type Area, createDarkButton, createPartyCard, createPlate, getSmallCardArea } from "#pokelocke/ui/party-card";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
 import { findHotspot, type Hotspot } from "#ui/utils/hotspots";
@@ -43,26 +44,24 @@ interface Occupant {
   health: string;
 }
 
-const CELL = { width: 44, height: 37 };
-const PARTY_COLUMNS = 2;
-const BOX_COLUMNS = 5;
-const ROWS = 3;
-const PARTY = { x: 3, y: 21 };
-const BOX = { x: 97, y: 21 };
-const BOX_SIZE = BOX_COLUMNS * ROWS;
-const COLUMNS = PARTY_COLUMNS + BOX_COLUMNS;
-/** The row below the grid, holding the buttons. */
-const BUTTON_ROW = ROWS;
+const PARTY = { columns: 2, rows: 3, x: 3, width: 115 };
+/** Keep the size in step with `box_wallpaper` in `generate_skin.py`. */
+const BOX = { columns: 6, rows: 5, x: 124, y: 19, width: 192, height: 118 };
+const CELL = { width: BOX.width / BOX.columns, height: BOX.height / BOX.rows };
+const HEADER = { y: 2, height: 15, arrowWidth: 24 };
+const BOX_SIZE = BOX.columns * BOX.rows;
 const BUTTONS = [
-  { x: 228, y: 143, width: 86, label: "Candy for all" },
-  { x: 228, y: 161, width: 86, label: "Back" },
+  { x: 228, y: 142, width: 88, height: 16, label: "Candy for all" },
+  { x: 228, y: 161, width: 88, height: 16, label: "Back" },
 ] as const;
 
-/** The storage system: the party on the left and the box on the right, each with its name and level. */
+type Side = "party" | "box" | "buttons";
+
+/** The storage system: the party on the left, and the box as a field of grass on the right. */
 export class BoxScreen extends PokelockeScreen<BoxChoice> {
-  /** Column and row across both grids, with the buttons as an extra row. */
-  private column = 0;
-  private row = 0;
+  private side: Side = "party";
+  /** Place in the party, on the current page of the box or among the buttons. */
+  private index = 0;
   private page = 0;
   /** The Pokemon being moved, if any. */
   private held: BoxPlace | null = null;
@@ -73,14 +72,7 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
 
   constructor(private readonly session: PokelockeSessionData) {
     super("box");
-    const add = globalScene.add;
-    this.root.add(add.rectangle(0, 0, 320, 180, 0x3878a8).setOrigin(0));
-    // The box wallpaper
-    for (let x = 0; x < 320; x += 16) {
-      for (let y = 0; y < 180; y += 16) {
-        this.root.add(add.circle(x + ((y / 16) % 2) * 8, y, 2.5, 0x4888b8));
-      }
-    }
+    this.root.add(globalScene.add.image(0, 0, "party_bg").setOrigin(0));
   }
 
   private get pageCount(): number {
@@ -191,103 +183,124 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     return this.held?.kind === kind && this.held.index === index;
   }
 
+  /** Only means something while the cursor is not on a button. */
   private getPlace(): BoxPlace {
-    return this.column < PARTY_COLUMNS
-      ? { kind: "party", index: this.partyIndex }
-      : { kind: "box", index: this.boxIndex };
+    return this.side === "party"
+      ? { kind: "party", index: this.index }
+      : { kind: "box", index: this.boxOffset + this.index };
   }
+
+  // #region Drawing
 
   protected draw(): void {
     this.page = Math.min(this.page, this.pageCount - 1);
-    this.drawHeaders();
-    this.drawGrid(PARTY, PARTY_COLUMNS, 0, 0xf0a868, 0xf8d0a0, index => this.getPartyMember(index));
-    this.drawGrid(BOX, BOX_COLUMNS, PARTY_COLUMNS, 0x78c078, 0xb0e0a0, index => this.getBoxed(this.boxOffset + index));
+    this.drawParty();
+    this.drawBox();
     this.drawDetails();
-    BUTTONS.forEach(({ x, y, width, label }, index) => {
-      this.button(x, y, width, label, this.row === BUTTON_ROW && this.column === index);
+    BUTTONS.forEach((button, index) => {
+      this.add(createDarkButton(button, button.label, this.isAt("buttons", index), index === 1));
     });
   }
 
-  private drawHeaders(): void {
-    const partySize = globalScene.getPlayerParty().length;
-    this.panel(PARTY.x, 2, 90, 16, 0xc05828, 0x181828);
-    this.text(PARTY.x + 45, 10, `Party ${partySize}/${PLAYER_PARTY_MAX_SIZE}`, 60, TextStyle.MESSAGE).setOrigin(0.5);
-    this.panel(BOX.x, 2, 220, 16, 0x287848, 0x181828);
-    const title = `Box ${this.page + 1}   (${this.session.livingBox.length} Pokemon)`;
-    this.text(BOX.x + 110, 10, title, 60, TextStyle.MESSAGE).setOrigin(0.5);
-    if (this.pageCount > 1) {
-      this.image(BOX.x + 8, 10, "cursor_reverse");
-      this.image(BOX.x + 212, 10, "cursor_reverse").setFlipX(true);
-    }
+  private isAt(side: Side, index: number): boolean {
+    return this.side === side && this.index === index;
   }
 
-  private drawGrid(
-    origin: { x: number; y: number },
-    columns: number,
-    firstColumn: number,
-    fill: number,
-    light: number,
-    getOccupant: (index: number) => Occupant | null,
-  ): void {
-    this.panel(origin.x, origin.y, columns * CELL.width + 2, ROWS * CELL.height + 2, fill, 0x181828);
-    for (let index = 0; index < columns * ROWS; index++) {
-      const x = origin.x + 1 + (index % columns) * CELL.width;
-      const y = origin.y + 1 + Math.floor(index / columns) * CELL.height;
-      const isSelected = this.column === firstColumn + (index % columns) && this.row === Math.floor(index / columns);
-      this.panel(
-        x + 1,
-        y + 1,
-        CELL.width - 2,
-        CELL.height - 2,
-        isSelected ? 0xf8f8f8 : light,
-        isSelected ? 0xf83838 : fill,
-      );
+  private drawParty(): void {
+    const party = globalScene.getPlayerParty();
+    const { x, width } = PARTY;
+    this.panel(x, HEADER.y, width, HEADER.height, 0x32375a, 0x101018);
+    const title = `Party ${party.length}/${PLAYER_PARTY_MAX_SIZE}`;
+    this.text(x + width / 2, HEADER.y + 7, title, 60, TextStyle.MESSAGE).setOrigin(0.5);
 
-      const occupant = getOccupant(index);
-      if (!occupant) {
+    for (let index = 0; index < PLAYER_PARTY_MAX_SIZE; index++) {
+      const area = getSmallCardArea(index);
+      const isSelected = this.isAt("party", index);
+      const pokemon = party.at(index);
+      if (!pokemon) {
+        this.add(createPlate(area, isSelected ? "_sel" : "")).setAlpha(isSelected ? 0.8 : 0.35);
         continue;
       }
-      const icon = this.add(addSpeciesIcon(x + CELL.width / 2, y + 10, occupant.speciesId, occupant.look));
-      icon.setScale(0.75);
-      const isParty = firstColumn === 0;
-      if (this.isHeld({ kind: isParty ? "party" : "box", index: isParty ? index : this.boxOffset + index })) {
-        icon.setAlpha(0.35);
-      } else if (isSelected) {
-        globalScene.tweens.add({ targets: icon, y: y + 8.5, duration: 220, yoyo: true, repeat: -1 });
+      const isPicked = this.isHeld({ kind: "party", index });
+      this.add(createPartyCard(area, pokemon, { isSelected, isPicked }));
+      this.markNewMoves(area.x + 4, area.y + 1, pokemon.id);
+    }
+  }
+
+  private drawBox(): void {
+    const { x, y, width, height } = BOX;
+    this.panel(x - 2, HEADER.y, width + 4, y + height - HEADER.y + 1, 0x4a4a4a, 0x181818);
+    const { arrowWidth } = HEADER;
+    const middle = HEADER.y + HEADER.height / 2;
+    this.panel(x + arrowWidth, HEADER.y + 1, width - arrowWidth * 2, HEADER.height - 1, 0x94dee7, 0x39394a);
+    const title = `Box ${this.page + 1}`;
+    this.text(x + width / 2, middle - 0.5, title, 72)
+      .setOrigin(0.5)
+      .setShadowColor("#d8f8ff");
+    const count = `${this.session.livingBox.length} in all`;
+    this.text(x + width - arrowWidth - 4, middle, count, 44)
+      .setOrigin(1, 0.5)
+      .setShadowColor("#d8f8ff");
+    for (const [arrowX, isFlipped] of [
+      [x + arrowWidth / 2, false],
+      [x + width - arrowWidth / 2, true],
+    ] as const) {
+      this.image(arrowX, middle, "pokelocke_skin", "pokelocke_chevrons")
+        .setScale(isFlipped ? -1 : 1, 1)
+        .setAlpha(this.pageCount > 1 ? 1 : 0.35);
+    }
+
+    this.image(x, y, "pokelocke_skin", "pokelocke_box_wallpaper").setOrigin(0);
+    for (let index = 0; index < BOX_SIZE; index++) {
+      const isSelected = this.isAt("box", index);
+      const cell = this.getCellArea(index);
+      const occupant = this.getBoxed(this.boxOffset + index);
+      if (occupant) {
+        const iconX = cell.x + cell.width / 2;
+        const iconY = cell.y + cell.height / 2 - 1.5;
+        const icon = this.add(addSpeciesIcon(iconX, iconY, occupant.speciesId, occupant.look)).setScale(0.8);
+        if (this.isHeld({ kind: "box", index: this.boxOffset + index })) {
+          icon.setAlpha(0.35);
+        } else if (isSelected) {
+          globalScene.tweens.add({ targets: icon, y: iconY - 1.5, duration: 220, yoyo: true, repeat: -1 });
+        }
+        this.markNewMoves(cell.x + 2, cell.y, occupant.id);
       }
-      this.label(x + CELL.width / 2, y + 21, occupant.name, 48).setOrigin(0.5, 0);
-      this.label(x + CELL.width / 2, y + 28, `Lv.${occupant.level}`, 48).setOrigin(0.5, 0);
-      const held = getPokelockeHeldItemSlot(this.session, occupant.id);
-      if (held) {
-        this.image(x + CELL.width - 7, y + 17, "items", getItemFrame(held.itemId)).setScale(0.3);
-      }
-      if (getNewMoves(this.session, occupant.id).length > 0) {
-        this.label(x + 3, y + 2, "NEW", 42).setColor("#d02020");
+      if (isSelected) {
+        const { x: left, y: top, width: w, height: h } = cell;
+        this.add(globalScene.add.nineslice(left, top, "pokelocke_skin", "pokelocke_corners", w, h, 8, 8, 8, 8)) //
+          .setOrigin(0);
       }
     }
   }
 
-  /** Dark text for the light cells. */
-  private label(x: number, y: number, content: string, size: number): Phaser.GameObjects.Text {
-    return this.text(x, y, content, size, TextStyle.WINDOW_ALT).setColor("#303040").setShadowColor("#d0d8c8");
+  private getCellArea(index: number) {
+    const { x, y, columns } = BOX;
+    return { x: x + (index % columns) * CELL.width, y: y + Math.floor(index / columns) * CELL.height, ...CELL };
+  }
+
+  private markNewMoves(x: number, y: number, pokemonId: number): void {
+    if (getNewMoves(this.session, pokemonId).length > 0) {
+      this.text(x, y, "NEW", 40, TextStyle.MESSAGE).setColor("#ffe060");
+    }
   }
 
   private drawDetails(): void {
-    this.add(addWindow(2, 137, 222, 41));
+    this.add(addWindow(2, 140, 222, 38));
     const occupant = this.getSelected();
     const mover = this.held && this.getOccupant(this.held);
-    if (mover && this.row !== BUTTON_ROW) {
-      this.text(10, 144, this.describeMove(mover.name, occupant?.name), 60).setWordWrapWidth(1240);
+    if (mover && this.side !== "buttons") {
+      this.text(11, 147, this.describeMove(mover.name, occupant?.name), 60).setWordWrapWidth(1240);
       return;
     }
     if (!occupant) {
-      const isTraining = this.row === BUTTON_ROW && this.column === 0;
+      const isTraining = this.isAt("buttons", 0);
       const hint = isTraining
         ? `Rare Candies are free: raise the whole party to Lv. ${this.session.currentLevelCap}.`
-        : this.row === BUTTON_ROW
+        : this.side === "buttons"
           ? "Back to town."
           : "An empty space.";
-      this.text(10, 144, hint, 60).setWordWrapWidth(1240);
+      this.text(11, 147, hint, 60).setWordWrapWidth(1240);
       return;
     }
     const { type1, type2 } =
@@ -296,12 +309,12 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     const types = [type1, type2].filter(type => type !== null).map(getTypeName);
     const held = getPokelockeHeldItemSlot(this.session, occupant.id);
     const newMoves = getNewMoves(this.session, occupant.id).length;
-    this.heading(10, 142, `${occupant.name}  Lv. ${occupant.level}`);
-    this.text(10, 153, `${types.join("/")}   ${occupant.health}`, 54);
-    this.text(10, 163, `Held: ${held ? getPokelockeItemLabel(held.itemId) : "nothing"}`, 54);
+    this.heading(11, 144, `${occupant.name}  Lv. ${occupant.level}`);
+    this.text(11, 155, `${types.join("/")}   ${occupant.health}`, 54);
+    this.text(11, 164, `Held: ${held ? getPokelockeItemLabel(held.itemId) : "nothing"}`, 54);
     if (newMoves > 0) {
       const label = `${newMoves} new move${newMoves > 1 ? "s" : ""}!`;
-      this.highlight(216, 142, label).setOrigin(1, 0);
+      this.highlight(216, 145, label).setOrigin(1, 0);
     }
   }
 
@@ -319,19 +332,11 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
   }
 
   private getSelected(): Occupant | null {
-    return this.row === BUTTON_ROW ? null : this.getOccupant(this.getPlace());
+    return this.side === "buttons" ? null : this.getOccupant(this.getPlace());
   }
 
   private getOccupant({ kind, index }: BoxPlace): Occupant | null {
     return kind === "party" ? this.getPartyMember(index) : this.getBoxed(index);
-  }
-
-  private get partyIndex(): number {
-    return this.row * PARTY_COLUMNS + this.column;
-  }
-
-  private get boxIndex(): number {
-    return this.boxOffset + this.row * BOX_COLUMNS + this.column - PARTY_COLUMNS;
   }
 
   private getPartyMember(index: number): Occupant | null {
@@ -362,8 +367,10 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       : null;
   }
 
+  // #endregion
+  // #region Input
+
   protected press(button: Button): boolean {
-    const isOnButtons = this.row === BUTTON_ROW;
     switch (button) {
       case Button.ACTION:
         return this.confirm();
@@ -375,34 +382,53 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
         }
         this.finish({ kind: "back" });
         return true;
+    }
+    if (this.side === "buttons") {
+      return this.pressOnButtons(button);
+    }
+
+    const { columns, rows } = this.side === "party" ? PARTY : BOX;
+    const column = this.index % columns;
+    const row = Math.floor(this.index / columns);
+    switch (button) {
       case Button.UP:
-        if (isOnButtons) {
-          return this.column === 1 ? this.moveTo(0, BUTTON_ROW) : this.moveTo(COLUMNS - 1, ROWS - 1);
-        }
-        return this.row > 0 && this.moveTo(this.column, this.row - 1);
+        return row > 0 && this.moveTo(this.side, this.index - columns);
       case Button.DOWN:
-        if (isOnButtons) {
-          return this.column === 0 && this.moveTo(1, BUTTON_ROW);
-        }
-        return this.row === ROWS - 1 ? this.moveTo(0, BUTTON_ROW) : this.moveTo(this.column, this.row + 1);
+        return row < rows - 1 ? this.moveTo(this.side, this.index + columns) : this.moveTo("buttons", 0);
       case Button.LEFT:
-        if (isOnButtons) {
-          return this.moveTo(PARTY_COLUMNS - 1, ROWS - 1);
+        if (column > 0) {
+          return this.moveTo(this.side, this.index - 1);
         }
-        return this.column === 0 ? this.turnPage(-1) : this.moveTo(this.column - 1, this.row);
+        // Two rows of the party are about as high as three of the box.
+        return this.side === "box"
+          ? this.moveTo("party", Math.round(row / 2) * PARTY.columns + PARTY.columns - 1)
+          : this.turnPage(-1);
       case Button.RIGHT:
-        if (isOnButtons) {
-          return false;
+        if (column < columns - 1) {
+          return this.moveTo(this.side, this.index + 1);
         }
-        return this.column === COLUMNS - 1 ? this.turnPage(1) : this.moveTo(this.column + 1, this.row);
+        return this.side === "party" ? this.moveTo("box", row * 2 * BOX.columns) : this.turnPage(1);
+      default:
+        return false;
+    }
+  }
+
+  private pressOnButtons(button: Button): boolean {
+    switch (button) {
+      case Button.UP:
+        return this.index > 0 ? this.moveTo("buttons", 0) : this.moveTo("box", BOX_SIZE - 1);
+      case Button.DOWN:
+        return this.index === 0 && this.moveTo("buttons", 1);
+      case Button.LEFT:
+        return this.moveTo("party", PLAYER_PARTY_MAX_SIZE - 1);
       default:
         return false;
     }
   }
 
   private confirm(): boolean {
-    if (this.row === BUTTON_ROW) {
-      this.finish({ kind: this.column === 0 ? "trainAll" : "back" });
+    if (this.side === "buttons") {
+      this.finish({ kind: this.index === 0 ? "trainAll" : "back" });
       return true;
     }
     if (this.held) {
@@ -415,9 +441,9 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     return true;
   }
 
-  private moveTo(column: number, row: number): boolean {
-    this.column = column;
-    this.row = row;
+  private moveTo(side: Side, index: number): boolean {
+    this.side = side;
+    this.index = index;
     this.refresh();
     return true;
   }
@@ -432,43 +458,41 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
   }
 
   private getCells(): Hotspot[] {
-    const cells: Hotspot[] = [];
-    for (let row = 0; row < ROWS; row++) {
-      for (let column = 0; column < COLUMNS; column++) {
-        const isParty = column < PARTY_COLUMNS;
-        cells.push({
-          x: (isParty ? PARTY.x : BOX.x - PARTY_COLUMNS * CELL.width) + 1 + column * CELL.width,
-          y: PARTY.y + 1 + row * CELL.height,
-          width: CELL.width,
-          height: CELL.height,
-          selected: this.column === column && this.row === row,
-          select: () => this.moveTo(column, row),
-        });
-      }
-    }
-    return cells;
+    const toHotspot = (side: Side, index: number, area: Area): Hotspot => ({
+      ...area,
+      selected: this.isAt(side, index),
+      select: () => this.moveTo(side, index),
+    });
+    return [
+      ...Array.from({ length: PLAYER_PARTY_MAX_SIZE }, (_, index) =>
+        toHotspot("party", index, getSmallCardArea(index)),
+      ),
+      ...Array.from({ length: BOX_SIZE }, (_, index) => toHotspot("box", index, this.getCellArea(index))),
+    ];
   }
 
   public getHotspots(): Hotspot[] {
-    const buttons = BUTTONS.map(({ x, y, width }, index) => ({
+    const buttons = BUTTONS.map(({ x, y, width, height }, index) => ({
       x,
       y,
       width,
-      height: 15,
-      selected: this.row === BUTTON_ROW && this.column === index,
-      select: () => this.moveTo(index, BUTTON_ROW),
+      height,
+      selected: this.isAt("buttons", index),
+      select: () => this.moveTo("buttons", index),
     }));
     const pages = [-1, 1].map(step => ({
-      x: step < 0 ? BOX.x : BOX.x + 200,
-      y: 2,
-      width: 20,
-      height: 16,
+      x: step < 0 ? BOX.x : BOX.x + BOX.width - HEADER.arrowWidth,
+      y: HEADER.y,
+      width: HEADER.arrowWidth,
+      height: HEADER.height,
       selected: false,
       select: () => this.turnPage(step),
       direct: true,
     }));
     return [...this.getCells(), ...buttons, ...pages];
   }
+
+  // #endregion
 }
 
 function getLook(pokemon: { gender: Gender; formIndex: number; shiny: boolean; variant: number }): IconLook {

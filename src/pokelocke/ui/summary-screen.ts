@@ -8,15 +8,18 @@ import { globalScene } from "#app/global-scene";
 import { getGenderColor, getGenderSymbol } from "#data/gender";
 import { getNatureName } from "#data/nature";
 import { Button } from "#enums/buttons";
+import { MoveCategory } from "#enums/move-category";
 import { PokemonType } from "#enums/pokemon-type";
 import { getShortenedStatKey, type PermanentStat, Stat } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import { TextStyle } from "#enums/text-style";
 import type { PlayerPokemon } from "#field/pokemon";
+import type { PokemonMove } from "#moves/pokemon-move";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { createHpBar } from "#pokelocke/ui/hp-bar";
 import { addPokemonIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { MoveButton } from "#pokelocke/ui/move-button";
+import { shrinkToFit } from "#pokelocke/ui/party-card";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
 import { getHeldItem } from "#pokelocke/ui/team-column";
 import { addWindow } from "#ui/ui-theme";
@@ -27,10 +30,17 @@ import i18next from "i18next";
 const PORTRAIT = { x: 4, y: 21, width: 104, height: 155 };
 const DETAILS = { x: 111, y: 20, width: 206, height: 157 };
 const PICTURE_SIZE = 78;
+const MOVE_SLOTS = 4;
 const STATS: readonly PermanentStat[] = [Stat.ATK, Stat.DEF, Stat.SPATK, Stat.SPDEF, Stat.SPD];
 
-/** Everything about one Pokemon, with the rest of its team one button press away. */
+const ABILITY_AREA = { y: 48, height: 56 };
+const MOVES = { y: 107, columns: 2, height: 29, spacing: 31 };
+
+/** Everything about one Pokemon. Pointing at a move shows what it does. The rest of the team is one button press away. */
 export class SummaryScreen extends PokelockeScreen<void> {
+  /** The move that is pointed at, if any. */
+  private moveIndex: number | null = null;
+
   constructor(
     private readonly team: readonly PlayerPokemon[],
     /** Who is on show. */
@@ -42,7 +52,7 @@ export class SummaryScreen extends PokelockeScreen<void> {
 
   protected draw(): void {
     const pokemon = this.team[this.index];
-    this.panel(0, 0, 320, 17, 0x205048, 0x183830);
+    this.panel(0, 0, 320, 17, 0x32375a, 0x101018);
     this.image(8, 8.5, "cursor_reverse");
     this.text(16, 2.5, "Pokémon info", 66, TextStyle.MESSAGE);
     if (this.team.length > 1) {
@@ -125,6 +135,32 @@ export class SummaryScreen extends PokelockeScreen<void> {
       this.text(x + width / 2 - 1, 40, `${pokemon.getStat(stat, false)}`, 60).setOrigin(0.5);
     });
 
+    const move = this.moveIndex !== null && pokemon.moveset.at(this.moveIndex);
+    if (move) {
+      this.drawMove(pokemon, move, left, right);
+    } else {
+      this.drawAbilityAndItem(pokemon, left, right);
+    }
+
+    this.heading(left, 98, "Moves", 48);
+    this.text(right, 98, move ? "" : "Point at a move for its power", 42)
+      .setOrigin(1, 0)
+      .setAlpha(0.6);
+    for (let index = 0; index < MOVE_SLOTS; index++) {
+      const known = pokemon.moveset.at(index);
+      const { x, y, width: buttonWidth, height } = this.getMoveArea(index);
+      const content = known && {
+        name: known.getName(),
+        type: pokemon.getMoveType(known.getMove()),
+        pp: `${known.getMovePp() - known.ppUsed}/${known.getMovePp()}`,
+        isOutOfPp: known.isOutOfPp(),
+      };
+      const button = new MoveButton(x, y, buttonWidth, height, content ?? null);
+      this.add(button.setSelected(index === this.moveIndex));
+    }
+  }
+
+  private drawAbilityAndItem(pokemon: PlayerPokemon, left: number, right: number): void {
     const ability = pokemon.getAbility();
     this.heading(left, 49, "Ability", 48);
     this.highlight(left + 30, 48, ability.name, 60);
@@ -136,34 +172,48 @@ export class SummaryScreen extends PokelockeScreen<void> {
       this.image(left + 36, 91, "items", getItemFrame(heldItem)).setScale(0.45);
     }
     this.text(left + (heldItem ? 45 : 30), 86, heldItem ? getPokelockeItemLabel(heldItem) : "None", 60);
+  }
 
-    this.heading(left, 98, "Moves", 48);
-    const buttonWidth = (right - left) / 2 - 1;
-    for (let index = 0; index < 4; index++) {
-      const move = pokemon.moveset.at(index);
-      const x = left + (index % 2) * (buttonWidth + 2);
-      const y = 107 + Math.floor(index / 2) * 31;
-      const content = move && {
-        name: move.getName(),
-        type: pokemon.getMoveType(move.getMove()),
-        pp: `${move.getMovePp() - move.ppUsed}/${move.getMovePp()}`,
-        isOutOfPp: move.isOutOfPp(),
-      };
-      this.add(new MoveButton(x, y, buttonWidth, 29, content ?? null));
-    }
+  private drawMove(pokemon: PlayerPokemon, pokemonMove: PokemonMove, left: number, right: number): void {
+    const move = pokemonMove.getMove();
+    const type = PokemonType[pokemon.getMoveType(move)].toLowerCase();
+    this.image(right - 46, 53, getLocalizedSpriteKey("types"), type).setScale(0.8);
+    this.image(right - 14, 53, "categories", MoveCategory[move.category].toLowerCase()).setScale(0.8);
+    shrinkToFit(this.heading(left, 48, move.name, 66), right - left - 64);
+
+    // Moves without power or that never miss have -1 here.
+    const show = (value: number, unit = "") => (value > 0 ? `${value}${unit}` : "---");
+    const facts = [`Power  ${show(move.power)}`, `Accuracy  ${show(move.accuracy, "%")}`];
+    const width = (right - left) / facts.length;
+    facts.forEach((fact, index) => {
+      this.panel(left + index * width, 60, width - 2, 11, 0xe4e8f0, 0xa8b0c8);
+      this.text(left + (index + 0.5) * width - 1, 65.5, fact, 60).setOrigin(0.5);
+    });
+    this.text(left, 73, move.effect, 48).setWordWrapWidth((right - left) * 6);
+  }
+
+  private getMoveArea(index: number) {
+    const { y, columns, height, spacing } = MOVES;
+    const left = DETAILS.x + 8;
+    const width = (DETAILS.width - 16) / columns - 1;
+    return { x: left + (index % columns) * (width + 2), y: y + Math.floor(index / columns) * spacing, width, height };
   }
 
   protected press(button: Button): boolean {
     const { length } = this.team;
+    if (this.moveIndex !== null && button !== Button.CANCEL) {
+      return this.pressOnMove(button, this.moveIndex);
+    }
     switch (button) {
-      case Button.ACTION:
       case Button.CANCEL:
         this.finish();
         return true;
+      case Button.ACTION:
+      case Button.DOWN:
+        return this.pointAtMove(0);
       case Button.UP:
       case Button.LEFT:
         return length > 1 && this.moveTo((this.index + length - 1) % length);
-      case Button.DOWN:
       case Button.RIGHT:
         return length > 1 && this.moveTo((this.index + 1) % length);
       default:
@@ -171,15 +221,65 @@ export class SummaryScreen extends PokelockeScreen<void> {
     }
   }
 
+  private pressOnMove(button: Button, index: number): boolean {
+    const { columns } = MOVES;
+    switch (button) {
+      case Button.UP:
+        return this.pointAtMove(index >= columns ? index - columns : null);
+      case Button.DOWN:
+        return this.pointAtMove(index + columns);
+      case Button.LEFT:
+        return index % columns > 0 && this.pointAtMove(index - 1);
+      case Button.RIGHT:
+        return index % columns < columns - 1 && this.pointAtMove(index + 1);
+      default:
+        return false;
+    }
+  }
+
+  /** @returns Whether there is such a move */
+  private pointAtMove(index: number | null): boolean {
+    if (index !== null && index >= this.team[this.index].moveset.length) {
+      return false;
+    }
+    this.moveIndex = index;
+    this.refresh();
+    return true;
+  }
+
   private moveTo(index: number): boolean {
     this.index = index;
+    this.moveIndex = null;
     this.refresh();
     return true;
   }
 
   public getHotspots(): Hotspot[] {
     const back = { x: 0, y: 0, width: 110, height: 17, selected: true, select: () => {}, confirm: () => this.finish() };
-    const next = () => void this.press(Button.DOWN);
-    return [back, { x: 270, y: 0, width: 50, height: 17, selected: false, direct: true, select: next }];
+    const next = () => void this.moveTo((this.index + 1) % this.team.length);
+    const spots: Hotspot[] = [back];
+    if (this.team.length > 1) {
+      spots.push({ x: 250, y: 0, width: 70, height: 17, selected: false, direct: true, select: next });
+    }
+    // Pointing at the ability and item brings them back.
+    const above = { x: DETAILS.x, width: DETAILS.width, ...ABILITY_AREA };
+    const select = () => void this.pointAtMove(null);
+    spots.push({ ...above, selected: this.moveIndex === null, select, confirm: () => {} });
+    this.team[this.index].moveset.forEach((_, index) => {
+      spots.push({
+        ...this.getMoveArea(index),
+        selected: this.moveIndex === index,
+        select: () => this.pointAtMove(index),
+        confirm: () => {},
+      });
+    });
+    return spots;
   }
+}
+
+/** Show the summary of a Pokemon until the player is done, on top of the screen that is open. */
+export async function showSummary(pokemon: PlayerPokemon, team: readonly PlayerPokemon[] = [pokemon]): Promise<void> {
+  const screen = new SummaryScreen(team, team.indexOf(pokemon));
+  await screen.ask();
+  screen.close();
 }

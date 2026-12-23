@@ -64,8 +64,8 @@ describe("Pokelocke box", () => {
   describe("screen", () => {
     // The middle of the first party space, the first box space and an empty box space
     const PARTY_1 = [25, 40] as const;
-    const BOX_1 = [120, 40] as const;
-    const EMPTY = [210, 115] as const;
+    const BOX_1 = [140, 30] as const;
+    const EMPTY = [240, 100] as const;
     let screen: BoxScreen;
     let choice: BoxChoice | undefined;
 

@@ -17,9 +17,11 @@ import { giveItem, pickPartyMember } from "#pokelocke/town/bag-visit";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
 import { type BoxPlace, BoxScreen } from "#pokelocke/ui/box-screen";
 import { describePokemon, getSavedName } from "#pokelocke/ui/format";
-import { choose, say } from "#pokelocke/ui/menu";
+import { say } from "#pokelocke/ui/menu";
 import { MovesScreen } from "#pokelocke/ui/moves-screen";
-import { SummaryScreen } from "#pokelocke/ui/summary-screen";
+import { pickOption } from "#pokelocke/ui/option-menu";
+import { renamePokemon } from "#pokelocke/ui/rename";
+import { showSummary } from "#pokelocke/ui/summary-screen";
 
 /** Look after the party and the box until the player is done. */
 export async function visitPc(session: PokelockeSessionData): Promise<TownVisitResult> {
@@ -82,7 +84,7 @@ async function giveCandy(session: PokelockeSessionData, pokemon: PlayerPokemon):
     return "stay";
   }
   const next = pokemon.level + 1;
-  const level = await choose<number | null>(`${describePokemon(pokemon)}. Up to which level?`, [
+  const level = await pickOption<number | null>(`${describePokemon(pokemon)}. Up to which level?`, [
     { label: `Up to Lv. ${cap}`, value: cap },
     ...(next < cap ? [{ label: `Just one: Lv. ${next}`, value: next }] : []),
     { label: "Back", value: null },
@@ -103,20 +105,20 @@ async function managePartyMember(
   const newMoves = getNewMoves(session, pokemon.id).length;
   // An evolution that was stopped before can be caught up on, even at the level cap.
   const evolution = pokemon.getEvolution();
-  const action = await choose<"candy" | "evolve" | "moves" | "item" | "summary" | "move" | "lead" | "deposit" | "back">(
-    `What about ${pokemon.getNameToRender()}?`,
-    [
-      { label: "Rare Candy", value: "candy" },
-      ...(evolution ? [{ label: "Evolve", value: "evolve" } as const] : []),
-      { label: newMoves > 0 ? `Moves (${newMoves} new)` : "Moves", value: "moves" },
-      { label: "Held item", value: "item" },
-      { label: "Summary", value: "summary" },
-      { label: "Swap place", value: "move" },
-      ...(party.indexOf(pokemon) > 0 ? [{ label: "Make lead", value: "lead" } as const] : []),
-      ...(party.length > 1 ? [{ label: "Send to box", value: "deposit" } as const] : []),
-      { label: "Back", value: "back" },
-    ],
-  );
+  const action = await pickOption<
+    "candy" | "evolve" | "moves" | "item" | "summary" | "rename" | "move" | "lead" | "deposit" | "back"
+  >(`What about ${pokemon.getNameToRender()}?`, [
+    { label: "Rare Candy", value: "candy" },
+    ...(evolution ? [{ label: "Evolve", value: "evolve" } as const] : []),
+    { label: newMoves > 0 ? `Moves (${newMoves} new)` : "Moves", value: "moves" },
+    { label: "Held item", value: "item" },
+    { label: "Summary", value: "summary" },
+    { label: "Rename", value: "rename" },
+    { label: "Swap place", value: "move" },
+    ...(party.indexOf(pokemon) > 0 ? [{ label: "Make lead", value: "lead" } as const] : []),
+    ...(party.length > 1 ? [{ label: "Send to box", value: "deposit" } as const] : []),
+    { label: "Back", value: "back" },
+  ]);
 
   switch (action) {
     case "candy":
@@ -132,6 +134,9 @@ async function managePartyMember(
       break;
     case "summary":
       await showSummary(pokemon, party);
+      break;
+    case "rename":
+      await renamePokemon(pokemon);
       break;
     case "move":
       screen.pickUp({ kind: "party", index: party.indexOf(pokemon) });
@@ -193,12 +198,13 @@ function reorder<T>(list: T[], from: number, to: number): void {
 
 async function manageBoxed(session: PokelockeSessionData, index: number, screen: BoxScreen): Promise<void> {
   const isPartyFull = globalScene.getPlayerParty().length >= PLAYER_PARTY_MAX_SIZE;
-  const action = await choose<"withdraw" | "move" | "summary" | "back">(
+  const action = await pickOption<"withdraw" | "move" | "summary" | "rename" | "back">(
     `What about ${getSavedName(session.livingBox[index])}?`,
     [
       { label: isPartyFull ? "Swap into party" : "Add to party", value: "withdraw" },
       { label: "Swap place", value: "move" },
       { label: "Summary", value: "summary" },
+      { label: "Rename", value: "rename" },
       { label: "Back", value: "back" },
     ],
   );
@@ -207,6 +213,8 @@ async function manageBoxed(session: PokelockeSessionData, index: number, screen:
     const pokemon = await loadBoxPokemon(session, index);
     await showSummary(pokemon);
     pokemon.destroy();
+  } else if (action === "rename") {
+    await renamePokemon(session.livingBox[index]);
   } else if (action === "move") {
     screen.pickUp({ kind: "box", index });
   } else if (action === "withdraw") {
@@ -229,7 +237,7 @@ async function manageHeldItem(session: PokelockeSessionData, pokemon: PlayerPoke
     return say("There are no held items in your bag.");
   }
 
-  const choice = await choose<string | null>(heldLabel ? `Holding the ${heldLabel}.` : "Holding nothing.", [
+  const choice = await pickOption<string | null>(heldLabel ? `Holding the ${heldLabel}.` : "Holding nothing.", [
     ...available.map(({ itemId }) => ({
       label: `${getPokelockeItemLabel(itemId)} x${getPokelockeBagQuantity(session, itemId)}`,
       value: itemId,
@@ -253,12 +261,5 @@ export async function openMoves(
   const screen = new MovesScreen(pokemon, newMoves);
   await screen.ask();
   clearNewMoves(session, pokemon.id);
-  screen.close();
-}
-
-/** Everything about one Pokemon, with the rest of its team a button press away. */
-async function showSummary(pokemon: PlayerPokemon, team: readonly PlayerPokemon[] = [pokemon]): Promise<void> {
-  const screen = new SummaryScreen(team, team.indexOf(pokemon));
-  await screen.ask();
   screen.close();
 }
