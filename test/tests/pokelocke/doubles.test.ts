@@ -13,16 +13,16 @@ import { PokemonMove } from "#moves/pokemon-move";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { DOUBLE_GYM_BADGES } from "#pokelocke/content/gym-plan";
 import { GYM_PAIRS } from "#pokelocke/content/trainer-plan";
-import { meetDuo } from "#pokelocke/encounters/duo-encounter";
-import { answerDuo, getDuoRouteIds, getUpcomingDuo } from "#pokelocke/encounters/duo-plan";
+import { createBattleOffer } from "#pokelocke/encounters/battle-offers";
+import { meetAtEndOf } from "#pokelocke/encounters/road-encounter";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { createPlannedEnemy, getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
 import { pickSwitch } from "#pokelocke/run/boss-moves";
 import { getJourney } from "#pokelocke/run/journey";
 import { describeOpposition } from "#pokelocke/run/opposition-report";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import { endsInDoubleBattle, PokelockeNodeKind } from "#pokelocke/run/run-node";
-import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
+import { endsInDoubleBattle, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
+import { getDueEncounterNode, getPokelockeBattleSequence, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { GameManager } from "#test/framework/game-manager";
@@ -32,14 +32,18 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const SEEDS = Array.from({ length: 60 }, (_, index) => `double-${index}`);
 
-/** Go to where the pair of a route would show up: after its first trainer. */
-function goToDuo(session: PokelockeSessionData, routeId: string): void {
+/** Win everything up to the encounter at the end of a route. */
+function goToEncounter(session: PokelockeSessionData, routeId: string): PokelockeNodePlan {
   const battles = getPokelockeBattleSequence(session.generatedPlan);
-  const index = battles.findIndex(({ node, endsNode }) => node.id === routeId && endsNode);
+  const index = battles.findIndex(({ node, endsNode }) => node.id === routeId && endsNode) + 1;
   session.progress.nextBattleIndex = index;
   session.progress.settledBattleIndex = index;
   session.badges = battles.slice(0, index).filter(({ node, endsNode }) => endsNode && node.badgeNumber).length;
+  return getDueEncounterNode(session)!;
 }
+
+const getDuoRoutes = ({ generatedPlan: { nodes } }: PokelockeSessionData) =>
+  nodes.filter(({ encounter }) => encounter === "duo");
 
 describe("Pokelocke double battles", () => {
   it("are at exactly one gym, led by a pair", () => {
@@ -65,41 +69,19 @@ describe("Pokelocke double battles", () => {
   it("offer three optional pairs, one of them on the way to the double gym", () => {
     for (const seed of SEEDS) {
       const session = createInitialPokelockeSessionData(seed);
-      const { nodes } = session.generatedPlan;
-      const routes = getDuoRouteIds(session);
-      expect(new Set(routes).size, seed).toBe(3);
-      const gymIndex = nodes.findIndex(endsInDoubleBattle);
-      expect(nodes.slice(gymIndex - 2, gymIndex).some(({ id }) => routes.includes(id))).toBe(true);
-      for (const id of routes) {
-        goToDuo(session, id);
+      const routes = getDuoRoutes(session);
+      expect(routes, seed).toHaveLength(3);
+      const gym = session.generatedPlan.nodes.find(endsInDoubleBattle)!;
+      expect(routes.some(({ badges }) => badges === gym.badgeNumber! - 1)).toBe(true);
+      for (const { id } of routes) {
+        const node = goToEncounter(session, id);
+        expect(session.badges).toBe(node.badges);
         expect(session.badges).toBeGreaterThanOrEqual(2);
-        const { team, isPair } = getUpcomingDuo(session)!.opponent!;
-        expect(isPair).toBe(true);
-        const { levelCap } = nodes.find(node => node.id === id)!;
-        expect(Math.max(...team.map(member => member.level))).toBeLessThan(levelCap);
-      }
-    }
-  });
-
-  it("only become part of the run if the player agrees, and are offered once", () => {
-    for (const isAccepted of [true, false]) {
-      const session = createInitialPokelockeSessionData("answer");
-      const [id] = getDuoRouteIds(session);
-      goToDuo(session, id);
-      const before = getPokelockeBattleSequence(session.generatedPlan);
-      const duo = getUpcomingDuo(session)!;
-      answerDuo(session, duo, isAccepted);
-      expect(getUpcomingDuo(session)).toBeNull();
-
-      const after = getPokelockeBattleSequence(session.generatedPlan);
-      expect(after).toHaveLength(before.length + (isAccepted ? 1 : 0));
-      const next = after[session.progress.nextBattleIndex];
-      expect(next.step.id).toBe(isAccepted ? duo.id : before[session.progress.nextBattleIndex].step.id);
-      expect(next.endsNode).toBe(!isAccepted);
-      const { stops, current } = getJourney(session);
-      expect(stops[current]).toBe(isAccepted ? "duo" : "trainer");
-      if (isAccepted) {
-        expect(getPokelockeItemDefinition(getBattleFinds(session, next)[0].itemId)?.category).toBe("heldItem");
+        const { opponent, prize } = createBattleOffer(session, node, "duo");
+        expect(opponent!.isPair).toBe(true);
+        expect(Math.max(...opponent!.team.map(member => member.level))).toBeLessThan(node.levelCap);
+        // The Ability Capsule is the one prize that is not held.
+        expect(["heldItem", "special"]).toContain(getPokelockeItemDefinition(prize!.itemId)?.category);
       }
     }
   });
@@ -148,22 +130,22 @@ describe("Pokelocke double battles in the game", () => {
   });
 
   it("are offered on the road, but not to someone with a single Pokemon", async () => {
-    const session = prepare();
-    const [id] = getDuoRouteIds(session);
-    goToDuo(session, id);
-    const screen = { talk: vi.fn(), pick: vi.fn().mockResolvedValue(true), close: vi.fn() };
+    const screen = { talk: vi.fn(), pick: vi.fn().mockResolvedValue(true), showOffer: vi.fn(), close: vi.fn() };
     vi.spyOn(EncounterScreen, "open").mockResolvedValue(screen as unknown as EncounterScreen);
     const { scene } = game;
-    scene.getPlayerParty().push(scene.addPlayerPokemon(getPokemonSpecies(SpeciesId.EEVEE), 30));
-    await meetDuo(session);
-    expect(screen.pick).not.toHaveBeenCalled();
-
-    scene.getPlayerParty().push(scene.addPlayerPokemon(getPokemonSpecies(SpeciesId.PIDGEY), 30));
-    await meetDuo(session);
-    expect(screen.pick).toHaveBeenCalledOnce();
-    expect(getPokelockeBattleSequence(session.generatedPlan)[session.progress.nextBattleIndex].step.isOptional).toBe(
-      true,
-    );
+    for (const isPair of [false, true]) {
+      const session = prepare();
+      const node = goToEncounter(session, getDuoRoutes(session)[0].id);
+      scene.getPlayerParty().push(scene.addPlayerPokemon(getPokemonSpecies(SpeciesId.EEVEE), 30));
+      await meetAtEndOf(session, node);
+      const next = peekNextPokelockeBattle(session)!;
+      expect(next.step.isOptional).toBe(true);
+      expect(next.endsNode).toBe(true);
+      expect(!!next.step.opponent!.isPair).toBe(isPair);
+      const { stops, current } = getJourney(session);
+      expect(stops[current]).toBe(isPair ? "duo" : "trainer");
+      expect(getBattleFinds(session, next)).toEqual([next.step.prize]);
+    }
   });
 
   async function startBossDouble(

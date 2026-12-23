@@ -644,7 +644,7 @@ def journey_stops():
     palette = {
         "g": (72, 184, 88, 255), "G": (36, 120, 64, 255), "r": (232, 72, 72, 255), "R": (168, 32, 52, 255),
         "w": WHITE, "b": (88, 152, 240, 255), "y": (248, 208, 72, 255), "o": (216, 136, 40, 255),
-        "p": (150, 104, 216, 255), "P": (92, 56, 152, 255), "k": INK, "c": (128, 232, 240, 255),
+        "p": (150, 104, 216, 255), "P": (92, 56, 152, 255), "k": INK, "s": (248, 208, 168, 255), "c": (128, 232, 240, 255),
     }
     icons = [
         # Grass
@@ -667,6 +667,14 @@ def journey_stops():
         ["", " y     y", "yyy   yyy", "ywyy yywy", "yyyo oyyy", " yo   oy", "  y   y", "  o   o"],
         # Trainers in a pair
         ["", "", " rr   bb", "rrrr bbbb", "kwwk kwwk", "wwww wwww", " ww   ww"],
+        # Somebody to meet, who could be anyone
+        ["", "   www", "  wwwww", "  ww ww", "     ww", "    ww", "", "    ww"],
+        # A parent, with long hair
+        ["", "   ooo", "  ooooo", "  oskso", "  ossso", "  ossso", "  rrrrr", "  rrrrr"],
+        # An inventor, with goggles
+        ["", "   yyy", "  yyyyy", "  bbkbb", "  sssss", "   sss", "  wwwww", "  wwwww"],
+        # A traveler, with a green cap
+        ["", "   ggg", "  ggggg", " GGGGG", "  sksks", "   sss", "  bbbbb", "  bbbbb"],
         # Arrow
         ["", "", "", "  yyyyy", "   yyy", "    y"],
     ]

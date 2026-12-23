@@ -28,12 +28,14 @@ export function getCurrentPokelockeBattle(): PokelockeBattlePlan | null {
 
 export function createPlannedTrainer(plan: PokelockeTrainerPlan): Trainer {
   if (plan.isPair) {
-    return new Trainer(plan.trainerType, TrainerVariant.DOUBLE);
+    return new Trainer(plan.trainerType, TrainerVariant.DOUBLE, undefined, plan.nameKey, plan.partnerNameKey);
   }
   const config = trainerConfigs[plan.trainerType];
   return new Trainer(
     plan.trainerType,
     plan.female && config.hasGenders ? TrainerVariant.FEMALE : TrainerVariant.DEFAULT,
+    undefined,
+    plan.nameKey,
   );
 }
 

@@ -64,6 +64,13 @@ export function settlePokelockeBattle(session: PokelockeSessionData): PokelockeB
   return battle;
 }
 
+/** The node whose encounter comes next, if every battle there has been won and nobody has shown up yet. */
+export function getDueEncounterNode(session: PokelockeSessionData): PokelockeNodePlan | null {
+  const { nextBattleIndex, settledBattleIndex, metEncounterNodeIds = [] } = session.progress;
+  const last = settledBattleIndex === nextBattleIndex ? peekPreviousPokelockeBattle(session) : null;
+  return last?.endsNode && last.node.encounter && !metEncounterNodeIds.includes(last.node.id) ? last.node : null;
+}
+
 /** Whether the next battle begins a node whose town visit is still outstanding. */
 export function isTownDue(session: PokelockeSessionData): boolean {
   const next = peekNextPokelockeBattle(session);

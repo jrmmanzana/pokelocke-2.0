@@ -217,6 +217,26 @@ describe("Pokelocke catches of the last run", () => {
   });
 });
 
+describe("Pokelocke carry-over bonus", () => {
+  it("goes to every catch of the last run, unlocked or not, but never to a legendary", () => {
+    const system = createSystem();
+    system.permanentStarterUnlocks.push(SpeciesId.VULPIX);
+    recordFinishedRun(
+      system,
+      createSession("run", SpeciesId.CHARIZARD, SpeciesId.NINETALES, SpeciesId.PIDGEY, SpeciesId.MEWTWO),
+    );
+    const carried = getStarterOptions(system).filter(({ isCarriedOver }) => isCarriedOver);
+    expect(carried.map(({ speciesId }) => speciesId).sort((a, b) => a - b)).toEqual([
+      SpeciesId.CHARMANDER,
+      SpeciesId.PIDGEY,
+      SpeciesId.VULPIX,
+    ]);
+
+    recordFinishedRun(system, createSession("next", SpeciesId.SHINX));
+    expect(getStarterOptions(system).filter(({ isCarriedOver }) => isCarriedOver)).toHaveLength(1);
+  });
+});
+
 describe("Pokelocke starter list", () => {
   const filters: StarterFilters = { generation: null, type: null, show: "available", sort: "number", name: "" };
 

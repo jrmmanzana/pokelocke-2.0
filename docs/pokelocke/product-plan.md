@@ -55,6 +55,9 @@ Run-to-run progression unlocks options and information, not permanent combat pow
 starter options, shop categories, biomes, and archive knowledge. Bad unlocks include permanent stat boosts, permanent
 catch-rate boosts, permanent money multipliers, egg moves, passive buffs, or starting with multiple Pokemon.
 
+Two deliberate exceptions, from `run-variety-plan.md`: whatever was caught in the last run starts the next one with perfect
+IVs and a nature that the player picks, and the professor hands over a second Pokemon before gym 1.
+
 ### Simple Rules, Deep Decisions
 
 The MVP should prove the loop with fewer systems, not reproduce all of Pokemon. Defer EV training, nature hunting, ability

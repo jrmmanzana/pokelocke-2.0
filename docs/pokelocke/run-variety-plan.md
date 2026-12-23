@@ -6,7 +6,8 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 
 # Pokelocke Run Variety Plan
 
-Design agreed on 2026-12-23. **None of it is built yet.** `full-run.md` describes the game as it is today.
+Design agreed on 2026-12-23, and built the same day. `full-run.md` describes the result. "Today" below means before
+that.
 
 ## Goals
 

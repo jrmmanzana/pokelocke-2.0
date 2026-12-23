@@ -4,12 +4,34 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import type { PlayerPokemon } from "#field/pokemon";
 import { addPokelockeBagItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { isStoneOrCrystal } from "#pokelocke/items/item-catalog";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { PokemonData } from "#system/pokemon-data";
+
+/** Everyone who is still alive and belongs to the player, wherever they are. */
+export function countLiving({ livingBox, favor }: PokelockeSessionData): number {
+  const party = globalScene.getPlayerParty().filter(pokemon => !pokemon.isFainted());
+  return party.length + livingBox.length + (favor?.pokemon ? 1 : 0);
+}
+
+/** Whether there is an egg in the party. */
+export function hasEgg({ favor }: PokelockeSessionData): boolean {
+  return favor?.id === "egg";
+}
+
+/** How many Pokemon the player can have along. An egg takes up the place of one. */
+export function getPartyLimit(session: PokelockeSessionData): number {
+  return PLAYER_PARTY_MAX_SIZE - (hasEgg(session) ? 1 : 0);
+}
+
+/** Take a Pokemon out of the party for good, or at least until somebody brings it back. */
+export function sendAway(pokemon: PlayerPokemon): void {
+  globalScene.removePokemonFromPlayerParty(pokemon);
+}
 
 /** Move a party member into the living box. */
 export function depositPokemon(session: PokelockeSessionData, pokemon: PlayerPokemon): void {

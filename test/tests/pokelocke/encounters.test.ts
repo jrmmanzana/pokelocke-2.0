@@ -3,17 +3,19 @@ import { BiomeId } from "#enums/biome-id";
 import { GameModes } from "#enums/game-modes";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
+import { TrainerSlot } from "#enums/trainer-slot";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
+import { getItemRarity } from "#pokelocke/content/item-odds";
+import { createBattleOffer } from "#pokelocke/encounters/battle-offers";
 import {
   getOtherAbilities,
   getTutorMoves,
-  pickGiftStarters,
   pickPeddlerItems,
   pickVeteranItems,
 } from "#pokelocke/encounters/encounter-gifts";
-import { getEarlyHelpNodeId, pickRoadEncounter, ROAD_ENCOUNTERS } from "#pokelocke/encounters/encounter-plan";
-import { meetOnTheRoad, travelTowards } from "#pokelocke/encounters/road-encounter";
+import { pickRoadEncounter, ROAD_ENCOUNTERS } from "#pokelocke/encounters/encounter-plan";
+import { meetAtEndOf, meetOnTheRoad } from "#pokelocke/encounters/road-encounter";
 import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import {
   getItemEvolution,
@@ -23,8 +25,9 @@ import {
 } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { getUsualMoveLevel } from "#pokelocke/rules/move-levels";
+import { createPlannedTrainer } from "#pokelocke/run/battle-setup";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
-import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
+import { getDueEncounterNode, getPokelockeBattleSequence, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, RoadEncounterId } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
@@ -36,13 +39,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const SEEDS = Array.from({ length: 200 }, (_, index) => `road-${index}`);
 
-/** Everyone met in a run in which every encounter would be useful. */
+/** Everyone met in a run in which every person would be useful. */
 function travel(seed: string, isPossible: (id: RoadEncounterId) => boolean = () => true) {
   const session = createInitialPokelockeSessionData(seed);
   session.progress.roadEncounters = [];
   const met: { nodeId: string; id: RoadEncounterId; badges: number }[] = [];
   for (const node of session.generatedPlan.nodes) {
-    const id = pickRoadEncounter(session, node, isPossible);
+    const id = node.encounter === "person" ? pickRoadEncounter(session, node, isPossible) : null;
     if (id) {
       session.progress.roadEncounters.push({ nodeId: node.id, id });
       met.push({ nodeId: node.id, id, badges: session.badges });
@@ -53,34 +56,14 @@ function travel(seed: string, isPossible: (id: RoadEncounterId) => boolean = () 
 }
 
 describe("Pokelocke road encounters", () => {
-  it("always bring a big help before gym 2", () => {
-    for (const seed of SEEDS) {
-      const help = travel(seed).find(({ nodeId }) => nodeId === getEarlyHelpNodeId(seed));
-      expect(help?.badges, seed).toBeLessThan(2);
-      expect(ROAD_ENCOUNTERS[help!.id].isBigHelp).toBe(true);
-      // Even if hardly anybody would be of use
-      const onlyMoney = travel(seed, id => id === "richKid" || id === "nurse");
-      expect(
-        onlyMoney.some(
-          ({ nodeId }) => nodeId === getEarlyHelpNodeId(seed) || nodeId === "route-2" || nodeId === "gym-1",
-        ),
-      ).toBe(true);
-    }
-  });
-
-  it("are a treat rather than a routine, and stay within their limits", () => {
+  it("stay within their limits, and nobody shows up twice in a row", () => {
     const runs = SEEDS.map(seed => travel(seed));
-    const average = runs.reduce((total, { length }) => total + length, 0) / runs.length;
-    expect(average).toBeGreaterThan(6);
-    expect(average).toBeLessThan(11);
     for (const met of runs) {
-      for (const [index, { id, badges, nodeId }] of met.entries()) {
-        const { limit, badges: [from, to] = [0, 8] } = ROAD_ENCOUNTERS[id];
+      for (const [index, { id, badges: owned }] of met.entries()) {
+        const { limit, badges = 0 } = ROAD_ENCOUNTERS[id];
         expect(met.filter(other => other.id === id).length).toBeLessThanOrEqual(limit);
-        expect(badges).toBeGreaterThanOrEqual(from);
-        expect(badges).toBeLessThanOrEqual(to);
+        expect(owned).toBeGreaterThanOrEqual(badges);
         expect(met[index - 1]?.id).not.toBe(id);
-        expect(["route-1", "legendary", "champion"]).not.toContain(nodeId);
       }
     }
     expect(new Set(runs.flat().map(({ id }) => id)).size).toBe(Object.keys(ROAD_ENCOUNTERS).length);
@@ -90,14 +73,8 @@ describe("Pokelocke road encounters", () => {
     expect(travel("again")).toEqual(travel("again"));
   });
 
-  it("offer a new starter of each type, and items that the player does not have", () => {
+  it("offer items that the player does not have", () => {
     for (const seed of SEEDS.slice(0, 40)) {
-      const starters = pickGiftStarters(new SeededPicker(seed), [SpeciesId.BULBASAUR]);
-      expect(starters).toHaveLength(3);
-      expect(starters).not.toContain(SpeciesId.BULBASAUR);
-      const types = starters.map(speciesId => getPokemonSpecies(speciesId).type1);
-      expect(new Set(types).size).toBe(3);
-
       const session = createInitialPokelockeSessionData(seed);
       addPokelockeBagItem(session, "muscle-band", 1);
       const gifts = pickVeteranItems(new SeededPicker(seed), session);
@@ -145,19 +122,25 @@ describe("Pokelocke road encounters in the game", () => {
   }
 
   /** Meet somebody, answering their questions with these places in the list. The talking goes by on its own. */
-  async function meet(id: RoadEncounterId, ...answers: number[]) {
+  async function meet(id: RoadEncounterId | "professor", ...answers: number[]) {
     const pages: string[] = [];
     const screen = {
       talk: async (...said: string[]) => void pages.push(...said),
       pick: async (_: string, options: { value: unknown }[]) => options.at(answers.shift() ?? -1)!.value,
+      syncTeam: vi.fn(),
       close: vi.fn(),
     };
     vi.spyOn(EncounterScreen, "open").mockResolvedValue(screen as unknown as EncounterScreen);
     const node = session.generatedPlan.nodes[1];
-    const result = await meetOnTheRoad(session, node, id);
+    if (id === "professor") {
+      node.encounter = id;
+    }
+    const result = await (id === "professor" ? meetAtEndOf(session, node) : meetOnTheRoad(session, node, id));
     expect(screen.close).toHaveBeenCalled();
     expect(answers).toEqual([]);
-    expect(session.progress.roadEncounters).toContainEqual({ nodeId: node.id, id });
+    if (id !== "professor") {
+      expect(session.progress.roadEncounters).toContainEqual({ nodeId: node.id, id });
+    }
     return { result, pages };
   }
 
@@ -168,7 +151,7 @@ describe("Pokelocke road encounters in the game", () => {
     expect(party).toHaveLength(2);
     expect(party[1].level).toBe(9);
     expect(party[1].moveset.length).toBeGreaterThan(1);
-    expect(session.caughtFamilies).toContain(party[1].species.speciesId);
+    expect(session.caughtFamilies).toContain(party[1].species.getRootSpeciesId(true));
 
     while (party.length < 6) {
       addMember(SpeciesId.RATTATA, 9);
@@ -268,16 +251,56 @@ describe("Pokelocke road encounters in the game", () => {
     expect(getPokelockeItemDefinition("leaders-crest")).toMatchObject({ label: "Leader's Crest" });
   });
 
-  it("does not meet the same person twice on the way to a place", async () => {
+  it("offers battles with a prize that is worth it, and takes no for an answer", async () => {
     addMember(SpeciesId.MACHOP);
-    const node = session.generatedPlan.nodes.find(({ id }) => id === getEarlyHelpNodeId(session.runSeed))!;
-    const open = vi.spyOn(EncounterScreen, "open").mockResolvedValue({
-      talk: async () => {},
-      pick: async (_: string, options: { value: unknown }[]) => options.at(-1)!.value,
-      close: () => {},
-    } as unknown as EncounterScreen);
-    await travelTowards(session, node);
-    await travelTowards(session, node);
-    expect(open).toHaveBeenCalledTimes(1);
+    const screen = { talk: vi.fn(), pick: vi.fn(), showOffer: vi.fn(), close: vi.fn() };
+    vi.spyOn(EncounterScreen, "open").mockResolvedValue(screen as unknown as EncounterScreen);
+    for (const isAccepted of [false, true]) {
+      const [node] = session.generatedPlan.nodes;
+      node.encounter = "trainer";
+      const count = node.steps.length;
+      session.progress = { ...session.progress, nextBattleIndex: count, settledBattleIndex: count };
+      session.progress.metEncounterNodeIds = [];
+      expect(getDueEncounterNode(session)).toBe(node);
+      screen.pick.mockResolvedValue(isAccepted);
+      await meetAtEndOf(session, node);
+      expect(getDueEncounterNode(session)).toBeNull();
+      expect(node.steps).toHaveLength(count + (isAccepted ? 1 : 0));
+      expect(screen.showOffer.mock.lastCall![0].money).toBeGreaterThan(0);
+    }
+    // The name that was given is the one in the battle.
+    const [name] = vi.mocked(EncounterScreen.open).mock.lastCall!;
+    const { step } = peekNextPokelockeBattle(session)!;
+    expect(createPlannedTrainer(step.opponent!).getName(TrainerSlot.NONE, true)).toBe(name);
+    expect(getBattleFinds(session, peekNextPokelockeBattle(session)!)).toEqual([step.prize]);
+  });
+});
+
+describe("Pokelocke battle offers", () => {
+  it("get larger teams and better prizes the further from town they are", () => {
+    const sizes: number[][] = [[], [], []];
+    const isGood: number[][] = [[], [], []];
+    for (const seed of SEEDS) {
+      const run = createInitialPokelockeSessionData(seed);
+      for (const node of run.generatedPlan.nodes.filter(({ badges }) => badges !== undefined)) {
+        run.badges = node.badges!;
+        const { opponent, prize } = createBattleOffer(run, node, "trainer");
+        const { category } = getPokelockeItemDefinition(prize!.itemId)!;
+        expect(opponent!.team.every(({ level }) => level <= node.levelCap)).toBe(true);
+        const rarity = getItemRarity(prize!.itemId);
+        if (node.badges! < 2) {
+          expect(["common", "uncommon"]).toContain(rarity);
+        }
+        if (node.badges === 6) {
+          sizes[node.position!].push(opponent!.team.length);
+        }
+        isGood[node.position!].push(category === "heldItem" ? 1 : 0);
+      }
+    }
+    const average = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+    expect(average(sizes[1])).toBeGreaterThan(average(sizes[0]));
+    expect(average(sizes[2])).toBeGreaterThan(average(sizes[1]));
+    expect(average(isGood[0])).toBeGreaterThan(0.8);
+    expect(average(isGood[2])).toBeGreaterThan(average(isGood[0]));
   });
 });

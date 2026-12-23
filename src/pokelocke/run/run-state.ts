@@ -43,7 +43,7 @@ export interface PokelockeNewMove {
 
 /** Somebody to meet on the road; see `encounter-plan.ts`. */
 export type RoadEncounterId =
-  | "professor"
+  | "trader"
   | "stoneCollector"
   | "richKid"
   | "moveTutor"
@@ -51,6 +51,21 @@ export type RoadEncounterId =
   | "abilityExpert"
   | "peddler"
   | "nurse";
+
+/** Something that somebody asks for now and makes up for later; see `favors.ts`. */
+export type FavorId = "lend" | "egg" | "hurt" | "inventor";
+
+/** The favor that has yet to pay off. */
+export interface PokelockeFavor {
+  id: FavorId;
+  /** Badges the player had at the time. */
+  badges: number;
+  /** Who was lent out, and what it comes back with. */
+  pokemon?: PokemonData;
+  moveId?: MoveId;
+  /** What is in the egg. */
+  speciesId?: SpeciesId;
+}
 
 export interface PokelockeRunProgress {
   /** Index of the next battle to start. */
@@ -64,10 +79,14 @@ export interface PokelockeRunProgress {
   seenShopNodeId?: string;
   /** Routes whose catch has been counted towards achievements and eggs. */
   countedCatchRouteIds?: string[];
-  /** Who the player met on the road so far, by the node they were on the way to. Missing in older runs. */
+  /** The people the player met on the road so far, by the node at whose end they waited. */
   roadEncounters?: { nodeId: string; id: RoadEncounterId }[];
-  /** Routes whose pair of trainers has had its answer; see `duo-plan.ts`. */
-  metDuoNodeIds?: string[];
+  /** Nodes whose encounter is over, whoever it was. */
+  metEncounterNodeIds?: string[];
+  /** Whether the breeder has already helped out, which happens once at most. */
+  metBreeder?: boolean;
+  /** Favors that somebody asked for, whatever the answer was. */
+  askedFavors?: FavorId[];
   /** Whether the run was last saved between battles rather than in one. */
   inPrep: boolean;
 }
@@ -105,6 +124,7 @@ export interface PokelockeSessionData {
   livingBox: PokemonData[];
   bag: PokelockeBagEntry[];
   heldItemSlots: PokelockeHeldItemSlot[];
+  favor?: PokelockeFavor | undefined;
   /** Moves that became available since the player last looked at a Pokemon's moves. */
   newMoves?: PokelockeNewMove[];
   /** Powers received so far. Missing in older runs. */
@@ -125,6 +145,8 @@ export interface PokelockeSystemData {
   achievementProgress: Record<string, number>;
   /** Starters that won a run, and can begin the next with their hidden ability. */
   hiddenAbilityUnlocks?: SpeciesId[];
+  /** Whether the professor has explained the rules in full, which happens on the first run only. */
+  knowsRules?: boolean;
   /** Whether towns heal the party on arrival. On unless the player turned it off. */
   autoHeal?: boolean;
   /** Whether towns raise the party to the level cap on arrival. Off unless the player turned it on. */

@@ -33,8 +33,8 @@ describe("Pokelocke experience", () => {
     const queue = vi.spyOn(scene.phaseManager, "unshiftNew").mockImplementation(() => {});
     scene.applyPartyExp(100, true);
     expect(queue.mock.calls).toEqual([
-      ["ShowPartyExpBarPhase", 0, 300],
-      ["ShowPartyExpBarPhase", 3, 300],
+      ["ShowPartyExpBarPhase", 0, 375],
+      ["ShowPartyExpBarPhase", 3, 375],
     ]);
 
     // No amount of it goes past the cap

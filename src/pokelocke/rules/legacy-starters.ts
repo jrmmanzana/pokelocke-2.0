@@ -21,6 +21,8 @@ export interface PokelockeStarterOption {
   source: StarterSource;
   /** Where it comes from, or what it takes to unlock it. */
   note: string;
+  /** Whether it was caught in the last run, which gives it perfect IVs and a nature that the player picks. */
+  isCarriedOver: boolean;
 }
 
 /** Step back to the form of a species that is legal as a starter. */
@@ -35,10 +37,24 @@ export function getStarterForm(speciesId: SpeciesId): SpeciesId {
 
 /** Every species in the starter list, including those that are still locked. */
 export function getStarterOptions(system: PokelockeSystemData): PokelockeStarterOption[] {
-  return getAllStarterSpecies().map(speciesId => describeStarter(system, speciesId));
+  return getAllStarterSpecies().map(speciesId => ({
+    ...describeStarter(system, speciesId),
+    isCarriedOver: isCarriedOver(system, speciesId),
+  }));
 }
 
-function describeStarter(system: PokelockeSystemData, speciesId: SpeciesId): PokelockeStarterOption {
+/** Whether a starter was caught in the last run, in any form. Legendaries never carry over. */
+export function isCarriedOver(system: PokelockeSystemData, speciesId: SpeciesId): boolean {
+  return (
+    !isLegendary(getPokemonSpecies(speciesId))
+    && system.previousRunCaughtFamilies.some(family => getStarterForm(family) === speciesId)
+  );
+}
+
+function describeStarter(
+  system: PokelockeSystemData,
+  speciesId: SpeciesId,
+): Omit<PokelockeStarterOption, "isCarriedOver"> {
   if (defaultStarterSpecies.includes(speciesId)) {
     return { speciesId, source: "base", note: "Always available" };
   }

@@ -38,6 +38,7 @@ import {
   VETERAN_TRAINERS,
 } from "#pokelocke/content/trainer-plan";
 import { generateRoadMap } from "#pokelocke/run/roads";
+import { planRoutes, type RouteSpot } from "#pokelocke/run/route-plan";
 import {
   PokelockeNodeKind,
   type PokelockeNodePlan,
@@ -52,9 +53,8 @@ import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { generateTmStock } from "#pokelocke/town/tm-stock";
 
 /** Bump when the plan's shape changes, so that older sessions get a fresh plan instead of crashing. */
-export const POKELOCKE_PLAN_VERSION = 3;
+export const POKELOCKE_PLAN_VERSION = 4;
 
-const ROUTES_PER_GYM = 2;
 const STARTING_POKE_BALLS = 5;
 /** Leaders from this badge on Terastallize their ace. */
 const FIRST_TERA_BADGE = 5;
@@ -92,10 +92,11 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
   const evilTeam = picker.pick(EVIL_TEAMS);
 
   const nodes: PokelockeNodePlan[] = [];
+  const routes = planRoutes(picker, gymTypes.length, doubleGymIndex);
   gymTypes.forEach((gymType, gymIndex) => {
-    for (let i = 0; i < ROUTES_PER_GYM; i++) {
-      nodes.push(createRoute(picker, gymIndex, gymIndex * ROUTES_PER_GYM + i + 1, i === 0));
-    }
+    nodes.push(
+      ...routes.filter(({ badges }) => badges === gymIndex).map(route => createRoute(picker, route, evilTeam)),
+    );
     nodes.push(createGym(picker, gymType, gymIndex, gymIndex === doubleGymIndex ? gymPair : undefined));
     if (gymIndex + 1 === EVIL_TEAM_AFTER_BADGE) {
       nodes.push(createEvilTeam(picker, evilTeam));
@@ -115,14 +116,10 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
   };
 }
 
-/**
- * Put a guaranteed legendary behind the evil team's boss, after a chance to recover.
- * @returns Its place in the list of nodes
- */
-function addLegendary(nodes: PokelockeNodePlan[]): number {
+/** Put a guaranteed legendary behind the evil team's boss. */
+function addLegendary(nodes: PokelockeNodePlan[]): void {
   const index = nodes.findIndex(node => node.kind === PokelockeNodeKind.EVIL_TEAM) + 1;
-  const { biome, steps } = nodes[index - 1];
-  steps.at(-1)!.healAfter = true;
+  const { biome } = nodes[index - 1];
   nodes.splice(index, 0, {
     id: "legendary",
     kind: PokelockeNodeKind.LEGENDARY,
@@ -133,7 +130,6 @@ function addLegendary(nodes: PokelockeNodePlan[]): number {
     ...(biome === undefined ? {} : { biome }),
     steps: [{ id: "legendary-catch", kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: EVIL_TEAM_LEVEL_CAP }],
   });
-  return index;
 }
 
 function pickGymTypes(picker: SeededPicker, doubleType: PokemonType, doubleIndex: number): PokemonType[] {
@@ -152,37 +148,47 @@ function pickGymTypes(picker: SeededPicker, doubleType: PokemonType, doubleIndex
 const OPENING_WILD_LEVELS = [4, 6] as const;
 
 /** Wild Pokemon stay well below the level cap, so that catching one is not a fight for survival. */
-export function getWildLevel(routeNumber: number): number {
-  const badges = Math.floor((routeNumber - 1) / ROUTES_PER_GYM);
+export function getWildLevel(routeNumber: number, badges: number): number {
   return OPENING_WILD_LEVELS[routeNumber - 1] ?? POKELOCKE_GYM_LEVEL_CAPS[badges] - 7;
+}
+
+/** The level of the weakest trainers on a route. */
+export function getRouteLevel(badges: number, position: number): number {
+  // The routes after the first of a stretch sit slightly closer to the cap.
+  // The opening routes are gentler still, because the starter has to carry them almost alone.
+  // Later on the player has the tools to deal with trainers close to the cap.
+  return (
+    POKELOCKE_GYM_LEVEL_CAPS[badges]
+    - (position === 0 ? 6 : 5)
+    - (badges === 0 ? 1 : 0)
+    + (badges >= 5 ? 2 : badges >= 2 ? 1 : 0)
+  );
 }
 
 function createRoute(
   picker: SeededPicker,
-  badges: number,
-  routeNumber: number,
-  townBefore: boolean,
+  { number: routeNumber, badges, position, trainers, hasGrunt, encounter }: RouteSpot,
+  evilTeam: EvilTeamProfile,
 ): PokelockeNodePlan {
   const id = `route-${routeNumber}`;
   const levelCap = POKELOCKE_GYM_LEVEL_CAPS[badges];
-  // The second route of each pair sits slightly closer to the cap than the first.
-  // The opening routes are gentler still, because the starter has to carry them almost alone.
-  // Later on the player has the tools to deal with trainers close to the cap.
-  const baseLevel = levelCap - (townBefore ? 6 : 5) - (badges === 0 ? 1 : 0) + (badges >= 5 ? 2 : badges >= 2 ? 1 : 0);
+  const baseLevel = getRouteLevel(badges, position);
   const maxCost = 2 + Math.floor(badges / 2);
   const size = badges === 0 ? 1 : badges < 4 ? 2 : 3;
 
-  const createRouteTrainer = (index: number, threatBand: PokelockeThreatBand, team: number): PokelockeStepPlan => {
+  const createRouteTrainer = (index: number, isGrunt: boolean): PokelockeStepPlan => {
     // The second trainer of a route is the one to watch.
     const heldItems = index === 1 ? (badges >= 5 ? 1 : 0) : badges >= 5 ? 2 : badges >= 2 ? 1 : 0;
-    const profile =
-      badges >= 5 && picker.nextInt(2) === 0
+    const team = size + (index === 2 && badges === 0 ? 1 : 0);
+    const profile = isGrunt
+      ? { trainerType: evilTeam.grunt, types: evilTeam.types }
+      : badges >= 5 && picker.nextInt(2) === 0
         ? { trainerType: picker.pick(VETERAN_TRAINERS), types: [] }
         : picker.pick(ROUTE_TRAINERS);
-    return trainerStep(
+    const step = trainerStep(
       createTrainer(picker, {
         id: `${id}-trainer-${index}`,
-        threatBand,
+        threatBand: index === 1 ? "moderate" : "high",
         trainerType: profile.trainerType,
         types: profile.types,
         levels: Array.from({ length: team }, (_, i) => baseLevel + index - 1 + Math.floor(i / 2)),
@@ -192,19 +198,24 @@ function createRoute(
         minTotal: badges >= 5 ? 440 : 0,
       }),
     );
+    return isGrunt ? { ...step, isAmbush: true } : step;
   };
+  // Somebody who is alone on a route is the one to watch, except on the very first.
+  const trainerIndexes = trainers === 1 ? [routeNumber === 1 ? 1 : 2] : [1, 2].slice(0, trainers);
 
   return {
     id,
     kind: PokelockeNodeKind.ROUTE,
     label: `Route ${routeNumber}`,
     levelCap,
-    townBefore,
+    townBefore: position === 0,
+    badges,
+    position,
+    encounter,
     itemRewardId: `${id}-item-${picker.nextInt(getRouteItemRewardPoolSize(badges)) + 1}`,
     steps: [
-      { id: `${id}-catch`, kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: getWildLevel(routeNumber) },
-      createRouteTrainer(1, "moderate", size),
-      createRouteTrainer(2, "high", size + (badges === 0 && !townBefore ? 1 : 0)),
+      { id: `${id}-catch`, kind: PokelockeStepKind.WILD_ENCOUNTER, wildLevel: getWildLevel(routeNumber, badges) },
+      ...trainerIndexes.map((index, order) => createRouteTrainer(index, hasGrunt && order === 0)),
     ],
   };
 }
@@ -227,6 +238,8 @@ function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number,
     biome: getGymBiome(gymType),
     type: gymType,
     badgeNumber,
+    // Whoever was saved from the grunt comes back right before the hideout.
+    ...(badgeNumber === EVIL_TEAM_AFTER_BADGE ? { encounter: "friend" as const } : {}),
     steps: [
       ...[1, 2].map(index =>
         trainerStep(
@@ -314,11 +327,9 @@ function createEvilTeam(picker: SeededPicker, team: EvilTeamProfile): PokelockeN
     biome: team.biome,
     steps: [
       grunt(1, cap - 4),
-      grunt(2, cap - 4),
-      { ...boss("admin", picker.pick(team.admins), bossLevels(cap - 1, 3), 2), healAfter: true },
-      grunt(3, cap - 3),
-      grunt(4, cap - 3),
-      boss("boss", team.boss, bossLevels(cap, 5), 4),
+      { ...boss("admin", picker.pick(team.admins), bossLevels(cap - 1, 3), 2), healer: team.champion },
+      grunt(2, cap - 3),
+      { ...boss("boss", team.boss, bossLevels(cap, 5), 4), healer: team.champion },
     ],
   };
 }
@@ -486,26 +497,10 @@ export function createInitialPokelockeSessionData(seed: string): PokelockeSessio
 /** Runs that were started before a balance change get the current wild levels too. */
 function refreshWildLevels({ nodes }: PokelockeGeneratedRunPlan): void {
   const routes = nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE);
-  for (const [index, { steps }] of routes.entries()) {
+  for (const [index, { steps, badges = 0 }] of routes.entries()) {
     for (const step of steps.filter(({ kind }) => kind === PokelockeStepKind.WILD_ENCOUNTER)) {
-      step.wildLevel = getWildLevel(index + 1);
+      step.wildLevel = getWildLevel(index + 1, badges);
     }
-  }
-}
-
-/** Give runs from before the guaranteed legendary one as well, unless they are already past it. */
-function addMissingLegendary({ generatedPlan: { nodes }, progress, bag }: PokelockeSessionData): void {
-  if (nodes.some(node => node.kind === PokelockeNodeKind.LEGENDARY)) {
-    return;
-  }
-  const index = addLegendary(nodes);
-  const battlesBefore = nodes.slice(0, index).reduce((total, { steps }) => total + steps.length, 0);
-  if (progress.nextBattleIndex > battlesBefore) {
-    progress.nextBattleIndex++;
-    progress.settledBattleIndex++;
-  } else if (progress.settledBattleIndex === battlesBefore) {
-    // The boss was beaten back when there was no Master Ball to win.
-    bag.push({ itemId: "master-ball", quantity: 1 });
   }
 }
 
@@ -516,7 +511,6 @@ function addMissingLegendary({ generatedPlan: { nodes }, progress, bag }: Pokelo
 export function upgradePokelockeSession(session: PokelockeSessionData): PokelockeSessionData {
   if (session.generatedPlan?.version === POKELOCKE_PLAN_VERSION) {
     refreshWildLevels(session.generatedPlan);
-    addMissingLegendary(session);
     return session;
   }
   console.warn("Pokelocke session uses an old plan format; restarting it from the first town.");

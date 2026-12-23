@@ -73,6 +73,8 @@ export interface EvilTeamProfile {
   grunt: TrainerType;
   admins: readonly TrainerType[];
   boss: TrainerType;
+  /** The champion who comes to help against them. */
+  champion: TrainerType;
   types: readonly PokemonType[];
   biome: BiomeId;
 }
@@ -83,6 +85,7 @@ export const EVIL_TEAMS: readonly EvilTeamProfile[] = [
     grunt: TrainerType.ROCKET_GRUNT,
     admins: [TrainerType.ARCHER, TrainerType.ARIANA, TrainerType.PROTON, TrainerType.PETREL],
     boss: TrainerType.ROCKET_BOSS_GIOVANNI_1,
+    champion: TrainerType.LANCE,
     types: [PokemonType.POISON, PokemonType.GROUND, PokemonType.DARK],
     biome: BiomeId.SLUM,
   },
@@ -91,6 +94,7 @@ export const EVIL_TEAMS: readonly EvilTeamProfile[] = [
     grunt: TrainerType.MAGMA_GRUNT,
     admins: [TrainerType.TABITHA, TrainerType.COURTNEY],
     boss: TrainerType.MAXIE,
+    champion: TrainerType.STEVEN,
     types: [PokemonType.FIRE, PokemonType.GROUND, PokemonType.DARK],
     biome: BiomeId.VOLCANO,
   },
@@ -99,6 +103,7 @@ export const EVIL_TEAMS: readonly EvilTeamProfile[] = [
     grunt: TrainerType.AQUA_GRUNT,
     admins: [TrainerType.MATT, TrainerType.SHELLY],
     boss: TrainerType.ARCHIE,
+    champion: TrainerType.WALLACE,
     types: [PokemonType.WATER, PokemonType.POISON, PokemonType.DARK],
     biome: BiomeId.SEABED,
   },
@@ -107,6 +112,7 @@ export const EVIL_TEAMS: readonly EvilTeamProfile[] = [
     grunt: TrainerType.GALACTIC_GRUNT,
     admins: [TrainerType.JUPITER, TrainerType.MARS, TrainerType.SATURN],
     boss: TrainerType.CYRUS,
+    champion: TrainerType.CYNTHIA,
     types: [PokemonType.PSYCHIC, PokemonType.STEEL, PokemonType.DARK],
     biome: BiomeId.LABORATORY,
   },

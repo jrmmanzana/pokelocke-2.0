@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import type { MoveId } from "#enums/move-id";
 import type { PlayerPokemon } from "#field/pokemon";
@@ -12,7 +11,7 @@ import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeld
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { clearNewMoves, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canMakeUseOf } from "#pokelocke/rules/power-gifts";
-import { depositPokemon, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
+import { depositPokemon, getPartyLimit, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { giveItem, pickPartyMember } from "#pokelocke/town/bag-visit";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
@@ -180,7 +179,9 @@ export async function movePokemon(session: PokelockeSessionData, from: BoxPlace,
   if (partyIndex < party.length && boxIndex < session.livingBox.length) {
     return swapWithBox(session, partyIndex, boxIndex);
   }
-  if (from.kind === "box") {
+  if (from.kind === "box" && party.length >= getPartyLimit(session)) {
+    await say("The egg takes up the last place in your party.");
+  } else if (from.kind === "box") {
     await withdrawPokemon(session, boxIndex);
   } else if (party.length > 1) {
     deposit(session, party[partyIndex]);
@@ -198,7 +199,7 @@ function reorder<T>(list: T[], from: number, to: number): void {
 }
 
 async function manageBoxed(session: PokelockeSessionData, index: number, screen: BoxScreen): Promise<void> {
-  const isPartyFull = globalScene.getPlayerParty().length >= PLAYER_PARTY_MAX_SIZE;
+  const isPartyFull = globalScene.getPlayerParty().length >= getPartyLimit(session);
   const action = await pickOption<"withdraw" | "move" | "summary" | "rename" | "back">(
     `What about ${getSavedName(session.livingBox[index])}?`,
     [

@@ -61,15 +61,17 @@ export function getRouteItemRewardPoolSize(badges: number): number {
   return REWARD_POOLS[getStage(badges)].length;
 }
 
-/** Look up a reward from an id of the form `route-<route number>-item-<pool index>`. */
-export function getPokelockeRouteItemReward(rewardId: string): PokelockeRouteItemReward | null {
-  const match = rewardId.match(/^route-(\d+)-item-(\d+)$/);
+/**
+ * Look up a reward from an id of the form `route-<route number>-item-<pool index>`.
+ * @param badges - Badges the player has on that route
+ */
+export function getPokelockeRouteItemReward(rewardId: string, badges: number): PokelockeRouteItemReward | null {
+  const match = rewardId.match(/^route-\d+-item-(\d+)$/);
   if (!match) {
     return null;
   }
 
-  const badges = Math.floor((Number(match[1]) - 1) / 2);
-  const entry = REWARD_POOLS[getStage(badges)][Number(match[2]) - 1];
+  const entry = REWARD_POOLS[getStage(badges)][Number(match[1]) - 1];
   if (!entry) {
     return null;
   }

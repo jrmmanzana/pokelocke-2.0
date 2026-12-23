@@ -4,8 +4,10 @@ import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
-import { meetDuo } from "#pokelocke/encounters/duo-encounter";
-import { travelTowards } from "#pokelocke/encounters/road-encounter";
+import { getParting, meetAmbush } from "#pokelocke/encounters/ambush";
+import { settleFavor } from "#pokelocke/encounters/favors";
+import { meetHealer } from "#pokelocke/encounters/helpers";
+import { meetAtEndOf } from "#pokelocke/encounters/road-encounter";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
@@ -18,6 +20,7 @@ import { recordCatches, recordClearedNode } from "#pokelocke/rules/unlocks";
 import { buryFaintedPokemon } from "#pokelocke/run/living-box";
 import { endsInDoubleBattle, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
 import {
+  getDueEncounterNode,
   isPokelockeRunComplete,
   isTownDue,
   isWildStep,
@@ -32,6 +35,13 @@ import { FieldKitScreen } from "#pokelocke/ui/field-kit-screen";
 import { getTypeName, say } from "#pokelocke/ui/menu";
 import { RouteScreen } from "#pokelocke/ui/route-screen";
 import { announceUnlocks } from "#pokelocke/ui/unlocks";
+
+function describeBattle({ node, step }: PokelockeBattlePlan): string {
+  if (step.isOptional) {
+    return step.opponent?.isPair ? "Double battle" : "Battle";
+  }
+  return node.label;
+}
 
 /**
  * Runs between Pokelocke battles: settles the last one, then leads the player
@@ -55,6 +65,9 @@ export class PokelockeTransitionPhase extends Phase {
     const settled = settlePokelockeBattle(session);
     if (settled) {
       await this.settle(session, settled);
+      if (settled.step.healer !== undefined) {
+        await meetHealer(session, settled.node, settled.step);
+      }
       if (settled.step.healAfter) {
         await say("The way ahead is quiet. Your party takes a moment to recover.");
         phaseManager.unshiftNew("PartyHealPhase", true);
@@ -70,34 +83,33 @@ export class PokelockeTransitionPhase extends Phase {
       return this.end();
     }
 
-    const upcoming = peekNextPokelockeBattle(session)!;
-    const isLeavingForNode =
-      upcoming.step === upcoming.node.steps[0] && (isTownDue(session) || !upcoming.node.townBefore);
-    if (isLeavingForNode && !isPractice() && (await travelTowards(session, upcoming.node)) === "left") {
+    const lastNode = getDueEncounterNode(session);
+    if (lastNode && (await meetAtEndOf(session, lastNode)) === "left") {
       phaseManager.unshiftNew("PokelockeTransitionPhase");
       return this.end();
     }
 
     if (isTownDue(session)) {
+      await settleFavor(session);
       this.recallParty();
       phaseManager.unshiftNew("PokelockeTownPhase", "arrive");
       phaseManager.unshiftNew("PokelockeTransitionPhase");
       return this.end();
     }
 
-    if (!isPractice()) {
-      await meetDuo(session);
-    }
     const next = peekNextPokelockeBattle(session)!;
     const startsNode = next.step === next.node.steps[0];
     if (!(startsNode && next.node.townBefore)) {
       // Items cannot be used in battle, so this is the chance to patch up when there is no town in between.
-      const kit = new FieldKitScreen(session, `Next: ${next.step.isOptional ? "Double battle" : next.node.label}`);
+      const kit = new FieldKitScreen(session, `Next: ${describeBattle(next)}`);
       await kit.ask();
       kit.close();
     }
     if (startsNode) {
       await this.enterNode(session, next.node);
+    }
+    if (next.step.isAmbush) {
+      await meetAmbush(session, next.step);
     }
 
     phaseManager.pushNew("NewBattlePhase", true);
@@ -118,6 +130,9 @@ export class PokelockeTransitionPhase extends Phase {
 
     if (isWildStep(battle)) {
       await this.claimRouteItem(session, battle.node);
+    }
+    if (battle.step.isAmbush) {
+      await say(getParting(session));
     }
     for (const find of getBattleFinds(
       session,
@@ -173,7 +188,7 @@ export class PokelockeTransitionPhase extends Phase {
 
   private async claimRouteItem(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {
     const { claimedRouteItemRewardIds } = session.progress;
-    const reward = node.itemRewardId ? getPokelockeRouteItemReward(node.itemRewardId) : null;
+    const reward = node.itemRewardId ? getPokelockeRouteItemReward(node.itemRewardId, node.badges ?? 0) : null;
     if (!reward || claimedRouteItemRewardIds.includes(reward.id)) {
       return;
     }

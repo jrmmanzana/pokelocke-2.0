@@ -25,6 +25,16 @@ export enum PokelockeStepKind {
   TRAINER_BATTLE = "trainerBattle",
 }
 
+/**
+ * Who waits at the end of a node:
+ * - `trainer` and `duo` offer a battle that can be turned down
+ * - `person` is somebody with something to give, sell or trade
+ * - `professor` offers a Pokemon
+ * - `favor` asks for something now, and makes up for it later
+ * - `parent`, `inventor` and `friend` are people who come back to return a favor
+ */
+export type EncounterKind = "trainer" | "duo" | "person" | "professor" | "favor" | "parent" | "inventor" | "friend";
+
 export type PokelockeThreatBand = "moderate" | "high" | "veryHigh" | "boss";
 
 export interface PokelockeTeamMember {
@@ -44,6 +54,9 @@ export interface PokelockeTrainerPlan {
   female: boolean;
   /** Two trainers who fight side by side, in a double battle. They take turns owning the team members. */
   isPair?: boolean;
+  /** Locale keys of their names, for those who introduced themselves before the battle. */
+  nameKey?: string;
+  partnerNameKey?: string | undefined;
   typeHint?: PokemonType;
   team: PokelockeTeamMember[];
 }
@@ -56,8 +69,13 @@ export interface PokelockeStepPlan {
   wildLevel?: number;
   /** Fully heal the party once this battle is won. */
   healAfter?: boolean;
-  /** A battle that the player agreed to, for a better prize. */
+  /** Somebody who shows up once this battle is won, to heal the party. */
+  healer?: TrainerType;
+  /** A battle that the player agreed to, for a prize that was named beforehand. */
   isOptional?: boolean;
+  prize?: { itemId: string; quantity: number };
+  /** Somebody who attacks out of nowhere, and has something to say about it. */
+  isAmbush?: boolean;
 }
 
 export interface PokelockeNodePlan {
@@ -69,6 +87,12 @@ export interface PokelockeNodePlan {
   /** Whether the player gets a town visit before this node. */
   townBefore: boolean;
   steps: PokelockeStepPlan[];
+  /** Who the player runs into once every battle here is won. */
+  encounter?: EncounterKind;
+  /** Badges the player has by then. Only for routes. */
+  badges?: number;
+  /** How many routes there are between the last town and this one. Only for routes. */
+  position?: number;
   /** Fixed arena. Routes use {@linkcode selectedBiome} instead. */
   biome?: BiomeId;
   /** Only in runs from before there were roads between the places. */

@@ -1,0 +1,126 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import { allAbilities } from "#data/data-lists";
+import { SpeciesId } from "#enums/species-id";
+import { evolveTo, getTeamLevel, joinTeam, pickGiftPokemon } from "#pokelocke/encounters/gift-pokemon";
+import { countLiving } from "#pokelocke/run/living-box";
+import { PokelockeNodeKind, type PokelockeNodePlan, type PokelockeStepPlan } from "#pokelocke/run/run-node";
+import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { SeededPicker } from "#pokelocke/run/seeded-picker";
+import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
+import { getTypeName } from "#pokelocke/ui/menu";
+import { withScreen } from "#pokelocke/ui/scene-change";
+import { trainerConfigs } from "#trainers/trainer-config";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
+
+/** With this many living Pokemon or fewer, the player gets one more. */
+const FEW_POKEMON = 3;
+/** They cannot attack before level 15, so nobody has to face the first routes with just one of them. */
+const HELPLESS_STARTERS: readonly SpeciesId[] = [SpeciesId.MAGIKARP, SpeciesId.FEEBAS];
+
+export const PROFESSOR_SPRITE = "scientist_m";
+
+export function isHelpless(speciesId: SpeciesId): boolean {
+  return HELPLESS_STARTERS.includes(speciesId);
+}
+
+/** Let the player pick one of three Pokemon, one of which is good against the next gym. */
+export async function offerPokemon(
+  session: PokelockeSessionData,
+  screen: EncounterScreen,
+  message: string,
+  isEvolved: boolean,
+): Promise<void> {
+  await screen.talk(message);
+  const gym = getNextChallenge(session)!;
+  const level = getTeamLevel();
+  const picker = new SeededPicker(`${session.runSeed}-${gym.id}-gift`);
+  const candidates = pickGiftPokemon(picker, session.caughtFamilies, gym.type!, gym.levelCap, speciesId =>
+    isEvolved ? evolveTo(speciesId, level) : speciesId,
+  );
+  const speciesId = await screen.pick(
+    "Which one would you like?",
+    candidates.map(candidate => {
+      const species = getPokemonSpecies(candidate);
+      const { name, description } = allAbilities[species.ability1];
+      const types = [species.type1, species.type2].filter(type => type !== null).map(getTypeName);
+      return {
+        label: species.getName(),
+        value: candidate,
+        species: candidate,
+        description: `${types.join("/")} type, with ${name}: ${description}`,
+      };
+    }),
+  );
+  const { name, isInBox } = await joinTeam(session, speciesId, level);
+  screen.syncTeam();
+  globalScene.playSound("item_fanfare");
+  await screen.talk(`You received ${name}!${isInBox ? " Your party is full, so it is waiting in the box." : ""}`);
+}
+
+/** The professor catches up before gym 1. */
+export async function meetProfessor(session: PokelockeSessionData): Promise<void> {
+  const type = getTypeName(getNextChallenge(session)!.type!);
+  await withScreen(
+    () => EncounterScreen.open("Professor", PROFESSOR_SPRITE),
+    screen =>
+      offerPokemon(
+        session,
+        screen,
+        `Phew, caught you! The gym ahead uses ${type} types. Take one of these along!`,
+        false,
+      ),
+  );
+}
+
+/** Whether somebody should help out a player who is about to face a gym with hardly any Pokemon. Once per run. */
+export function needsBreeder(session: PokelockeSessionData): boolean {
+  return (
+    !session.progress.metBreeder
+    && session.badges > 0
+    && peekNextPokelockeBattle(session)?.node.kind === PokelockeNodeKind.GYM
+    && countLiving(session) <= FEW_POKEMON
+  );
+}
+
+export async function meetBreeder(session: PokelockeSessionData): Promise<void> {
+  session.progress.metBreeder = true;
+  await withScreen(
+    () => EncounterScreen.open("Pokemon Breeder", "breeder_f"),
+    screen =>
+      offerPokemon(
+        session,
+        screen,
+        "Is that all you have left? You cannot face a gym like this. Take one of mine!",
+        true,
+      ),
+  );
+}
+
+/** A champion looks after the party in the hideout of the evil team. */
+export async function meetHealer(
+  session: PokelockeSessionData,
+  node: PokelockeNodePlan,
+  step: PokelockeStepPlan,
+): Promise<void> {
+  const config = trainerConfigs[step.healer!];
+  const isOver = step === node.steps.at(-1);
+  const { evilTeamName } = session.generatedPlan;
+  await withScreen(
+    () => EncounterScreen.open(config.name, config.getSpriteKey()),
+    async screen => {
+      await screen.talk(
+        isOver
+          ? `You did it! ${evilTeamName} kept a legendary Pokemon in the chamber behind here. Rest up, then go and see!`
+          : `I am ${config.name}. I came to stop ${evilTeamName}, but you beat me to it! Let me patch up your team.`,
+      );
+      await screen.healTeam();
+    },
+  );
+}

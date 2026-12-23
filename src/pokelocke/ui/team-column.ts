@@ -11,8 +11,10 @@ import { TextStyle } from "#enums/text-style";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { hasPokelockeOccupiedHeldItemSlot } from "#pokelocke/items/held-item-bridge";
+import { hasEgg } from "#pokelocke/run/living-box";
 import { addPokemonIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { addTextObject } from "#ui/text";
+import type { Hotspot } from "#ui/utils/hotspots";
 
 const TILE = { width: 25, height: 12 };
 const TILE_SPACING = 13.4;
@@ -88,6 +90,22 @@ export class TeamColumn extends Phaser.GameObjects.Container {
     return true;
   }
 
+  /** The arrow as something to click on a screen that this column is on. Goes above everything else there. */
+  public getArrowHotspot(): Hotspot {
+    return {
+      x: this.x + this.arrow.x - 1,
+      y: this.y + this.arrow.y - 4,
+      width: ARROW.width + 5,
+      height: ARROW.height + 8,
+      selected: false,
+      direct: true,
+      select: () => {
+        this.isExpanded = !this.isExpanded;
+        this.sync(this.battleIndex);
+      },
+    };
+  }
+
   /**
    * Redraw if anything about the team changed. Cheap enough to call on every frame.
    * @param isDouble - Whether to leave room for a second opponent
@@ -117,7 +135,8 @@ export class TeamColumn extends Phaser.GameObjects.Container {
         ].join(),
       )
       .join(";");
-    const state = `${isDouble}|${this.isExpanded}|${members}`;
+    const isWithEgg = !!globalScene.pokelocke && hasEgg(globalScene.pokelocke);
+    const state = `${isDouble}|${this.isExpanded}|${isWithEgg}|${members}`;
     if (state !== this.drawn) {
       this.drawn = state;
       this.removeAll(true);
@@ -134,12 +153,23 @@ export class TeamColumn extends Phaser.GameObjects.Container {
           this.drawTile(pokemon, left, y);
         }
       });
+      if (isWithEgg) {
+        const y = top + Math.floor(team.length / columns) * TILE_SPACING;
+        this.drawEgg((team.length % columns) * spacing, y, width);
+      }
       if (this.canExpand && team.length > 0) {
         const height = Math.ceil(team.length / columns) * TILE_SPACING;
         const usedColumns = Math.min(team.length, columns);
         this.drawArrow((usedColumns - 1) * spacing + width + 1, top + (height - ARROW.height) / 2);
       }
     }
+  }
+
+  private drawEgg(left: number, y: number, width: number): void {
+    this.add([
+      globalScene.add.rectangle(left, y, width, TILE.height, 0x282838, 0.8).setOrigin(0).setStrokeStyle(1, 0x181828),
+      globalScene.add.image(left + width / 2, y + TILE.height / 2, "egg_icons", "egg_0").setScale(0.4),
+    ]);
   }
 
   private drawArrow(x: number, y: number): void {

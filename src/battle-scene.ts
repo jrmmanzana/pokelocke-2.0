@@ -115,7 +115,7 @@ import {
 } from "#pokelocke/run/battle-setup";
 import { consumeNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
-import { JOURNEY_STRIP_HEIGHT, JOURNEY_STRIP_WIDTH, JourneyStrip } from "#pokelocke/ui/journey-strip";
+import { JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { TeamColumn } from "#pokelocke/ui/team-column";
 import { expSpriteKeys } from "#sprites/sprite-keys";
 import { hasExpSprite } from "#sprites/sprite-utils";
@@ -601,7 +601,7 @@ export class BattleScene extends SceneBase {
       .setOrigin(1, 0.5)
       .setVisible(false);
 
-    this.journeyStrip = new JourneyStrip(319 - JOURNEY_STRIP_WIDTH, 1 - this.scaledCanvas.height) //
+    this.journeyStrip = new JourneyStrip(319, 1 - this.scaledCanvas.height, { align: "right" }) //
       .setName("journey-strip")
       .setVisible(false);
     this.teamColumn = new TeamColumn(1, 51 - this.scaledCanvas.height, true) //
@@ -2312,7 +2312,7 @@ export class BattleScene extends SceneBase {
     const enemyModifierCount = this.enemyModifiers.filter(m => m.isIconVisible()).length;
     // Opponents keep what they hold to themselves in a Nuzlocke, and the journey is shown in place of the icons.
     const iconsHeight = this.gameMode?.isNuzlockeRoguelite
-      ? JOURNEY_STRIP_HEIGHT + 1
+      ? JourneyStrip.HEIGHT + 1
       : enemyModifierCount
         ? enemyModifierCount <= 12
           ? 15
@@ -2877,8 +2877,7 @@ export class BattleScene extends SceneBase {
     this.validateAchvs(MoneyAchv);
   }
 
-  getWaveMoneyAmount(moneyMultiplier: number): number {
-    const waveIndex = this.currentBattle.waveIndex;
+  getWaveMoneyAmount(moneyMultiplier: number, waveIndex = this.currentBattle.waveIndex): number {
     const waveSetIndex = Math.ceil(waveIndex / 10) - 1;
     const moneyValue =
       Math.pow((waveSetIndex + 1 + (0.75 + (((waveIndex - 1) % 10) + 1) / 10)) * 100, 1 + 0.005 * waveSetIndex)

@@ -76,6 +76,7 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
   private readonly places: readonly Place[];
   /** What can be caught at each of the places. */
   private readonly odds: readonly TypeOdds[][];
+  private readonly team = new TeamColumn(3, 34, true);
 
   constructor(
     private readonly session: PokelockeSessionData,
@@ -86,16 +87,15 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
     this.whereabouts = getWhereabouts(session);
     this.places = placeTags(getRouteChoices(session, node), this.whereabouts);
     this.drawRoads();
-    const team = new TeamColumn(3, 34);
-    team.sync(session.progress.nextBattleIndex);
-    this.root.add(team);
+    this.team.sync(session.progress.nextBattleIndex);
+    this.root.add(this.team);
     this.odds = this.places.map(({ biome }) => getOdds(session, node, biome));
   }
 
   protected draw(): void {
     this.panel(0, 0, 320, 17, 0x283850, 0x181828);
     this.text(8, 3, `${this.node.label}: where to?`, 66, TextStyle.SUMMARY_GOLD);
-    this.add(new JourneyStrip(129, 2.5).show(this.session));
+    this.add(new JourneyStrip(94, 2.5, { maxWidth: 126 }).show(this.session));
     const challenge = getNextChallenge(this.session);
     if (challenge) {
       const type = challenge.type === undefined ? "" : ` (${getTypeName(challenge.type)})`;
@@ -113,6 +113,8 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
     this.heading(10, 144, place.name);
     this.text(310, 145, "One catch here. Chance of each type:", 50).setOrigin(1, 0);
     this.drawOdds(this.odds[this.cursor]);
+    // Folded out, it covers part of the map.
+    this.root.bringToTop(this.team);
   }
 
   private drawOdds(odds: readonly TypeOdds[]): void {
@@ -221,7 +223,7 @@ export class RouteScreen extends PokelockeScreen<BiomeId> {
       height: y + 3 - (pinY - PIN.height - 2),
       ...getState(index),
     }));
-    return [...tags, ...pins];
+    return [...tags, ...pins, this.team.getArrowHotspot()];
   }
 }
 

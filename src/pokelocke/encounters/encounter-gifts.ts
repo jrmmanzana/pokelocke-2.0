@@ -4,12 +4,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { defaultStarterSpecies } from "#app/constants";
 import { allMoves } from "#data/data-lists";
 import { AbilityId } from "#enums/ability-id";
 import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
-import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { rollItem } from "#pokelocke/content/item-odds";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
@@ -19,26 +17,16 @@ import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import type { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { getHeldItemStock } from "#pokelocke/town/shop-inventory";
 
-/** Grass, Fire and Water, in the order of the list of starters. */
-const STARTER_TYPES = 3;
 const VETERAN_ITEMS = 3;
 const PEDDLER_ITEMS = 5;
 /** Peddlers charge this share of the usual price. */
 const PEDDLER_DISCOUNT = 0.6;
 const TUTOR_MOVES = 5;
-/** Tutors teach moves that a Pokemon would normally learn up to this many levels later. */
 const TUTOR_HEAD_START = 6;
 
 /** A sum that feels like a lot at that point of the run. */
 export function getRichGift(badges: number): number {
   return badges < 2 ? 3000 : badges < 5 ? 5000 : 8000;
-}
-
-/** One starter of each type that the player does not have yet. */
-export function pickGiftStarters(picker: SeededPicker, owned: readonly SpeciesId[]): SpeciesId[] {
-  return Array.from({ length: STARTER_TYPES }, (_, type) =>
-    defaultStarterSpecies.filter((speciesId, index) => index % STARTER_TYPES === type && !owned.includes(speciesId)),
-  ).flatMap(pool => picker.pickUnique(pool, 1));
 }
 
 function pickNewItems(picker: SeededPicker, session: PokelockeSessionData, count: number): string[] {
@@ -116,15 +104,18 @@ function rateMove(pokemon: PlayerPokemon, moveId: MoveId): number {
   );
 }
 
-/** The best moves that a tutor can teach a Pokemon of this level, best first. */
-export function getTutorMoves(pokemon: PlayerPokemon): MoveId[] {
+/**
+ * The best moves that a tutor can teach a Pokemon of this level, best first.
+ * @param headStart - How many levels later the Pokemon would normally learn them, at most
+ */
+export function getTutorMoves(pokemon: PlayerPokemon, headStart = TUTOR_HEAD_START): MoveId[] {
   const known = new Set([...pokemon.moveset.map(move => move.moveId), ...getSpareMoves(pokemon)]);
   return [...new Set(pokemon.compatibleTms)]
     .filter(
       moveId =>
         !known.has(moveId)
         && !allMoves[moveId].name.endsWith(" (N)")
-        && getUsualMoveLevel(moveId) <= pokemon.level + TUTOR_HEAD_START,
+        && getUsualMoveLevel(moveId) <= pokemon.level + headStart,
     )
     .sort((a, b) => rateMove(pokemon, b) - rateMove(pokemon, a) || a - b)
     .slice(0, TUTOR_MOVES);

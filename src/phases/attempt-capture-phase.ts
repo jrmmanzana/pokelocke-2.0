@@ -21,6 +21,7 @@ import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonHeldItemModifier } from "#modifiers/modifier";
 import { PokemonPhase } from "#phases/pokemon-phase";
 import { spendPokelockePokeball } from "#pokelocke/items/pokeball-bag";
+import { getPartyLimit } from "#pokelocke/run/living-box";
 import { recordPokelockeRouteCatch } from "#pokelocke/run/route-catch-ledger";
 import { achvs } from "#system/achv";
 import { PokemonData } from "#system/pokemon-data";
@@ -432,7 +433,7 @@ export class AttemptCapturePhase extends PokemonPhase {
   private async catchForPokelocke(pokemon: EnemyPokemon, removePokemon: () => void, end: () => void): Promise<void> {
     const party = globalScene.getPlayerParty();
     const session = globalScene.pokelocke!;
-    if (party.length < PLAYER_PARTY_MAX_SIZE) {
+    if (party.length < getPartyLimit(session)) {
       const newPokemon = pokemon.addToParty(this.pokeballType)!;
       removePokemon();
       newPokemon.leaveField(true, true, false);

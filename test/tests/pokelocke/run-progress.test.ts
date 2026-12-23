@@ -1,6 +1,7 @@
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import {
   consumeNextPokelockeBattle,
+  getDueEncounterNode,
   getNextChallenge,
   getPokelockeBattleSequence,
   isPokelockeRunComplete,
@@ -19,18 +20,30 @@ function winBattles(session: PokelockeSessionData, count: number): void {
   }
 }
 
+/** Win everything up to a node, turning down every offer on the way. */
+function goTo(session: PokelockeSessionData, nodeId: string): void {
+  while (peekNextPokelockeBattle(session)!.node.id !== nodeId) {
+    winBattles(session, 1);
+    const node = getDueEncounterNode(session);
+    if (node) {
+      session.progress.metEncounterNodeIds = [...(session.progress.metEncounterNodeIds ?? []), node.id];
+    }
+  }
+}
+
 describe("Pokelocke run progress", () => {
   it("orders battles by node and numbers them from one", () => {
     const { generatedPlan } = createInitialPokelockeSessionData("sequence");
     const sequence = getPokelockeBattleSequence(generatedPlan);
 
-    expect(sequence.slice(0, 4).map(battle => battle.step.id)).toEqual([
+    expect(sequence.slice(0, 5).map(battle => battle.step.id)).toEqual([
       "route-1-catch",
       "route-1-trainer-1",
-      "route-1-trainer-2",
       "route-2-catch",
+      "route-2-trainer-2",
+      "gym-1-trainer-1",
     ]);
-    expect(sequence.slice(0, 3).map(isWildStep)).toEqual([true, false, false]);
+    expect(sequence.slice(0, 3).map(isWildStep)).toEqual([true, false, true]);
     expect(sequence.map(battle => battle.waveIndex)).toEqual(sequence.map((_, index) => index + 1));
     expect(sequence.at(-1)?.node.id).toBe("champion");
   });
@@ -55,24 +68,35 @@ describe("Pokelocke run progress", () => {
     expect(settlePokelockeBattle(session)).toBeNull();
   });
 
-  it("offers one town visit before a route pair and one before each gym", () => {
+  it("offers one town visit before a stretch of routes and one before each gym", () => {
     const session = createInitialPokelockeSessionData("town");
     expect(isTownDue(session)).toBe(true);
     session.progress.visitedTownNodeIds.push("route-1");
     expect(isTownDue(session)).toBe(false);
 
-    winBattles(session, 3);
-    expect(peekNextPokelockeBattle(session)?.node.id).toBe("route-2");
+    goTo(session, "route-2");
     expect(isTownDue(session)).toBe(false);
 
-    winBattles(session, 3);
-    expect(peekNextPokelockeBattle(session)?.node.id).toBe("gym-1");
+    goTo(session, "gym-1");
     expect(isTownDue(session)).toBe(true);
+  });
+
+  it("has an encounter at the end of every route, once", () => {
+    const session = createInitialPokelockeSessionData("encounter");
+    winBattles(session, 1);
+    expect(getDueEncounterNode(session)).toBeNull();
+    consumeNextPokelockeBattle(session);
+    expect(getDueEncounterNode(session)).toBeNull();
+    settlePokelockeBattle(session);
+    expect(getDueEncounterNode(session)?.id).toBe("route-1");
+    session.progress.metEncounterNodeIds = ["route-1"];
+    expect(getDueEncounterNode(session)).toBeNull();
   });
 
   it("awards a badge only once the leader is beaten", () => {
     const session = createInitialPokelockeSessionData("badge");
-    winBattles(session, 8);
+    goTo(session, "gym-1");
+    winBattles(session, 2);
     expect(session.badges).toBe(0);
     winBattles(session, 1);
     expect(session.badges).toBe(1);
@@ -81,7 +105,7 @@ describe("Pokelocke run progress", () => {
   it("points at the next gym from anywhere on the way there", () => {
     const session = createInitialPokelockeSessionData("challenge");
     expect(getNextChallenge(session)?.id).toBe("gym-1");
-    winBattles(session, 9);
+    goTo(session, "route-3");
     expect(getNextChallenge(session)?.id).toBe("gym-2");
   });
 

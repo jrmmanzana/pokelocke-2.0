@@ -13,8 +13,8 @@ import { SeededPicker } from "#pokelocke/run/seeded-picker";
 
 /** Chance, in percent, that the wild Pokemon of a late route is a legendary. */
 export const ROAMING_CHANCE = 10;
-/** Roaming legendaries appear on routes this deep into the run: after gym 5. */
-const FIRST_ROAMING_ROUTE = 11;
+/** Roaming legendaries appear on routes this deep into the run. */
+const FIRST_ROAMING_BADGE = 5;
 
 /** Leaves out the unfinished ones, such as Cosmog and Type: Null. */
 const MIN_TOTAL = 570;
@@ -40,11 +40,8 @@ export function getLegendaryEncounter(
   const { node, step } = battle;
   const picker = new SeededPicker(`${session.runSeed}-${step.id}-legendary`);
   const isGuaranteed = node.kind === PokelockeNodeKind.LEGENDARY;
-  if (!isGuaranteed) {
-    const routeNumber = node.kind === PokelockeNodeKind.ROUTE ? Number(node.id.split("-")[1]) : 0;
-    if (routeNumber < FIRST_ROAMING_ROUTE || picker.nextInt(100) >= ROAMING_CHANCE) {
-      return null;
-    }
+  if (!isGuaranteed && ((node.badges ?? 0) < FIRST_ROAMING_BADGE || picker.nextInt(100) >= ROAMING_CHANCE)) {
+    return null;
   }
   const maxTotal = isGuaranteed ? MAX_TOTAL : MAX_ROAMING_TOTAL;
   const pool = allSpecies.filter(

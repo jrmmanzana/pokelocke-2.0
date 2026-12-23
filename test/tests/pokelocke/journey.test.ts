@@ -2,10 +2,11 @@ import { getGameMode } from "#app/game-mode";
 import { BiomeId } from "#enums/biome-id";
 import { GameModes } from "#enums/game-modes";
 import { SpeciesId } from "#enums/species-id";
-import { getJourney } from "#pokelocke/run/journey";
+import { countStopsAhead, getJourney } from "#pokelocke/run/journey";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import {
   consumeNextPokelockeBattle,
+  getDueEncounterNode,
   getPokelockeBattleSequence,
   isTownDue,
   isWildStep,
@@ -24,6 +25,13 @@ describe("Pokelocke journey", () => {
     const { stops } = getJourney(session);
     const visited: number[] = [];
     while (peekNextPokelockeBattle(session)) {
+      const node = getDueEncounterNode(session);
+      if (node) {
+        const { current } = getJourney(session);
+        expect(["encounter", "friend"]).toContain(stops[current]);
+        visited.push(current);
+        session.progress.metEncounterNodeIds = [...(session.progress.metEncounterNodeIds ?? []), node.id];
+      }
       if (isTownDue(session)) {
         const { current } = getJourney(session);
         expect(stops[current]).toBe("town");
@@ -51,7 +59,21 @@ describe("Pokelocke journey", () => {
     expect(count("eliteFour")).toBe(4);
     expect([count("evilTeam"), count("legendary"), count("champion")]).toEqual([1, 1, 1]);
     const battles = getPokelockeBattleSequence(session.generatedPlan).length;
-    expect(stops).toHaveLength(battles + count("town"));
+    expect(stops).toHaveLength(battles + count("town") + count("encounter") + count("friend"));
+    expect(count("encounter")).toBe(16);
+  });
+
+  it("shows everything up to the next town, and at the end up to the Champion", () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const { stops } = getJourney(createInitialPokelockeSessionData(`ahead-${seed}`));
+      stops.forEach((_, current) => {
+        const last = current + countStopsAhead(stops, current);
+        expect(stops.slice(current + 1, last)).not.toContain("town");
+        expect(last === stops.length - 1 || stops[last] === "town").toBe(true);
+        // It has to fit on the screen
+        expect(last - current).toBeLessThanOrEqual(11);
+      });
+    }
   });
 });
 
@@ -91,7 +113,7 @@ describe("Pokelocke team column", () => {
     column.sync(2);
     expect(column["order"]).toEqual(ids.toReversed());
 
-    // Folded out by its arrow, which only the column in battle has
+    // Folded out by its arrow, where it has one
     expect(column.clickArrow(28, 20)).toBe(false);
     const battleColumn = new TeamColumn(0, 0, true);
     battleColumn.sync(1);

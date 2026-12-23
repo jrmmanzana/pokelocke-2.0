@@ -95,7 +95,7 @@ export class FieldKitScreen extends PokelockeScreen<void> {
 
     this.panel(0, 0, 320, 18, 0x32375a, 0x101018);
     this.text(8, 3, "Catch your breath", 72, TextStyle.SUMMARY_GOLD);
-    this.add(new JourneyStrip(129, 3).show(this.session));
+    this.add(new JourneyStrip(94, 3, { maxWidth: 126 }).show(this.session));
     this.text(312, 4, this.nextUp, 60, TextStyle.MESSAGE).setOrigin(1, 0);
 
     globalScene.getPlayerParty().forEach((pokemon, index) => this.drawPokemon(pokemon, index));

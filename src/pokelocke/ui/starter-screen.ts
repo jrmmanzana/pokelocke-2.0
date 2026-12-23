@@ -79,6 +79,10 @@ const SORT_NAMES: Readonly<Record<StarterFilters["sort"], string>> = {
 const FILTERS: readonly FilterId[] = ["generation", "type", "show", "sort", "name"];
 const FILTER_WIDTH = 42;
 
+function isFromLastRun({ source, isCarriedOver }: PokelockeStarterOption): boolean {
+  return source !== "locked" && (source === "legacy" || isCarriedOver);
+}
+
 export function filterStarters(
   options: readonly PokelockeStarterOption[],
   { generation, type, show, sort, name }: StarterFilters,
@@ -101,8 +105,8 @@ export function filterStarters(
   } else if (sort === "stats") {
     matches.sort((a, b) => getPokemonSpecies(b.speciesId).baseTotal - getPokemonSpecies(a.speciesId).baseTotal);
   }
-  // Whatever the last run unlocked for a while should be hard to miss.
-  return [...matches.filter(o => o.source === "legacy"), ...matches.filter(o => o.source !== "legacy")];
+  // Whatever the last run brought for a while should be hard to miss.
+  return [...matches.filter(o => isFromLastRun(o)), ...matches.filter(o => !isFromLastRun(o))];
 }
 
 type StarterChoice =
@@ -252,7 +256,8 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
   private drawGrid(): void {
     this.panel(GRID.x - 1, GRID.y - 1, COLUMNS * CELL + 1, ROWS * CELL + 1, 0x205c80, 0x203048);
     const first = this.scroll * COLUMNS;
-    this.shown.slice(first, first + COLUMNS * ROWS).forEach(({ speciesId, source }, index) => {
+    this.shown.slice(first, first + COLUMNS * ROWS).forEach((option, index) => {
+      const { speciesId, source } = option;
       const x = GRID.x + (index % COLUMNS) * CELL;
       const y = GRID.y + Math.floor(index / COLUMNS) * CELL;
       const isSelected = this.filterCursor === null && first + index === this.cursor;
@@ -263,6 +268,9 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
       const icon = this.add(addSpeciesIcon(x + 9, y + 8, speciesId).setScale(0.55));
       if (source === "locked") {
         icon.setTint(0x506070).setAlpha(isSelected ? 1 : 0.8);
+      }
+      if (isFromLastRun(option) && option.isCarriedOver) {
+        this.add(globalScene.add.star(x + 14.5, y + 3.5, 5, 1.5, 3.2, 0xf8d858)).setStrokeStyle(0.6, 0x705010);
       }
     });
     if (this.shown.length === 0) {
@@ -289,7 +297,8 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
 
     const { speciesId, source, note } = option;
     const species = getPokemonSpecies(speciesId);
-    this.text(113, 155, SOURCE_NAMES[source], 48, TextStyle.SUMMARY_GOLD);
+    const bonus = isFromLastRun(option) && option.isCarriedOver ? ". Perfect IVs, and you pick its nature" : "";
+    this.text(113, 155, `${SOURCE_NAMES[source]}${bonus}`, 48, TextStyle.SUMMARY_GOLD);
     // Up to two lines
     this.text(113, 162, note, 48, TextStyle.MESSAGE).setWordWrapWidth(1220).setLineSpacing(-6);
     this.text(9, 7, `No. ${`${speciesId % 2000}`.padStart(4, "0")}`, 54, TextStyle.MESSAGE);

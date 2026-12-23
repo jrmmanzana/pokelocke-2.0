@@ -55,9 +55,16 @@ const SUPPLIES: readonly (readonly [itemId: string, quantity: number][])[] = [
   ],
 ];
 
+/** Something useful for the road, for that stage of the run. */
+export function pickSupplies(picker: SeededPicker, badges: number): PokelockeFind {
+  const [itemId, quantity] = picker.pick(SUPPLIES[badges < 2 ? 0 : badges < 5 ? 1 : 2]);
+  return { itemId, quantity };
+}
+
 /**
  * What winning a trainer battle yields: supplies, or a held item the player does not have yet.
- * Leaders, bosses and trainers in optional battles always give an item, with better odds of a rare one.
+ * Leaders and bosses always give an item, with better odds of a rare one.
+ * In optional battles, the prize was agreed on beforehand.
  * The boss of the evil team also gives up a Master Ball, just in time for the legendary.
  * Trainers may give up an evolution item instead, but only one of `evolutionItems`, so that it never goes to waste.
  * The same goes for `powerItems`, which are for the battle powers of the run.
@@ -83,9 +90,11 @@ function getBattleFind(
   if (step.kind !== PokelockeStepKind.TRAINER_BATTLE || node.kind === PokelockeNodeKind.CHAMPION) {
     return null;
   }
+  if (step.prize) {
+    return step.prize;
+  }
   const picker = new SeededPicker(`${session.runSeed}-${step.id}-find`);
-  const isBoss =
-    step.isOptional || (endsNode && (node.kind === PokelockeNodeKind.GYM || node.kind === PokelockeNodeKind.EVIL_TEAM));
+  const isBoss = endsNode && (node.kind === PokelockeNodeKind.GYM || node.kind === PokelockeNodeKind.EVIL_TEAM);
   const isRoute = node.kind === PokelockeNodeKind.ROUTE;
 
   // Has a picker of its own, so that everything else stays the same whether or not there is anyone to evolve.
@@ -105,6 +114,5 @@ function getBattleFind(
       return { itemId, quantity: 1 };
     }
   }
-  const [itemId, quantity] = picker.pick(SUPPLIES[session.badges < 2 ? 0 : session.badges < 5 ? 1 : 2]);
-  return { itemId, quantity };
+  return pickSupplies(picker, session.badges);
 }

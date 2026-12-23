@@ -13,6 +13,7 @@ import { TextStyle } from "#enums/text-style";
 import { getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { getNewMoves } from "#pokelocke/rules/move-pool";
+import { getPartyLimit, hasEgg } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getSavedName } from "#pokelocke/ui/format";
 import { addSpeciesIcon, type IconLook } from "#pokelocke/ui/icons";
@@ -210,7 +211,7 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     const party = globalScene.getPlayerParty();
     const { x, width } = PARTY;
     this.panel(x, HEADER.y, width, HEADER.height, 0x32375a, 0x101018);
-    const title = `Party ${party.length}/${PLAYER_PARTY_MAX_SIZE}`;
+    const title = `Party ${party.length}/${getPartyLimit(this.session)}`;
     this.text(x + width / 2, HEADER.y + 7, title, 60, TextStyle.MESSAGE).setOrigin(0.5);
 
     for (let index = 0; index < PLAYER_PARTY_MAX_SIZE; index++) {
@@ -218,7 +219,13 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
       const isSelected = this.isAt("party", index);
       const pokemon = party.at(index);
       if (!pokemon) {
-        this.add(createPlate(area, isSelected ? "_sel" : "")).setAlpha(isSelected ? 0.8 : 0.35);
+        const isEgg = index === PLAYER_PARTY_MAX_SIZE - 1 && hasEgg(this.session);
+        this.add(createPlate(area, isSelected ? "_sel" : "")).setAlpha(isSelected ? 0.8 : isEgg ? 0.6 : 0.35);
+        if (isEgg) {
+          const middle = area.y + area.height / 2;
+          this.image(area.x + area.width / 2 - 14, middle, "egg_icons", "egg_0").setScale(0.7);
+          this.text(area.x + area.width / 2 - 2, middle, "Egg", 60, TextStyle.MESSAGE).setOrigin(0, 0.5);
+        }
         continue;
       }
       const isPicked = this.isHeld({ kind: "party", index });
