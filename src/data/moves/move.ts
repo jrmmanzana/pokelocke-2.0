@@ -11039,6 +11039,10 @@ export function initMoves() {
       .attr(CopyTypeAttr),
     new AttackMove(MoveId.RETALIATE, PokemonType.NORMAL, MoveCategory.PHYSICAL, 70, 100, 5, -1, 0, 5) //
       .attr(MovePowerMultiplierAttr, (user, _target, _move) => {
+        // Movesets are also made up before there is a battle, as for a practice team.
+        if (!globalScene.currentBattle) {
+          return 1;
+        }
         const turn = globalScene.currentBattle.turn;
         const lastPlayerFaint = globalScene.currentBattle.playerFaintsHistory.at(-1);
         const lastEnemyFaint = globalScene.currentBattle.enemyFaintsHistory.at(-1);

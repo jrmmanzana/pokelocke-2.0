@@ -1,9 +1,13 @@
 import { getGameMode } from "#app/game-mode";
+import { allMoves } from "#data/data-lists";
 import { BiomeId } from "#enums/biome-id";
 import { GameModes } from "#enums/game-modes";
+import { MoveId } from "#enums/move-id";
+import { SpeciesId } from "#enums/species-id";
 import { endPractice, isPractice, setUpPractice } from "#pokelocke/practice";
 import { isTownDue, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import { GameManager } from "#test/framework/game-manager";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -54,6 +58,14 @@ describe("Pokelocke practice", () => {
     await scene.gameData.tryClearSession(0);
     expect(write).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("can make up a moveset with Retaliate before there is a battle", () => {
+    const { scene } = game;
+    scene.currentBattle = null!;
+    const pokemon = scene.addPlayerPokemon(getPokemonSpecies(SpeciesId.STOUTLAND), 60);
+    expect(() => allMoves[MoveId.RETALIATE].calculateBattlePower(pokemon, pokemon)).not.toThrow();
+    expect(() => pokemon.generateAndPopulateMoveset()).not.toThrow();
   });
 
   it("repeats a team from its seed", async () => {
