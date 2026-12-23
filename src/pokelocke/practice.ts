@@ -93,6 +93,11 @@ export function isPractice(): boolean {
   return activeGoal !== null;
 }
 
+/** Allow saving again. The game itself only leaves practice with a page reload, but tests share their state. */
+export function endPractice(): void {
+  activeGoal = null;
+}
+
 /** The practice run that the page address asks for. It is only reported once, so that a reload leads to the title. */
 export function takePracticeRequest(): { goal: PracticeGoal; seed: string } | null {
   if (!canPractice) {
@@ -145,6 +150,8 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<P
   const { nodes } = session.generatedPlan;
   session.progress.nextBattleIndex = start;
   session.progress.settledBattleIndex = start;
+  // Nobody is on the road in practice.
+  session.progress.metEncounterNodeIds = nodes.map(({ id }) => id);
   const badges = nodes.slice(0, nodes.indexOf(node)).filter(({ badgeNumber }) => badgeNumber !== undefined).length;
   session.badges = badges;
   session.currentLevelCap = node.levelCap;

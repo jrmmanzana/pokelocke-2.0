@@ -1,11 +1,11 @@
 import { getGameMode } from "#app/game-mode";
 import { BiomeId } from "#enums/biome-id";
 import { GameModes } from "#enums/game-modes";
-import { isPractice, setUpPractice } from "#pokelocke/practice";
+import { endPractice, isPractice, setUpPractice } from "#pokelocke/practice";
 import { isTownDue, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import { GameManager } from "#test/framework/game-manager";
 import Phaser from "phaser";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("Pokelocke practice", () => {
   let phaserGame: Phaser.Game;
@@ -20,6 +20,9 @@ describe("Pokelocke practice", () => {
     game.scene.gameMode = getGameMode(GameModes.NUZLOCKE_ROGUELITE);
     game.scene.newArena(BiomeId.GRASS);
   });
+
+  // Other test files may run in the same process, and they expect the game to save.
+  afterEach(endPractice);
 
   const getTeam = () => game.scene.getPlayerParty().map(p => [p.species.speciesId, ...p.moveset.map(m => m.moveId)]);
 
