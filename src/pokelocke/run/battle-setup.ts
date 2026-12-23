@@ -5,14 +5,19 @@
  */
 
 import { globalScene } from "#app/global-scene";
+import { MoveCategory } from "#enums/move-category";
+import { Nature } from "#enums/nature";
 import { TrainerSlot } from "#enums/trainer-slot";
 import { TrainerVariant } from "#enums/trainer-variant";
 import type { EnemyPokemon } from "#field/pokemon";
 import { Trainer } from "#field/trainer";
+import { PokemonMove } from "#moves/pokemon-move";
+import { buildCompetitiveSet } from "#pokelocke/content/competitive-sets";
 import { getLegendaryEncounter, isLegendary } from "#pokelocke/content/legendaries";
 import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
-import type { PokelockeTrainerPlan } from "#pokelocke/run/run-node";
+import { PokelockeNodeKind, type PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { type PokelockeBattlePlan, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
+import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { trainerConfigs } from "#trainers/trainer-config";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
@@ -59,6 +64,9 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
         if (teraType !== undefined) {
           enemy.teraType = teraType;
         }
+        if (hasCompetitiveSet(battle, index)) {
+          giveCompetitiveSet(enemy, `${globalScene.pokelocke?.runSeed}-${opponent.id}-${index}-set`);
+        }
       } else {
         enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0]);
       }
@@ -66,6 +74,63 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
     (battle.waveIndex << 4) + index,
   );
   return enemy!;
+}
+
+/** The aces of gym leaders and everyone in the League fight with real competitive sets. */
+export function hasCompetitiveSet({ node, step }: PokelockeBattlePlan, index: number): boolean {
+  const { opponent } = step;
+  if (opponent?.threatBand !== "boss") {
+    return false;
+  }
+  switch (node.kind) {
+    case PokelockeNodeKind.ELITE_FOUR:
+    case PokelockeNodeKind.CHAMPION:
+      return true;
+    case PokelockeNodeKind.GYM:
+      // Aces come last, and each leader of a pair has one.
+      return index >= opponent.team.length - (opponent.isPair ? 2 : 1);
+    default:
+      return false;
+  }
+}
+
+/** Without a set that suits its level, a Pokemon keeps the moves that it was created with. */
+function giveCompetitiveSet(enemy: EnemyPokemon, seed: string): void {
+  const picker = new SeededPicker(seed);
+  const set = buildCompetitiveSet(enemy, picker);
+  if (!set) {
+    return;
+  }
+  enemy.moveset = set.moves.map(moveId => new PokemonMove(moveId));
+
+  const { ability1, ability2, abilityHidden } = enemy.getSpeciesForm(true);
+  const abilities = [ability1, ability2, abilityHidden];
+  const options = set.abilities.filter(ability => abilities.includes(ability));
+  if (options.length > 0) {
+    enemy.abilityIndex = abilities.indexOf(picker.pick(options));
+  }
+
+  const categories = new Set(enemy.moveset.map(move => move.getMove().category));
+  const isPhysical = categories.has(MoveCategory.PHYSICAL);
+  if (isPhysical !== categories.has(MoveCategory.SPECIAL)) {
+    const isFast = set.role.startsWith("Fast") || set.role === "Setup Sweeper";
+    enemy.setNature(isPhysical ? (isFast ? Nature.JOLLY : Nature.ADAMANT) : isFast ? Nature.TIMID : Nature.MODEST);
+  }
+}
+
+/** Items are planned before the moves are known, so swap those that would do nothing. */
+function getSuitableItem(itemId: string, enemy: EnemyPokemon): string {
+  const categories = enemy.moveset.map(move => move.getMove().category);
+  if (itemId === "assault-vest" && categories.includes(MoveCategory.STATUS)) {
+    return "leftovers";
+  }
+  if (itemId === "muscle-band" && !categories.includes(MoveCategory.PHYSICAL)) {
+    return "wise-glasses";
+  }
+  if (itemId === "wise-glasses" && !categories.includes(MoveCategory.SPECIAL)) {
+    return "muscle-band";
+  }
+  return itemId;
 }
 
 function createWildPokemon(battle: PokelockeBattlePlan, level: number): EnemyPokemon {
@@ -89,10 +154,15 @@ function createWildPokemon(battle: PokelockeBattlePlan, level: number): EnemyPok
 
 /** Give planned enemies their held items. Wild Pokemon never carry any. */
 export function addPlannedEnemyItems(): void {
-  const team = getCurrentPokelockeBattle()?.step.opponent?.team ?? [];
+  const battle = getCurrentPokelockeBattle();
+  const team = battle?.step.opponent?.team ?? [];
   team.forEach((member, index) => {
     const enemy = globalScene.getEnemyParty()[index];
-    const modifier = member.heldItemId && enemy ? createHeldItemModifier(member.heldItemId, enemy) : null;
+    if (!battle || !member.heldItemId || !enemy) {
+      return;
+    }
+    const itemId = hasCompetitiveSet(battle, index) ? getSuitableItem(member.heldItemId, enemy) : member.heldItemId;
+    const modifier = createHeldItemModifier(itemId, enemy);
     if (modifier) {
       globalScene.addEnemyModifier(modifier, true, true);
     }

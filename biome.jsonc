@@ -45,7 +45,9 @@
       "!!*.css",
       "!!*.html",
       // this file is too big
-      "!src/data/balance/tm-species-map.ts"
+      "!src/data/balance/tm-species-map.ts",
+      // Generated, with one species per line
+      "!src/pokelocke/data"
     ]
   },
   "assist": {

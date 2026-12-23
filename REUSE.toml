@@ -68,6 +68,12 @@ SPDX-FileCopyrightText = "2026 Pokelocke contributors"
 SPDX-License-Identifier = "AGPL-3.0-only"
 
 [[annotations]]
+path = "src/pokelocke/data/competitive-sets.json" # Imported by scripts/pokelocke/import-competitive-sets.js
+precedence = "override"
+SPDX-FileCopyrightText = "2011-2026 Guangcong Luo and other contributors http://pokemonshowdown.com/"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "favicon.ico"                        # Created by Gonstar (Paid Commission)
 SPDX-FileCopyrightText = "2024 Gonstar"
 SPDX-License-Identifier = "CC-BY-NC-SA-4.0"

@@ -6,7 +6,9 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 
 # Competitive Sets Plan
 
-Design discussed on 2026-12-23. Not built yet. This is for the normal game, and comes before `pvp-plan.md`, which reuses it.
+Design discussed on 2026-12-23. Built so far: the data (section 2), the level check (section 3), and sets for gym aces, the
+Elite Four and the Champion. Still to do: guarantees for standard gym sets (section 4), the Champion's team (section 5) and
+the AI (section 6). This is for the normal game, and comes before `pvp-plan.md`, which reuses it.
 Points marked *(proposal)* were suggested but not explicitly agreed.
 
 ## Goal

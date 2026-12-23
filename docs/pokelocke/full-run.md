@@ -61,6 +61,17 @@ Opponents never cheat. Every decision they take runs inside `withVisibleInfo` (`
 human opponent could not know: exact stats, held items, unrevealed abilities, moves not used yet and the action the player
 just picked. They never look at the rest of the player's party.
 
+### Competitive sets
+
+The aces of gym leaders, the Elite Four and the Champion get real sets from Pokemon Showdown's Random Battles
+(`content/competitive-sets.ts`), with moves, ability and nature. They are chosen when the battle starts (`run/battle-setup.ts`),
+always the same for a run. A move has to be allowed at the level (`rules/move-levels.ts`); one that is too early is swapped for a
+weaker one of its type. A Pokemon without a set that suits its level keeps its generated moves. That is nearly everybody at gym
+1, under half at gym 4 and hardly anybody from gym 6 on. Support sets are a last resort, because the AI cannot play them yet.
+
+`scripts/pokelocke/import-competitive-sets.js` makes `data/competitive-sets.json` from a pinned version of Showdown.
+`COVERAGE_REPORT=1 pnpm test:silent test/tests/pokelocke/competitive-sets.test.ts` counts who has a set at every gym.
+
 ### Double battles
 
 One gym per run, the 4th, 5th or 6th, has a pair of leaders (`GYM_PAIRS`). A pair of trainers offers a double battle at the
