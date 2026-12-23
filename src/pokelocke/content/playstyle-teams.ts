@@ -11,7 +11,7 @@ import type { SpeciesId } from "#enums/species-id";
 import { Stat } from "#enums/stat";
 import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
-import { canLearnMove, getSpeciesSets, isMoveAllowed } from "#pokelocke/content/competitive-sets";
+import { canLearnMove, getSpeciesSets, isMoveAllowed, tradesUser } from "#pokelocke/content/competitive-sets";
 import { getFinalForm } from "#pokelocke/content/species-pools";
 import { getWantedMoves, PLAYSTYLES, type Playstyle, type PlaystyleId, WEATHER_USES } from "#pokelocke/run/playstyles";
 import type { SeededPicker } from "#pokelocke/run/seeded-picker";
@@ -121,10 +121,12 @@ export function teachPlaystyle(
     if (wanted !== undefined) {
       enemy.abilityIndex = abilities.indexOf(wanted);
       if (weather.setters.includes(wanted)) {
+        dropSacrifices(enemy);
         return;
       }
     }
   }
+  dropSacrifices(enemy);
   // A real set is fine as it is, except that whoever comes out first has a job to do.
   if (hasSet && (!isLead || style.leadMoves.length === 0)) {
     return;
@@ -133,6 +135,20 @@ export function teachPlaystyle(
   for (const list of hasSet ? wantedMoves.slice(0, 1) : wantedMoves) {
     teachOneOf(enemy, picker, list, wantedMoves.flat());
   }
+}
+
+/** Explosion and the like have to stay rare, so bosses know the strongest other attack that they can have instead. */
+function dropSacrifices(enemy: EnemyPokemon): void {
+  const kept = enemy.moveset.filter(pokemonMove => !tradesUser(pokemonMove.getMove()));
+  if (kept.length === enemy.moveset.length) {
+    return;
+  }
+  const [best] = enemy
+    .getLevelMoves(1, true, false, true)
+    .map(([, moveId]) => allMoves[moveId])
+    .filter(move => isAttack(move) && isMoveAllowed(enemy, move.id) && kept.every(({ moveId }) => moveId !== move.id))
+    .sort((a, b) => b.power - a.power || a.id - b.id);
+  enemy.moveset = [...kept, ...(best ? [new PokemonMove(best.id)] : [])];
 }
 
 function teachOneOf(
@@ -162,9 +178,8 @@ function teachOneOf(
   }
 
   const attacks = moves.filter(isAttack);
-  // Whoever has a job to do should not blow itself up instead.
   const rate = (other: Move) =>
-    isAttack(other) && !other.hasAttr("SacrificialAttr")
+    isAttack(other)
       ? other.power * (enemy.isOfType(other.type) ? 1.5 : 1) * (other.accuracy < 0 ? 1 : other.accuracy / 100)
       : 0;
   const [worst] = moves

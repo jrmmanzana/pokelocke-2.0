@@ -252,7 +252,7 @@ function clashes(move: Move, chosen: readonly Move[], pool: readonly MoveId[]): 
 }
 
 /** Moves that throw the user away, which are never fair against a team that cannot be replaced. */
-function tradesUser(move: Move): boolean {
+export function tradesUser(move: Move): boolean {
   return move.hasAttr("SacrificialAttr") || move.hasAttr("SacrificialAttrOnHit") || move.hasAttr("DestinyBondAttr");
 }
 

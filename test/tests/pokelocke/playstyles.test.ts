@@ -98,6 +98,21 @@ describe("Pokelocke playstyles", () => {
       expect(createPlannedEnemy(battle, 1).getAbility().id).toBe(AbilityId.SAND_RUSH);
     });
 
+    it("leave out Explosion and the like", () => {
+      const battle = getBattle("gym-8-leader");
+      const { opponent } = battle.step;
+      opponent!.playstyle = "balanced";
+      opponent!.team = [SpeciesId.GEODUDE, SpeciesId.KOFFING, SpeciesId.ROGGENROLA].map(speciesId => ({
+        speciesId,
+        level: 58,
+      }));
+      for (const index of [0, 1]) {
+        const { moveset } = createPlannedEnemy(battle, index);
+        expect(moveset.length).toBeGreaterThanOrEqual(3);
+        expect(moveset.some(move => move.getMove().hasAttr("SacrificialAttr"))).toBe(false);
+      }
+    });
+
     it("never teach a move too early, and always leave an attack", () => {
       for (const battle of getPokelockeBattleSequence(game.scene.pokelocke!.generatedPlan)) {
         const { opponent } = battle.step;
@@ -110,12 +125,18 @@ describe("Pokelocke playstyles", () => {
           const enemy = createPlannedEnemy(battle, index);
           const label = `${opponent.id} ${SpeciesId[enemy.species.speciesId]}`;
           const ids = enemy.moveset.map(({ moveId }) => moveId);
+          // The engine deals out some TM moves by rules of its own.
+          const playstyle = opponent.playstyle!;
+          delete opponent.playstyle;
+          const usual = createPlannedEnemy(battle, index).moveset.map(({ moveId }) => moveId);
+          opponent.playstyle = playstyle;
           expect(new Set(ids).size, label).toBe(ids.length);
           expect(
             ids.some(id => allMoves[id].category !== MoveCategory.STATUS),
             label,
           ).toBe(true);
-          for (const id of ids.filter(moveId => wanted.includes(moveId))) {
+          expect(ids, label).not.toContain(MoveId.EXPLOSION);
+          for (const id of ids.filter(moveId => wanted.includes(moveId) && !usual.includes(moveId))) {
             expect(getReminderLevel(enemy, id), `${label} ${MoveId[id]}`).toBeLessThanOrEqual(enemy.level);
           }
         });
