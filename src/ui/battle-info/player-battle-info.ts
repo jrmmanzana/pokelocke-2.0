@@ -27,15 +27,19 @@ export class PlayerBattleInfo extends BattleInfo {
 
   override constructTypeIcons(): void {
     const addTab = (index: number) =>
-      globalScene.add.sprite(0, -5, "pokelocke_skin").setName(`icon_type_${index}`).setOrigin(0).setVisible(false);
+      globalScene.add.sprite(0, 0, "pokelocke_skin").setName(`icon_type_${index}`).setOrigin(0).setVisible(false);
     this.type1Icon = addTab(1);
     this.type2Icon = addTab(2);
     this.type3Icon = addTab(3);
     this.add([this.type1Icon, this.type2Icon, this.type3Icon]);
   }
 
-  protected override getTypeX(index: number, count: number): number {
-    return TYPES_X - (count - index) * TYPE_TAB_WIDTH;
+  protected override get typeTabY(): number {
+    return -5;
+  }
+
+  protected override getTypeTabX(tab: number): number {
+    return TYPES_X - (tab + 1) * TYPE_TAB_WIDTH;
   }
 
   constructor() {

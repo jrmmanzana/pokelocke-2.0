@@ -37,6 +37,8 @@ PLATE = [(236, 238, 242, 255), (224, 227, 233, 255), (212, 216, 223, 255), (196,
 SLANT = 7
 # The tabs for types at the end of a plate. Keep both in step with `battle-info.ts`.
 TYPE_TAB = (17, 21)
+# How high a type symbol can be on half a tab.
+HALF_SYMBOL = 8
 # Border colours, by the window type that players can pick in the settings.
 ACCENTS = [(104, 144, 208, 255), (208, 88, 64, 255), (88, 176, 112, 255), (224, 168, 64, 255), (136, 136, 152, 255)]
 # The frame of name boxes, in the same order.
@@ -158,11 +160,23 @@ def hp_box(size, body, side, hp=None, exp=None):
     return img
 
 
+def flatten(symbol, height):
+    """Takes rows out of a type symbol until it fits, each time the one that is most like the row above it."""
+    rows = [{x for x, y in symbol if y == row} for row in range(min(y for _, y in symbol), max(y for _, y in symbol) + 1)]
+    while len(rows) > height:
+        del rows[min(range(2, len(rows) - 1), key=lambda row: len(rows[row] ^ rows[row - 1]))]
+    return [(x, y) for y, row in enumerate(rows) for x in row]
+
+
 def type_tabs():
-    """The engine's type symbols on slanted tabs that carry on from the end of a plate, for each side."""
+    """The engine's type symbols on slanted tabs that carry on from the end of a plate, for each side.
+
+    A type can have a whole tab, or the top or bottom half of one. The halves share the line between them.
+    """
     source = Image.open(ENGINE / "pbinfo_enemy_type1.png").convert("RGBA")
     data = json.loads((ENGINE / "pbinfo_enemy_type1.json").read_text())
     width, height = TYPE_TAB
+    parts = {"": (0, height - 1), "top_": (0, height // 2), "bottom_": (height // 2, height - 1)}
     tabs = {}
     for entry in data["textures"][0]["frames"]:
         area = entry["frame"]
@@ -172,26 +186,29 @@ def type_tabs():
             if color[3] == 255 and max(color[:3]) > 60 and min(color[:3]) < 235:
                 colors[color] = colors.get(color, 0) + count
         base = max(colors, key=colors.get)
-        symbol = [
+        whole_symbol = [
             (x, y) for y in range(1, area["h"] - 1) for x in range(3, 17)
             if frame.getpixel((x, y))[3] == 255 and min(frame.getpixel((x, y))[:3]) >= 235
         ]
-        columns, rows = [x for x, _ in symbol] or [0], [y for _, y in symbol] or [0]
         for side in ("enemy", "player"):
-            tab = Image.new("RGBA", (width + SLANT + 1, height), CLEAR)
-            for y in range(height):
-                slant = slant_at(y, height - 1)
-                left = SLANT - slant if side == "enemy" else slant
-                for x in range(left, left + width + 1):
-                    is_edge = y in (0, height - 1) or x in (left, left + width)
-                    color = INK if is_edge else shade(base, 1.25) if y == 1 else shade(base, 0.8) if y == height - 2 else base
-                    tab.putpixel((x, y), color)
-            middle = (width + SLANT) / 2
-            dx = round(middle - (min(columns) + max(columns)) / 2)
-            dy = round((height - 1) / 2 - (min(rows) + max(rows)) / 2)
-            for x, y in symbol:
-                tab.putpixel((x + dx, y + dy), WHITE)
-            tabs[f"pokelocke_type_{side}_{entry['filename']}"] = tab
+            for part, (first, last) in parts.items():
+                tab = Image.new("RGBA", (width + SLANT + 1, last - first + 1), CLEAR)
+                lefts = []
+                for y in range(first, last + 1):
+                    slant = slant_at(y, height - 1)
+                    left = SLANT - slant if side == "enemy" else slant
+                    lefts.append(left)
+                    for x in range(left, left + width + 1):
+                        is_edge = y in (first, last) or x in (left, left + width)
+                        color = INK if is_edge else shade(base, 1.25) if y == 1 else shade(base, 0.8) if y == height - 2 else base
+                        tab.putpixel((x, y - first), color)
+                symbol = flatten(whole_symbol, HALF_SYMBOL) if part else whole_symbol
+                columns, rows = [x for x, _ in symbol], [y for _, y in symbol]
+                dx = round((lefts[0] + lefts[-1] + width) / 2 - (min(columns) + max(columns)) / 2)
+                dy = round((last - first) / 2 - (min(rows) + max(rows)) / 2)
+                for x, y in symbol:
+                    tab.putpixel((x + dx, y + dy), WHITE)
+                tabs[f"pokelocke_type_{side}_{part}{entry['filename']}"] = tab
     return tabs
 
 

@@ -43,6 +43,8 @@ export type BattleInfoParamList = {
 export const BOX_BLEED = 10;
 /** The slanted tabs with the types, at the end of the box. See `TYPE_TAB` in `generate_skin.py`. */
 export const TYPE_TAB_WIDTH = 17;
+/** The first two types share a tab, one above the other. This is how far down the second one begins. */
+const TYPE_TAB_HALF = 10;
 /** The engine's HP bars are 2 pixels high, and the space for them on our boxes is 3. */
 export const HP_BAR_STRETCH = 1.5;
 
@@ -421,7 +423,10 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
 
     this.offset = offset;
 
-    this.x += 10 * (this.offset === this.player ? 1 : -1);
+    // The enemy's names begin at the edge of the screen, so there is no room to move those boxes.
+    if (this.player) {
+      this.x += 10 * (this.offset ? 1 : -1);
+    }
     this.y += 27 * (this.offset ? 1 : -1);
     this.baseY = this.y;
   }
@@ -469,21 +474,24 @@ export abstract class BattleInfo extends Phaser.GameObjects.Container {
     return true;
   }
 
-  /** Update the type tabs to match the pokemon's types */
+  /** Update the type tabs to match the pokemon's types. Two types share a tab, and a third gets one of its own. */
   setTypes(types: PokemonType[]): void {
     const side = this.player ? "player" : "enemy";
     [this.type1Icon, this.type2Icon, this.type3Icon].forEach((icon, index) => {
       icon.setVisible(index < types.length);
       if (index < types.length) {
+        const part = types.length === 1 || index === 2 ? "" : index === 0 ? "top_" : "bottom_";
         icon
-          .setTexture("pokelocke_skin", `pokelocke_type_${side}_${PokemonType[types[index]].toLowerCase()}`)
-          .setX(this.getTypeX(index, types.length));
+          .setTexture("pokelocke_skin", `pokelocke_type_${side}_${part}${PokemonType[types[index]].toLowerCase()}`)
+          .setPosition(this.getTypeTabX(index === 2 ? 1 : 0), this.typeTabY + (index === 1 ? TYPE_TAB_HALF : 0));
       }
     });
   }
 
-  /** Where a type tab goes, so that they read from left to right on either side. */
-  protected abstract getTypeX(index: number, count: number): number;
+  protected abstract readonly typeTabY: number;
+
+  /** Where a type tab goes, counted from the end of the box. */
+  protected abstract getTypeTabX(tab: number): number;
 
   /**
    * Called by {@linkcode updateInfo} to update the position of the tera, spliced, and shiny icons
