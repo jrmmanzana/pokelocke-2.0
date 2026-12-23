@@ -11,6 +11,8 @@ import type { TrainerType } from "#enums/trainer-type";
 import type { PlaystyleId } from "#pokelocke/run/playstyles";
 
 export enum PokelockeNodeKind {
+  /** The very first battle, against the rival. */
+  RIVAL = "rival",
   ROUTE = "route",
   GYM = "gym",
   EVIL_TEAM = "evilTeam",
@@ -61,6 +63,8 @@ export interface PokelockeTrainerPlan {
   typeHint?: PokemonType;
   /** How a boss plays. Missing for everybody else, and in older runs. */
   playstyle?: PlaystyleId;
+  /** Somebody who has only just started, and knows a single basic attack. */
+  isBeginner?: boolean;
   team: PokelockeTeamMember[];
 }
 
@@ -79,7 +83,7 @@ export interface PokelockeStepPlan {
   prize?: { itemId: string; quantity: number };
   /** Somebody who attacks out of nowhere, and has something to say about it. */
   isAmbush?: boolean;
-  /** The rival, who heals the party before the battle. */
+  /** The rival, who has something to say before and after the battle. */
   isRival?: boolean;
 }
 

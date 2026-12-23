@@ -31,7 +31,7 @@ describe("Pokelocke run generator", () => {
 
     expect(count(PokelockeNodeKind.ROUTE)).toBe(16);
     expect(count(PokelockeNodeKind.GYM)).toBe(8);
-    expect(nodes.slice(0, 3).map(node => node.id)).toEqual(["route-1", "route-2", "gym-1"]);
+    expect(nodes.slice(0, 4).map(node => node.id)).toEqual(["rival", "route-1", "route-2", "gym-1"]);
     const hideout = nodes.findIndex(node => node.kind === PokelockeNodeKind.EVIL_TEAM);
     expect(nodes[hideout - 1].badgeNumber).toBe(EVIL_TEAM_AFTER_BADGE);
     expect(nodes.slice(-3).map(node => node.id)).toEqual(["victory-road", "elite-four", "champion"]);
@@ -122,9 +122,9 @@ describe("Pokelocke run generator", () => {
 
   it("lowers the wild levels of runs that are already under way", () => {
     const session = createInitialPokelockeSessionData("under-way");
-    session.generatedPlan.nodes[0].steps[0].wildLevel = 10;
+    session.generatedPlan.nodes[1].steps[0].wildLevel = 10;
     session.progress.nextBattleIndex = 0;
-    expect(upgradePokelockeSession(session).generatedPlan.nodes[0].steps[0].wildLevel).toBe(getWildLevel(1, 0));
+    expect(upgradePokelockeSession(session).generatedPlan.nodes[1].steps[0].wildLevel).toBe(getWildLevel(1, 0));
   });
 
   it("rewards every trainer but the Champion, and bosses with a held item", () => {

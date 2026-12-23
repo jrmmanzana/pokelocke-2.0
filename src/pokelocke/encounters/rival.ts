@@ -17,16 +17,17 @@ interface RivalLines {
 
 const LINES: Partial<Record<TrainerType, RivalLines>> = {
   [TrainerType.RIVAL]: {
-    greeting: "There you are! One badge already? Me too. Let me patch up your team, and then we find out who is ahead!",
-    parting: "Fine, you are ahead. For now! I will be back with a bigger team.",
+    greeting: "Hey, wait for me! I just got my first Pokemon, too. You know what that means. Let's battle!",
+    parting: "Aw, we only know one move! Just you wait. Next time we will have a whole team.",
   },
   [TrainerType.RIVAL_4]: {
-    greeting: "Five badges, and still standing? Then I can stop holding back. Heal up first. I want no excuses!",
-    parting: "I had a plan for everything, except for you. See you at the League!",
+    greeting: "Three badges already? Same here! Meet my new team. Let me patch up yours first. I want no excuses!",
+    parting: "I had a plan for everything, except for you. I need to rethink my team. See you at the League!",
   },
   [TrainerType.RIVAL_6]: {
-    greeting: "I knew you would make it here. Only one of us goes on to the League. Rest up, and give me your best!",
-    parting: "That was the best battle of my life. Go on, and win the whole thing!",
+    greeting:
+      "I knew you would make it here. You know some of my team, but not all of it! Rest up, and give me your best!",
+    parting: "That was the best battle of my life. There is a town ahead. Get ready, and then win the whole thing!",
   },
 };
 
@@ -35,14 +36,16 @@ function getName({ opponent }: PokelockeStepPlan): string {
   return opponent!.female ? nameFemale : name;
 }
 
-/** The rival is after a fair fight, so the party gets healed first. */
+/** The rival is after a fair fight, so the party gets healed first, unless it is brand new. */
 export async function meetRival(step: PokelockeStepPlan): Promise<void> {
-  const { trainerType, female } = step.opponent!;
+  const { trainerType, female, isBeginner } = step.opponent!;
   await withScreen(
     () => EncounterScreen.open(getName(step), trainerConfigs[trainerType].getSpriteKey(female)),
     async screen => {
       await screen.talk(LINES[trainerType]!.greeting);
-      await screen.healTeam();
+      if (!isBeginner) {
+        await screen.healTeam();
+      }
     },
   );
 }

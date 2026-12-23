@@ -90,12 +90,16 @@ export function isWildStep(battle: PokelockeBattlePlan): boolean {
   return battle.step.kind === PokelockeStepKind.WILD_ENCOUNTER;
 }
 
-/** The next node that is not about catching something: the challenge the player is preparing for. */
+/** The next node that is not about catching something, or the first battle of all: the challenge the player is preparing for. */
 export function getNextChallenge(session: PokelockeSessionData): PokelockeNodePlan | null {
   const next = peekNextPokelockeBattle(session);
   if (!next) {
     return null;
   }
   const { nodes } = session.generatedPlan;
-  return nodes.slice(nodes.indexOf(next.node)).find(node => !WILD_NODES.includes(node.kind)) ?? null;
+  return (
+    nodes
+      .slice(nodes.indexOf(next.node))
+      .find(({ kind }) => kind !== PokelockeNodeKind.RIVAL && !WILD_NODES.includes(kind)) ?? null
+  );
 }

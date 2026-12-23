@@ -15,11 +15,11 @@ import { describe, expect, it } from "vitest";
 function createOldRun(seed: string, nodeId: string, step = 0): PokelockeSessionData {
   const session = createInitialPokelockeSessionData(seed);
   const plan = session.generatedPlan;
-  const [route] = plan.nodes;
+  const route = plan.nodes.find(({ kind }) => kind === PokelockeNodeKind.ROUTE)!;
   let number = 0;
   plan.version = 3;
   plan.nodes = plan.nodes
-    .filter(({ kind }) => kind !== PokelockeNodeKind.ROUTE)
+    .filter(({ kind }) => kind !== PokelockeNodeKind.ROUTE && kind !== PokelockeNodeKind.RIVAL)
     .flatMap(node => {
       if (node.kind !== PokelockeNodeKind.GYM) {
         return [node];

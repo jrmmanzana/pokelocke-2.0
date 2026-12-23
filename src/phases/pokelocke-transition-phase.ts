@@ -100,7 +100,8 @@ export class PokelockeTransitionPhase extends Phase {
 
     const next = peekNextPokelockeBattle(session)!;
     const startsNode = next.step === next.node.steps[0];
-    if (!(startsNode && next.node.townBefore)) {
+    const isFirstBattle = next.node.kind === PokelockeNodeKind.RIVAL;
+    if (!(startsNode && next.node.townBefore) && !isFirstBattle) {
       // Items cannot be used in battle, so this is the chance to patch up when there is no town in between.
       const kit = new FieldKitScreen(session, `Next: ${describeBattle(next)}`);
       await kit.ask();
@@ -227,7 +228,7 @@ export class PokelockeTransitionPhase extends Phase {
       await say(
         "Something stirs in a chamber behind the hideout...$A legendary Pokemon! You have one chance to catch it.",
       );
-    } else {
+    } else if (node.kind !== PokelockeNodeKind.RIVAL) {
       const type = node.type === undefined ? "" : ` (${getTypeName(node.type)})`;
       await say(`${node.label}${type}: there is no turning back until it is over.`);
       if (endsInDoubleBattle(node)) {

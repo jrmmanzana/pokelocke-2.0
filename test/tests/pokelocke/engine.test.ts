@@ -34,7 +34,9 @@ describe("Pokelocke engine hooks", () => {
 
   it("starts battles from the plan, with the planned trainer and levels", () => {
     const { scene } = game;
-    const sequence = getPokelockeBattleSequence(scene.pokelocke!.generatedPlan);
+    const sequence = getPokelockeBattleSequence(scene.pokelocke!.generatedPlan).slice(1);
+    // The rival
+    scene.newBattle();
 
     const wild = scene.newBattle();
     expect(wild.battleType).toBe(BattleType.WILD);
@@ -60,6 +62,8 @@ describe("Pokelocke engine hooks", () => {
 
   it("rerolls wild Pokemon whose family is already owned", () => {
     const { scene } = game;
+    // The rival
+    scene.newBattle();
     scene.newBattle();
     const battle = getCurrentPokelockeBattle()!;
     const original = createPlannedEnemy(battle, 0).species.getRootSpeciesId(true);

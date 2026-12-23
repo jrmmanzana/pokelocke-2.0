@@ -3,7 +3,7 @@ import { Phase } from "#app/phase";
 import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers";
 import { UiMode } from "#enums/ui-mode";
 import { PokemonMove } from "#moves/pokemon-move";
-import { seeOff } from "#pokelocke/encounters/intro";
+import { seeOff, welcome } from "#pokelocke/encounters/intro";
 import { isCarriedOver } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { type PickedStarter, StarterScreen } from "#pokelocke/ui/starter-screen";
@@ -26,6 +26,7 @@ export class PokelockeStarterPhase extends Phase {
   }
 
   private async run(): Promise<void> {
+    await welcome();
     const screen = new StarterScreen(globalScene.gameData.pokelocke);
     const starter = await screen.pick();
     screen.close();

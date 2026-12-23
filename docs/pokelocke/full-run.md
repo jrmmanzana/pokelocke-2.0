@@ -85,10 +85,17 @@ much hazards, setup, status, stalling, pivoting and weather are worth (`run/boss
 
 ### The rival
 
-Finn or Ivy shows up three times (`addRival` in `run-generator.ts`): on the last route before gym 2 with three Pokemon, on the last
-one before gym 6 with five, and at the end of Victory Road with six. It is always the same team around the same starter, with one
-playstyle for the whole run, and the AI of a boss. On routes it takes the place of a trainer. The rival heals the party before each battle (`encounters/rival.ts`) and always
-gives an item. The lines are Pokelocke's own; the ones of classic mode tell a different story. Runs from before have no rival.
+Finn or Ivy shows up three times (`addRival` in `run-generator.ts`), and always has the same random starter as an ace:
+
+1. Right after the player picks a starter, before the first town: one Pokemon at level 3 that knows a single basic attack, with the
+   simple AI. Losing would still end the run, which is why it is so weak.
+2. On the last route between gyms 3 and 4, in place of a trainer: four Pokemon, a playstyle and the AI of a boss.
+3. At the end of Victory Road, with a town right after: six Pokemon, three of them from the second battle and three new ones.
+
+The rival heals the party before the second and third battle (`encounters/rival.ts`), and gives an item after them. The lines are
+Pokelocke's own; the ones of classic mode tell a different story. Runs from before have no rival.
+
+A new run opens with the professor (`welcome` in `encounters/intro.ts`), who explains the rules to those who want to hear them.
 
 ### Double battles
 

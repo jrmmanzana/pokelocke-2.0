@@ -12,7 +12,7 @@ import { getItemRarity } from "#pokelocke/content/item-odds";
 import { askFavor, meetReturning, pickFavor, settleFavor } from "#pokelocke/encounters/favors";
 import { evolveTo, getGiftPool, isCounter, pickGiftPokemon } from "#pokelocke/encounters/gift-pokemon";
 import { meetHealer, needsBreeder } from "#pokelocke/encounters/helpers";
-import { getNatureFor, seeOff } from "#pokelocke/encounters/intro";
+import { getNatureFor, seeOff, welcome } from "#pokelocke/encounters/intro";
 import { meetAtEndOf } from "#pokelocke/encounters/road-encounter";
 import { meetTrader } from "#pokelocke/encounters/trader";
 import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
@@ -327,13 +327,17 @@ describe("Pokelocke helpers and favors", () => {
     }
   });
 
-  it("explains the rules once, and asks what a carried over Pokemon is like", async () => {
-    game.scene.gameData.pokelocke.knowsRules = false;
-    const starter = addMember(SpeciesId.CHARMANDER, 5);
-    await seeOff(session, starter, false);
+  it("explains the rules only to those who want to hear them", async () => {
+    answers = [1];
+    await welcome();
+    expect(pages).toHaveLength(0);
+    answers = [0];
+    await welcome();
     expect(pages.length).toBeGreaterThan(3);
+  });
 
-    pages = [];
+  it("asks what a carried over Pokemon is like", async () => {
+    const starter = addMember(SpeciesId.CHARMANDER, 5);
     // Speed, then Special Attack out of what is left
     answers = [4, 2];
     await seeOff(session, starter, true);

@@ -6,6 +6,7 @@
 
 import { globalScene } from "#app/global-scene";
 import { MoveCategory } from "#enums/move-category";
+import { MoveId } from "#enums/move-id";
 import { Nature } from "#enums/nature";
 import { TrainerSlot } from "#enums/trainer-slot";
 import { TrainerVariant } from "#enums/trainer-variant";
@@ -70,6 +71,9 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
         const isLead = index === 0;
         const picker = new SeededPicker(`${globalScene.pokelocke?.runSeed}-${opponent.id}-${index}-set`);
         const hasSet = hasCompetitiveSet(battle, index) && giveCompetitiveSet(enemy, picker, style, isLead);
+        if (opponent.isBeginner) {
+          keepBasicAttack(enemy);
+        }
         if (opponent.playstyle) {
           teachPlaystyle(enemy, picker, style, isLead, hasSet);
         }
@@ -101,6 +105,15 @@ export function hasCompetitiveSet({ node, step }: PokelockeBattlePlan, index: nu
     default:
       return false;
   }
+}
+
+/** Leave a Pokemon with the first attack that it learns, such as Tackle. */
+function keepBasicAttack(enemy: EnemyPokemon): void {
+  const attack = enemy
+    .getLevelMoves(1, true)
+    .map(([, moveId]) => new PokemonMove(moveId))
+    .find(move => move.getMove().category !== MoveCategory.STATUS);
+  enemy.moveset = [attack ?? new PokemonMove(MoveId.TACKLE)];
 }
 
 /** Without a set that suits its level, a Pokemon keeps the moves that it was created with. */

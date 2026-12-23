@@ -88,11 +88,13 @@ export interface TrainerOptions {
   species?: readonly SpeciesId[];
 }
 
-/** When the rival shows up on a route: on the last one before the gym after this many badges. */
-const RIVAL_ROUTES = [
-  { badges: 1, trainerType: TrainerType.RIVAL, size: 3, heldItems: 1 },
-  { badges: 5, trainerType: TrainerType.RIVAL_4, size: 5, heldItems: 3 },
-] as const;
+/** The rival is weaker than any starter, because losing the first battle would end the run. */
+const FIRST_RIVAL_LEVEL = 3;
+/** The rival waits on the last route before the gym after this many badges. */
+const RIVAL_BADGES = 3;
+const RIVAL_TEAM_SIZE = 4;
+/** How many of them, the ace included, are still there in the last battle. */
+const RIVAL_FAMILIAR = 3;
 
 export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPlan {
   const picker = new SeededPicker(seed);
@@ -130,46 +132,78 @@ export function generatePokelockeRunPlan(seed: string): PokelockeGeneratedRunPla
   };
 }
 
-/** The same rival comes back twice, with the same team, only bigger. */
+/**
+ * The rival gets a starter right after the player does, and comes back twice.
+ * The starter always stays, some of the others are replaced on the way.
+ */
 function addRival(picker: SeededPicker, nodes: PokelockeNodePlan[]): void {
   const ace = picker.pick(defaultStarterSpecies);
+  const female = picker.nextInt(2) === 1;
   const pool = getTrainerSpeciesPool([], 4, 480).filter(speciesId => speciesId !== ace);
   const playstyle = pickPlaystyle(picker, FREE_PLAYSTYLES, pool);
-  const [lead, ...others] = pickPlaystyleTeam(picker, playstyle, [ace], pool, 6).slice(0, -1);
-  const female = picker.nextInt(2) === 1;
+  const team = pickPlaystyleTeam(picker, playstyle, [ace], pool, RIVAL_TEAM_SIZE);
+  const familiar = team.slice(0, RIVAL_FAMILIAR - 1);
+  const unknown = pool.filter(speciesId => !team.includes(speciesId));
+  const newcomers = pickPlaystyleTeam(picker, playstyle, [ace], unknown, 7 - RIVAL_FAMILIAR).slice(0, -1);
 
-  const add = (
-    node: PokelockeNodePlan,
-    trainerType: TrainerType,
-    aceLevel: number,
-    size: number,
-    heldItems: number,
-    badges: number,
-  ) => {
-    const opponent = createTrainer(picker, {
-      id: `rival-${badges}`,
-      threatBand: "boss",
-      trainerType,
-      types: [],
-      levels: bossLevels(aceLevel, size),
-      maxCost: 4,
-      heldItems,
-      badges,
-      playstyle,
-      species: [lead, ...others.slice(0, size - 2), ace],
-      ...(badges >= FIRST_TERA_BADGE ? { aceTera: "own" as const } : {}),
-    });
-    node.steps.push({ ...trainerStep({ ...opponent, female }), isRival: true });
-  };
-  for (const { badges, trainerType, size, heldItems } of RIVAL_ROUTES) {
-    const routes = nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE && node.badges === badges);
-    const route = routes.at(-1)!;
-    // The rival takes the place of a trainer, so that the way to the gym does not get any longer.
-    routes.findLast(({ steps }) => steps.length > 1)?.steps.pop();
-    add(route, trainerType, route.levelCap - 1, size, heldItems, badges);
-  }
-  const victoryRoad = nodes.find(({ kind }) => kind === PokelockeNodeKind.VICTORY_ROAD)!;
-  add(victoryRoad, TrainerType.RIVAL_6, VICTORY_ROAD_LEVEL_CAP, 6, 4, 8);
+  const createStep = (
+    options: Pick<TrainerOptions, "id" | "trainerType" | "levels" | "badges" | "species"> & Partial<TrainerOptions>,
+  ) => ({
+    ...trainerStep({
+      ...createTrainer(picker, { threatBand: "boss", types: [], maxCost: 4, playstyle, ...options }),
+      female,
+    }),
+    isRival: true,
+  });
+
+  const routes = nodes.filter(node => node.kind === PokelockeNodeKind.ROUTE && node.badges === RIVAL_BADGES);
+  const route = routes.at(-1)!;
+  // The rival takes the place of a trainer, so that the way to the gym does not get any longer.
+  routes.findLast(({ steps }) => steps.length > 1)?.steps.pop();
+  route.steps.push(
+    createStep({
+      id: "rival-2",
+      trainerType: TrainerType.RIVAL_4,
+      levels: bossLevels(route.levelCap - 1, RIVAL_TEAM_SIZE),
+      species: team,
+      heldItems: 2,
+      badges: RIVAL_BADGES,
+    }),
+  );
+  nodes
+    .find(({ kind }) => kind === PokelockeNodeKind.VICTORY_ROAD)!
+    .steps.push(
+      createStep({
+        id: "rival-3",
+        trainerType: TrainerType.RIVAL_6,
+        levels: bossLevels(VICTORY_ROAD_LEVEL_CAP, 6),
+        // Whoever comes out first has a job to do, so that one is always somebody familiar.
+        species: [familiar[0], ...newcomers, ...familiar.slice(1), ace],
+        heldItems: 4,
+        badges: 8,
+        aceTera: "own",
+      }),
+    );
+
+  const { playstyle: _, ...beginner } = createTrainer(picker, {
+    id: "rival-1",
+    threatBand: "moderate",
+    trainerType: TrainerType.RIVAL,
+    types: [],
+    maxCost: 4,
+    levels: [FIRST_RIVAL_LEVEL],
+    species: [ace],
+    badges: 0,
+  });
+  nodes.unshift({
+    id: "rival",
+    kind: PokelockeNodeKind.RIVAL,
+    label: "Your Rival",
+    levelCap: nodes[0].levelCap,
+    townBefore: false,
+    biome: BiomeId.TOWN,
+    steps: [{ ...trainerStep({ ...beginner, female, isBeginner: true }), isRival: true }],
+  });
 }
 
 /** Put a guaranteed legendary behind the evil team's boss. */

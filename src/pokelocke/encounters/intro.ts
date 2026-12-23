@@ -25,7 +25,7 @@ const STAT_NAMES: Readonly<Record<EffectiveStat, string>> = {
 };
 
 const RULES = [
-  "Welcome! I am the professor. Eight badges, then the Elite Four and the Champion: that is the journey ahead of you.",
+  "Eight badges, then the Elite Four and the Champion: that is the journey ahead of you.",
   "On every route you can catch one Pokemon: the first one you meet. If it gets away, that was your chance.",
   "A Pokemon that faints is gone for good. If your whole party faints, the journey is over.",
   "No Pokemon can grow past the level of the next gym's strongest, and items stay in the bag during a battle.",
@@ -59,15 +59,8 @@ async function askForNature(screen: EncounterScreen, name: string): Promise<Natu
   return getNatureFor(best, worst);
 }
 
-/**
- * The professor sees the player off. The scene stays faded out, because the first town comes next.
- * @param isCarriedOver - Whether the starter was caught in the last run
- */
-export async function seeOff(
-  session: PokelockeSessionData,
-  starter: PlayerPokemon,
-  isCarriedOver: boolean,
-): Promise<void> {
+/** The professor welcomes the player before the first Pokemon is picked. The rules can be skipped. */
+export async function welcome(): Promise<void> {
   const system = globalScene.gameData.pokelocke;
   const { ui } = globalScene;
   await waitForFade();
@@ -75,13 +68,40 @@ export async function seeOff(
   const screen = await EncounterScreen.open("Professor", PROFESSOR_SPRITE);
   await ui.fadeIn(FADE);
 
-  const isFirstRun = !system.knowsRules;
-  if (isFirstRun) {
+  // The cancel button picks the last option, which has to be the way out.
+  const wantsRules = await screen.pick(
+    "Hi there! Welcome to the world of Pokemon! I am the professor. Your very own journey is about to begin.",
+    [
+      { label: "How does it work?", value: true },
+      { label: system.knowsRules ? "Pick my Pokemon" : "Skip", value: false },
+    ],
+  );
+  if (wantsRules) {
     await screen.talk(...RULES);
-    system.knowsRules = true;
   }
+  system.knowsRules = true;
+  await ui.fadeOut(FADE);
+  screen.close();
+  await ui.fadeIn(0);
+}
+
+/**
+ * The professor sees the player off. The scene stays faded out, because the rival comes next.
+ * @param isCarriedOver - Whether the starter was caught in the last run
+ */
+export async function seeOff(
+  session: PokelockeSessionData,
+  starter: PlayerPokemon,
+  isCarriedOver: boolean,
+): Promise<void> {
+  const { ui } = globalScene;
+  await waitForFade();
+  await ui.fadeOut(FADE);
+  const screen = await EncounterScreen.open("Professor", PROFESSOR_SPRITE);
+  await ui.fadeIn(FADE);
+
   const name = starter.getNameToRender();
-  let farewell = isFirstRun ? `Take good care of ${name}. Good luck!` : `Off again, with ${name} this time? Good luck!`;
+  let farewell = `${name}? A fine choice! Take good care of each other. Good luck!`;
   if (isCarriedOver) {
     const nature = await askForNature(screen, name);
     starter.setNature(nature);

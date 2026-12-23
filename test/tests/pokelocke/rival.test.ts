@@ -1,9 +1,12 @@
+import { defaultStarterSpecies } from "#app/constants";
+import { PokemonType } from "#enums/pokemon-type";
+import { SpeciesId } from "#enums/species-id";
 import { TrainerSlot } from "#enums/trainer-slot";
 import { TrainerType } from "#enums/trainer-type";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getRivalParting, meetRival } from "#pokelocke/encounters/rival";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
-import { createPlannedTrainer, hasCompetitiveSet } from "#pokelocke/run/battle-setup";
+import { createPlannedEnemy, createPlannedTrainer, hasCompetitiveSet } from "#pokelocke/run/battle-setup";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
@@ -26,32 +29,57 @@ describe("Pokelocke rival", () => {
     vi.restoreAllMocks();
   });
 
-  it("comes last before gym 2, before gym 6 and before the League", () => {
+  it("comes right at the start, between gyms 3 and 4, and right before the last town", () => {
     for (const seed of SEEDS) {
       const { nodes } = createInitialPokelockeSessionData(seed).generatedPlan;
       const rivals = getRivals(seed);
       expect(rivals.map(({ endsNode }) => endsNode)).toEqual([true, true, true]);
-      expect(rivals.map(({ node }) => nodes[nodes.indexOf(nodes.find(({ id }) => id === node.id)!) + 1].id)).toEqual([
-        "gym-2",
-        "gym-6",
-        "elite-four",
-      ]);
+      expect(rivals[0].waveIndex).toBe(1);
+      const next = rivals.map(({ node }) => nodes[nodes.findIndex(({ id }) => id === node.id) + 1]);
+      expect(next.map(({ id }) => id)).toEqual(["route-1", "gym-4", "elite-four"]);
+      expect(next.map(({ townBefore }) => townBefore)).toEqual([true, true, true]);
     }
   });
 
-  it("keeps the same team and playstyle, and fights like a boss", () => {
+  it("keeps the starter as its ace, and replaces some of the others", () => {
+    for (const seed of SEEDS) {
+      const rivals = getRivals(seed).map(({ step }) => step.opponent!);
+      const teams = rivals.map(({ team }) => team.map(({ speciesId }) => speciesId));
+      expect(teams.map(({ length }) => length)).toEqual([1, 4, 6]);
+      expect(new Set(teams.map(team => team.at(-1))).size).toBe(1);
+      expect(teams[2].filter(speciesId => teams[1].includes(speciesId))).toHaveLength(3);
+      expect(new Set(teams[2]).size).toBe(6);
+      expect(new Set(rivals.map(({ female }) => female)).size).toBe(1);
+    }
+  });
+
+  it("is a beginner first, and fights like a boss later", () => {
     for (const seed of SEEDS) {
       const [first, second, third] = getRivals(seed).map(({ step }) => step.opponent!);
-      const getSpecies = ({ team }: typeof first) => team.map(({ speciesId }) => speciesId);
-      expect([first, second, third].map(({ team }) => team.length)).toEqual([3, 5, 6]);
-      expect(getSpecies(second)).toEqual(expect.arrayContaining(getSpecies(first)));
-      expect(getSpecies(third)).toEqual(expect.arrayContaining(getSpecies(second)));
-      expect(new Set([first, second, third].map(({ team }) => team.at(-1)!.speciesId)).size).toBe(1);
-      expect(new Set([first, second, third].map(({ playstyle }) => playstyle)).size).toBe(1);
-      expect(new Set([first, second, third].map(({ female }) => female)).size).toBe(1);
-      expect([first, second, third].every(({ threatBand, playstyle }) => threatBand === "boss" && playstyle)).toBe(
-        true,
-      );
+      expect(first).toMatchObject({ threatBand: "moderate", isBeginner: true });
+      expect(first.playstyle).toBeUndefined();
+      expect(first.team[0].level).toBeLessThan(5);
+      expect(first.team[0].heldItemId).toBeUndefined();
+      expect([second.threatBand, third.threatBand]).toEqual(["boss", "boss"]);
+      expect(second.playstyle).toBeDefined();
+      expect(third.playstyle).toBe(second.playstyle);
+    }
+  });
+
+  it("only uses one basic attack in the first battle", async () => {
+    const game = new GameManager(phaserGame);
+    await game.classicMode.startBattle(SpeciesId.SNORLAX);
+    game.scene.gameMode.isNuzlockeRoguelite = true;
+    for (const speciesId of defaultStarterSpecies) {
+      game.scene.pokelocke = createInitialPokelockeSessionData("alpha");
+      const [battle] = getPokelockeBattleSequence(game.scene.pokelocke.generatedPlan);
+      battle.step.opponent!.team[0].speciesId = speciesId;
+      const { moveset } = createPlannedEnemy(battle, 0);
+      expect(moveset, SpeciesId[speciesId]).toHaveLength(1);
+      const move = moveset[0].getMove();
+      expect(move.type, SpeciesId[speciesId]).toBe(PokemonType.NORMAL);
+      expect(move.power, SpeciesId[speciesId]).toBeGreaterThan(0);
+      expect(move.power, SpeciesId[speciesId]).toBeLessThanOrEqual(40);
     }
   });
 
@@ -59,21 +87,22 @@ describe("Pokelocke rival", () => {
     const sets = getRivals("alpha").map(battle =>
       battle.step.opponent!.team.map((_, index) => hasCompetitiveSet(battle, index)).filter(Boolean),
     );
-    expect(sets.map(({ length }) => length)).toEqual([1, 1, 6]);
+    expect(sets.map(({ length }) => length)).toEqual([0, 1, 6]);
   });
 
-  it("gives an item every time", () => {
+  it("gives an item, except in the first battle", () => {
     const session = createInitialPokelockeSessionData("alpha");
-    for (const battle of getPokelockeBattleSequence(session.generatedPlan).filter(({ step }) => step.isRival)) {
-      expect(getPokelockeItemDefinition(getBattleFinds(session, battle)[0].itemId)?.category).toBe("heldItem");
-    }
+    const finds = getPokelockeBattleSequence(session.generatedPlan)
+      .filter(({ step }) => step.isRival)
+      .map(battle => getPokelockeItemDefinition(getBattleFinds(session, battle)[0].itemId)?.category);
+    expect(finds.map(category => category === "heldItem")).toEqual([false, true, true]);
   });
 
   it("heals the party first, and has no lines from classic mode", async () => {
     const game = new GameManager(phaserGame);
     const screen = { talk: vi.fn(), healTeam: vi.fn(), close: vi.fn() };
     vi.spyOn(EncounterScreen, "open").mockResolvedValue(screen as unknown as EncounterScreen);
-    await game.classicMode.startBattle(1);
+    await game.classicMode.startBattle(SpeciesId.BULBASAUR);
     game.scene.gameMode.isNuzlockeRoguelite = true;
     for (const { step } of getRivals("alpha")) {
       await meetRival(step);
@@ -86,6 +115,6 @@ describe("Pokelocke rival", () => {
       expect([trainer.getEncounterMessages(), trainer.getVictoryMessages()]).toEqual([[], []]);
       expect(TrainerType[step.opponent!.trainerType]).toMatch(/^RIVAL/);
     }
-    expect(screen.healTeam).toHaveBeenCalledTimes(3);
+    expect(screen.healTeam).toHaveBeenCalledTimes(2);
   });
 });
