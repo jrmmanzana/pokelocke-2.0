@@ -29,6 +29,8 @@ export default defineConfig(async config => {
         TZ: "UTC",
       },
       isolate: false,
+      // Each worker can use 2 GB or more. Vitest's default of one per CPU core can use up all the memory of a laptop.
+      ...(process.env.GITHUB_ACTIONS ? {} : { maxWorkers: 4 }),
       testTimeout: TEST_TIMEOUT,
       slowTestThreshold: TEST_TIMEOUT / 2,
       // TODO: Vitest's current framework produces spurious errors for type tests with this option enabled.
