@@ -62,7 +62,7 @@ export function createAchievementScreen(system: PokelockeSystemData): ListScreen
     title: "Achievements",
     status: () =>
       `${done}/${POKELOCKE_ACHIEVEMENTS.length}   Next egg in ${CATCHES_PER_EGG - (caught % CATCHES_PER_EGG)}`,
-    colors: { page: 0x6850a0, stripe: 0x745cac, panel: 0x382868 },
+    color: 0x503890,
     tabs: [
       createTab("Legendary", "legend_plate", ({ speciesId }) => isLegendaryStarter(speciesId)),
       createTab("Others", "oval_stone", ({ speciesId }) => !isLegendaryStarter(speciesId)),

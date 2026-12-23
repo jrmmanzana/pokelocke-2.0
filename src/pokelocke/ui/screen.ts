@@ -15,6 +15,16 @@ import type { Hotspot } from "#ui/utils/hotspots";
 
 const NAME_PREFIX = "pokelocke-screen-";
 
+/** For flat parts of dark screens, to go with the plates of the party menu. */
+export const DARK = {
+  /** Behind a list or a number. */
+  well: 0x1a1832,
+  wellLine: 0x50547c,
+  row: 0x262a48,
+  title: 0x32375a,
+  outline: 0x101018,
+} as const;
+
 /**
  * A full-screen Pokelocke menu.
  * It stays visible behind messages and lists until it is closed, so a screen can be asked again and again:
@@ -135,6 +145,16 @@ export abstract class PokelockeScreen<T> {
   /** Something good to know, in a light window. */
   protected highlight(x: number, y: number, content: string, size = 60) {
     return this.text(x, y, content, size).setColor("#187848").setShadowColor("#b8e0c0");
+  }
+
+  /** Text on a dark plate. */
+  protected lightText(x: number, y: number, content: string, size = 60) {
+    return this.text(x, y, content, size, TextStyle.MESSAGE);
+  }
+
+  /** The title of something on a dark plate. */
+  protected darkHeading(x: number, y: number, content: string, size = 66) {
+    return this.lightText(x, y, content, size).setColor("#78e8e8").setShadowColor("#185868");
   }
 
   protected image(x: number, y: number, key: string, frame?: string) {

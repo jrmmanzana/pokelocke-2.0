@@ -59,9 +59,7 @@ export async function visitMart(session: PokelockeSessionData): Promise<TownVisi
     title: shop.isMall ? "Mall" : "Pokemart",
     status: () => formatPrice(globalScene.money),
     art: shop.isMall ? "pokelocke_mall" : "pokelocke_mart",
-    colors: shop.isMall
-      ? { page: 0xb85890, stripe: 0xc4689c, panel: 0x702858 }
-      : { page: 0x4080c8, stripe: 0x4c8cd4, panel: 0x204880 },
+    color: shop.isMall ? 0x702858 : 0x204880,
     tabs: [
       createItemTab(session, "Supplies", "pb", () => getMartStock(session.badges)),
       whenOpen(shop.heldItems.length > 0, "held-item-shop", {

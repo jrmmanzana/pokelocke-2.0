@@ -19,10 +19,9 @@ import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { createHpBar } from "#pokelocke/ui/hp-bar";
 import { addPokemonIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { MoveButton } from "#pokelocke/ui/move-button";
-import { shrinkToFit } from "#pokelocke/ui/party-card";
-import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { createPlate, shrinkToFit } from "#pokelocke/ui/party-card";
+import { DARK, PokelockeScreen } from "#pokelocke/ui/screen";
 import { getHeldItem } from "#pokelocke/ui/team-column";
-import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
 import i18next from "i18next";
@@ -52,7 +51,7 @@ export class SummaryScreen extends PokelockeScreen<void> {
 
   protected draw(): void {
     const pokemon = this.team[this.index];
-    this.panel(0, 0, 320, 17, 0x32375a, 0x101018);
+    this.panel(0, 0, 320, 17, DARK.title, DARK.outline);
     this.image(8, 8.5, "cursor_reverse");
     this.text(16, 2.5, "Pokémon info", 66, TextStyle.MESSAGE);
     if (this.team.length > 1) {
@@ -63,21 +62,21 @@ export class SummaryScreen extends PokelockeScreen<void> {
   }
 
   private drawPortrait(pokemon: PlayerPokemon): void {
-    const { x, y, width, height } = PORTRAIT;
+    const { x, y, width } = PORTRAIT;
     const middle = x + width / 2;
-    this.add(addWindow(x, y, width, height));
-    const name = this.text(x + 8, y + 5, pokemon.getNameToRender(), 66);
+    this.add(createPlate(PORTRAIT));
+    const name = this.lightText(x + 8, y + 5, pokemon.getNameToRender(), 66);
     name.setScale(Math.min(name.scaleX, (name.scaleX * 60) / name.displayWidth), name.scaleY);
-    this.text(x + 9 + name.displayWidth, y + 5, getGenderSymbol(pokemon.gender), 60).setColor(
+    this.lightText(x + 9 + name.displayWidth, y + 5, getGenderSymbol(pokemon.gender), 60).setColor(
       getGenderColor(pokemon.gender),
     );
-    this.text(x + width - 8, y + 6, `Lv${pokemon.level}`, 60).setOrigin(1, 0);
+    this.lightText(x + width - 8, y + 6, `Lv${pokemon.level}`, 60).setOrigin(1, 0);
 
-    // The picture, on the kind of striped ground that the handheld games use
+    // The picture, on striped ground like that of the handheld games
     const top = y + 18;
-    this.panel(x + 7, top, width - 14, PICTURE_SIZE, 0xd8f0e0, 0x90b8a8);
+    this.panel(x + 7, top, width - 14, PICTURE_SIZE, 0x2c5a78, DARK.wellLine);
     for (let line = 3; line < PICTURE_SIZE; line += 6) {
-      this.add(globalScene.add.rectangle(x + 8, top + line, width - 16, 3, 0xc8e8d4).setOrigin(0));
+      this.add(globalScene.add.rectangle(x + 8, top + line, width - 16, 3, 0x34688a).setOrigin(0));
     }
     this.drawPicture(pokemon, middle, top + PICTURE_SIZE / 2);
 
@@ -87,13 +86,13 @@ export class SummaryScreen extends PokelockeScreen<void> {
       this.image(middle + offset, y + 105, getLocalizedSpriteKey("types"), PokemonType[type].toLowerCase());
     });
     this.add(createHpBar(x + 8, y + 116, width - 16, pokemon.getHpRatio(true)));
-    this.text(x + width - 8, y + 124, `${pokemon.hp}/${pokemon.getMaxHp()}`, 60).setOrigin(1, 0);
+    this.lightText(x + width - 8, y + 124, `${pokemon.hp}/${pokemon.getMaxHp()}`, 60).setOrigin(1, 0);
     if (pokemon.status || pokemon.isFainted()) {
       const status = pokemon.isFainted() ? StatusEffect.FAINT : pokemon.status!.effect;
       this.image(x + 19, y + 129, getLocalizedSpriteKey("statuses"), StatusEffect[status].toLowerCase());
     }
     const nature = getNatureName(pokemon.getNature(), true, true, true);
-    this.text(middle, y + 142, nature, 48).setOrigin(0.5);
+    this.lightText(middle, y + 142, nature, 48).setOrigin(0.5);
   }
 
   private drawPicture(pokemon: PlayerPokemon, x: number, y: number): void {
@@ -123,16 +122,16 @@ export class SummaryScreen extends PokelockeScreen<void> {
   private drawDetails(pokemon: PlayerPokemon): void {
     const left = DETAILS.x + 8;
     const right = DETAILS.x + DETAILS.width - 8;
-    this.add(addWindow(DETAILS.x, DETAILS.y, DETAILS.width, DETAILS.height));
+    this.add(createPlate(DETAILS));
 
     const width = (right - left) / STATS.length;
     STATS.forEach((stat, index) => {
       const x = left + index * width;
-      this.panel(x, 27, width - 2, 19, 0xe4e8f0, 0xa8b0c8);
-      this.text(x + width / 2 - 1, 32, i18next.t(getShortenedStatKey(stat)), 45)
+      this.panel(x, 27, width - 2, 19, DARK.well, DARK.wellLine);
+      this.lightText(x + width / 2 - 1, 32, i18next.t(getShortenedStatKey(stat)), 45)
         .setOrigin(0.5)
-        .setColor("#606880");
-      this.text(x + width / 2 - 1, 40, `${pokemon.getStat(stat, false)}`, 60).setOrigin(0.5);
+        .setColor("#a8b0d8");
+      this.lightText(x + width / 2 - 1, 40, `${pokemon.getStat(stat, false)}`, 60).setOrigin(0.5);
     });
 
     const move = this.moveIndex !== null && pokemon.moveset.at(this.moveIndex);
@@ -142,8 +141,8 @@ export class SummaryScreen extends PokelockeScreen<void> {
       this.drawAbilityAndItem(pokemon, left, right);
     }
 
-    this.heading(left, 98, "Moves", 48);
-    this.text(right, 98, move ? "" : "Point at a move for its power", 42)
+    this.darkHeading(left, 98, "Moves", 48);
+    this.lightText(right, 98, move ? "" : "Point at a move for its power", 42)
       .setOrigin(1, 0)
       .setAlpha(0.6);
     for (let index = 0; index < MOVE_SLOTS; index++) {
@@ -155,27 +154,29 @@ export class SummaryScreen extends PokelockeScreen<void> {
         pp: `${known.getMovePp() - known.ppUsed}/${known.getMovePp()}`,
         isOutOfPp: known.isOutOfPp(),
       };
-      const button = new MoveButton(x, y, buttonWidth, height, content ?? null);
+      const button = new MoveButton(x, y, buttonWidth, height, content ?? null, true);
       this.add(button.setSelected(index === this.moveIndex));
     }
   }
 
   private drawAbilityAndItem(pokemon: PlayerPokemon, left: number, right: number): void {
     const ability = pokemon.getAbility();
-    this.heading(left, 49, "Ability", 48);
-    this.highlight(left + 30, 48, ability.name, 60);
-    this.text(left, 59, ability.description, 48).setWordWrapWidth((right - left) * 6);
+    this.darkHeading(left, 49, "Ability", 48);
+    this.lightText(left + 30, 48, ability.name, 60)
+      .setColor("#88f0a8")
+      .setShadowColor("#185838");
+    this.lightText(left, 59, ability.description, 48).setWordWrapWidth((right - left) * 6);
 
     const heldItem = getHeldItem(pokemon);
-    this.heading(left, 87, "Item", 48);
+    this.darkHeading(left, 87, "Item", 48);
     if (heldItem) {
       this.image(left + 36, 91, "items", getItemFrame(heldItem)).setScale(0.45);
     }
-    this.text(left + (heldItem ? 45 : 30), 86, heldItem ? getPokelockeItemLabel(heldItem) : "None", 60);
+    this.lightText(left + (heldItem ? 45 : 30), 86, heldItem ? getPokelockeItemLabel(heldItem) : "None", 60);
     if (globalScene.pokelocke?.battlePowers?.includes("tera")) {
       const type = PokemonType[pokemon.getTeraType()].toLowerCase();
       this.image(right - 14, 91, getLocalizedSpriteKey("types"), type).setScale(0.8);
-      this.heading(right - 48, 87, "Tera", 48);
+      this.darkHeading(right - 48, 87, "Tera", 48);
     }
   }
 
@@ -184,17 +185,17 @@ export class SummaryScreen extends PokelockeScreen<void> {
     const type = PokemonType[pokemon.getMoveType(move)].toLowerCase();
     this.image(right - 46, 53, getLocalizedSpriteKey("types"), type).setScale(0.8);
     this.image(right - 14, 53, "categories", MoveCategory[move.category].toLowerCase()).setScale(0.8);
-    shrinkToFit(this.heading(left, 48, move.name, 66), right - left - 64);
+    shrinkToFit(this.darkHeading(left, 48, move.name, 66), right - left - 64);
 
     // Moves without power or that never miss have -1 here.
     const show = (value: number, unit = "") => (value > 0 ? `${value}${unit}` : "---");
     const facts = [`Power  ${show(move.power)}`, `Accuracy  ${show(move.accuracy, "%")}`];
     const width = (right - left) / facts.length;
     facts.forEach((fact, index) => {
-      this.panel(left + index * width, 60, width - 2, 11, 0xe4e8f0, 0xa8b0c8);
-      this.text(left + (index + 0.5) * width - 1, 65.5, fact, 60).setOrigin(0.5);
+      this.panel(left + index * width, 60, width - 2, 11, DARK.well, DARK.wellLine);
+      this.lightText(left + (index + 0.5) * width - 1, 65.5, fact, 60).setOrigin(0.5);
     });
-    this.text(left, 73, move.effect, 48).setWordWrapWidth((right - left) * 6);
+    this.lightText(left, 73, move.effect, 48).setWordWrapWidth((right - left) * 6);
   }
 
   private getMoveArea(index: number) {

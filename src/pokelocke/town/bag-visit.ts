@@ -50,7 +50,7 @@ export async function openBag(session: PokelockeSessionData): Promise<TownVisitR
     name: "bag",
     title: "Bag",
     art: "pokelocke_bag",
-    colors: { page: 0xd87048, stripe: 0xe08058, panel: 0x983838 },
+    color: 0x983838,
     tabs: POCKETS.map(([name, icon, ...categories]) => createPocket(session, name, icon, categories)),
   });
 

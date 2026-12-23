@@ -9,8 +9,8 @@ import { Button } from "#enums/buttons";
 import type { SpeciesId } from "#enums/species-id";
 import { TextStyle } from "#enums/text-style";
 import { addSpeciesIcon, type IconLook } from "#pokelocke/ui/icons";
-import { PokelockeScreen } from "#pokelocke/ui/screen";
-import { addWindow } from "#ui/ui-theme";
+import { createPlate } from "#pokelocke/ui/party-card";
+import { DARK, PokelockeScreen } from "#pokelocke/ui/screen";
 import type { Hotspot } from "#ui/utils/hotspots";
 
 export interface ListEntry<V> {
@@ -50,8 +50,8 @@ export interface ListScreenConfig<V> {
   tabs: readonly ListTab<V>[];
   /** Text in the top-right corner. */
   status?: () => string;
-  /** Background colors: the page, the stripes on it and the panels. */
-  colors: { page: number; stripe: number; panel: number };
+  /** Sets the place apart from others: the title bar, the open tab and the chosen entry. */
+  color: number;
   /** Large image on the left while the selected entry has no icon. */
   art?: string;
 }
@@ -71,11 +71,7 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
 
   constructor(private readonly config: ListScreenConfig<V>) {
     super(config.name);
-    const { page, stripe } = config.colors;
-    this.root.add(globalScene.add.rectangle(0, 0, 320, 180, page).setOrigin(0));
-    for (let x = -180; x < 320; x += 24) {
-      this.root.add(globalScene.add.polygon(x, 0, [0, 180, 180, 0, 192, 0, 12, 180], stripe).setOrigin(0));
-    }
+    this.root.add(globalScene.add.image(0, 0, "party_bg").setOrigin(0));
   }
 
   public openTab(index: number): this {
@@ -91,7 +87,7 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
     this.cursor = Phaser.Math.Clamp(this.cursor, 0, Math.max(this.entries.length - 1, 0));
     this.scroll = Phaser.Math.Clamp(this.scroll, Math.max(this.cursor - ROWS + 1, 0), this.cursor);
 
-    this.panel(0, 0, 320, 19, config.colors.panel, 0x181828);
+    this.panel(0, 0, 320, 19, config.color, DARK.outline);
     this.image(9, 10, "cursor_reverse");
     this.text(17, 4, config.title, 72, TextStyle.SUMMARY_GOLD);
     if (config.status) {
@@ -101,13 +97,13 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
     this.drawSpotlight();
     this.drawRows();
 
-    this.add(addWindow(2, 137, 316, 41));
+    this.add(createPlate({ x: 2, y: 137, width: 316, height: 41 }));
     const entry = this.entries.at(this.cursor);
-    this.text(10, 143, entry?.description ?? config.tabs[this.tab].empty, 60).setWordWrapWidth(1790);
+    this.lightText(10, 143, entry?.description ?? config.tabs[this.tab].empty).setWordWrapWidth(1790);
   }
 
   private drawTabs(): void {
-    const { tabs, colors } = this.config;
+    const { tabs, color } = this.config;
     tabs.forEach((tab, index) => {
       const isOpen = index === this.tab;
       if (tab.isButton) {
@@ -115,7 +111,7 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
         return;
       }
       const { x, y } = this.getTabPosition(index);
-      this.panel(x, y, TAB_WIDTH - 2, 19, isOpen ? 0xf8f8f8 : colors.panel, isOpen ? 0xf8d858 : 0x181828);
+      this.panel(x, y, TAB_WIDTH - 2, 19, isOpen ? color : DARK.well, isOpen ? 0xf8d858 : DARK.wellLine);
       this.image(x + (TAB_WIDTH - 2) / 2, y + 9.5, "items", tab.icon)
         .setScale(0.5)
         .setAlpha(isOpen ? 1 : 0.55);
@@ -133,7 +129,7 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
 
   private drawSpotlight(): void {
     const entry = this.entries.at(this.cursor);
-    this.add(globalScene.add.circle(62, 97, 33, this.config.colors.panel).setStrokeStyle(2, 0xf8f8f8));
+    this.add(globalScene.add.circle(62, 97, 33, DARK.title).setStrokeStyle(2, 0xe8e8f0));
     if (entry?.species) {
       this.add(addSpeciesIcon(62, 95, entry.species.id, entry.species.look).setScale(1.5));
     } else if (entry?.icon) {
@@ -144,22 +140,22 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
   }
 
   private drawRows(): void {
-    this.panel(LIST.x, LIST.y, LIST.width, ROWS * ROW_HEIGHT + 4, 0xf4f4ec, 0x181828);
+    this.panel(LIST.x, LIST.y, LIST.width, ROWS * ROW_HEIGHT + 4, DARK.well, 0xe8e8f0);
     if (this.entries.length === 0) {
-      this.text(LIST.x + LIST.width / 2, 78, "Nothing here", 60, TextStyle.SHADOW_TEXT).setOrigin(0.5);
+      this.text(LIST.x + LIST.width / 2, 78, "Nothing here", 60, TextStyle.MESSAGE).setOrigin(0.5);
       return;
     }
     this.entries.slice(this.scroll, this.scroll + ROWS).forEach((entry, row) => {
       const y = LIST.y + 2 + row * ROW_HEIGHT;
       if (this.scroll + row === this.cursor) {
-        this.panel(LIST.x + 2, y, LIST.width - 4, ROW_HEIGHT - 1, this.config.colors.panel, 0xf8d858);
+        this.panel(LIST.x + 2, y, LIST.width - 4, ROW_HEIGHT - 1, this.config.color, 0xf8d858);
       } else if (row % 2) {
-        this.add(globalScene.add.rectangle(LIST.x + 2, y, LIST.width - 4, ROW_HEIGHT - 1, 0xe2e4e0).setOrigin(0));
+        this.add(globalScene.add.rectangle(LIST.x + 2, y, LIST.width - 4, ROW_HEIGHT - 1, DARK.row).setOrigin(0));
       }
       const isSelected = this.scroll + row === this.cursor;
       const alpha = entry.dimmed ? (isSelected ? 0.8 : 0.5) : 1;
       if (entry.isNested) {
-        this.add(globalScene.add.rectangle(LIST.x + 27, y + 7, 2, 2, isSelected ? 0xf8f8f8 : 0x787888)).setAlpha(alpha);
+        this.add(globalScene.add.rectangle(LIST.x + 27, y + 7, 2, 2, isSelected ? 0xf8f8f8 : 0x9094b8)).setAlpha(alpha);
       } else if (entry.species) {
         this.add(addSpeciesIcon(LIST.x + 13, y + 6, entry.species.id, entry.species.look).setScale(0.5)).setAlpha(
           alpha,
@@ -169,27 +165,14 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
           .setScale(0.42)
           .setAlpha(alpha);
       }
-      const style = isSelected ? TextStyle.MESSAGE : TextStyle.WINDOW_ALT;
-      this.darken(this.text(LIST.x + (entry.isNested ? 32 : 25), y + 2, entry.label, 60, style), isSelected).setAlpha(
-        alpha,
-      );
+      this.lightText(LIST.x + (entry.isNested ? 32 : 25), y + 2, entry.label).setAlpha(alpha);
       const hasArrow = entry.isExpanded !== undefined;
       if (hasArrow) {
-        const arrow = globalScene.add.triangle(
-          LIST.x + LIST.width - 11,
-          y + 7,
-          0,
-          0,
-          0,
-          6,
-          4,
-          3,
-          isSelected ? 0xf8f8f8 : 0x383848,
-        );
+        const arrow = globalScene.add.triangle(LIST.x + LIST.width - 11, y + 7, 0, 0, 0, 6, 4, 3, 0xf8f8f8);
         this.add(arrow.setAngle(entry.isExpanded ? 90 : 0)).setAlpha(alpha);
       }
       if (entry.detail) {
-        this.darken(this.text(LIST.x + LIST.width - (hasArrow ? 17 : 8), y + 2, entry.detail, 60, style), isSelected)
+        this.lightText(LIST.x + LIST.width - (hasArrow ? 17 : 8), y + 2, entry.detail)
           .setOrigin(1, 0)
           .setAlpha(alpha);
       }
@@ -200,11 +183,6 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
       const top = ((track - thumb) * this.scroll) / (this.entries.length - ROWS);
       this.add(globalScene.add.rectangle(LIST.x + LIST.width + 1, LIST.y + 2 + top, 3, thumb, 0xf8d858).setOrigin(0));
     }
-  }
-
-  /** Unselected rows sit on a light background, whatever the window theme. */
-  private darken(text: Phaser.GameObjects.Text, isSelected: boolean): Phaser.GameObjects.Text {
-    return isSelected ? text : text.setColor("#383848").setShadowColor("#c8c8c0");
   }
 
   protected press(button: Button): boolean {
