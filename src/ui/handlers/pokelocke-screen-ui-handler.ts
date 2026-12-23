@@ -24,6 +24,8 @@ export class PokelockeScreenUiHandler extends UiHandler {
     super.show(args);
     const messageHandler = this.getUi().getMessageHandler();
     messageHandler.clearText();
+    // A message that was still being typed goes on until it is complete, so clearing it is not enough.
+    messageHandler.message.setVisible(false);
     messageHandler.bg.setVisible(false);
     messageHandler.commandWindow.setVisible(false);
     return true;
@@ -31,7 +33,10 @@ export class PokelockeScreenUiHandler extends UiHandler {
 
   public override clear(): void {
     super.clear();
-    this.getUi().getMessageHandler().bg.setVisible(true);
+    const messageHandler = this.getUi().getMessageHandler();
+    messageHandler.bg.setVisible(true);
+    messageHandler.clearText();
+    messageHandler.message.setVisible(true);
   }
 
   public override processInput(button: Button): boolean {
