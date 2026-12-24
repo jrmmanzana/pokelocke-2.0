@@ -41,12 +41,11 @@ export function getRoomRequest(): string | null {
 export async function openRoomMenu(): Promise<void> {
   if (!getPvpHost()) {
     const role = await choose<RoomMode | "guest" | null>(
-      "One of you plays the run, the other every opposing Trainer.",
+      "Start a room for your friend, or join theirs.",
       [
-        { label: "I play the run", value: "boss" },
-        { label: "I play the bosses", value: "guest" },
-        // Towns, items and people on the road are still up to the one who runs the game.
-        ...(isDev ? [{ label: "Fight side by side", value: "coop" as const }] : []),
+        { label: "Fight side by side", value: "coop" },
+        { label: "Friend plays the bosses", value: "boss" },
+        { label: "Join with a code", value: "guest" },
         { label: "Back", value: null },
       ],
     );
