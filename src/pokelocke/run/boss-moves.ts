@@ -15,6 +15,7 @@ import { Command } from "#enums/command";
 import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
 import { MoveUseMode } from "#enums/move-use-mode";
+import { BATTLE_STATS } from "#enums/stat";
 import { StatusEffect } from "#enums/status-effect";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import { applyMoveChargeAttrs } from "#moves/apply-attrs";
@@ -23,13 +24,16 @@ import { getMoveTargets } from "#moves/move-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
 import { getFirstStrikeChance, getKnockoutChance, getPressure } from "#pokelocke/run/battle-odds";
 import { getResidualDamage, getStrategicValue, isProtection } from "#pokelocke/run/boss-strategy";
-import { getBossTemper, getPlaystyle } from "#pokelocke/run/enemy-tactics";
+import { getBossTemper, getPlaystyle, getReader } from "#pokelocke/run/enemy-tactics";
+import { getBelief, getEntryChances, getSwitchChance } from "#pokelocke/run/mind-games";
 import { WEATHER_USES } from "#pokelocke/run/playstyles";
+import { getKnownPlayerParty } from "#pokelocke/run/visible-info";
 import type { TurnMove } from "#types/turn-move";
 import { BooleanHolder } from "#utils/common";
 
 /**
- * How bosses choose a move: they forecast every option and always take the best one.
+ * How bosses choose a move: they forecast every option, for the case that the player stays and for the case that the
+ * player switches, and take the one that is best on average.
  * Values are roughly "percent of the target's remaining HP", with a large bonus for a knockout.
  * Call this inside `withVisibleInfo`, so that the forecast rests on what the boss can know.
  */
@@ -51,6 +55,20 @@ interface Outlook {
   lateChance: number;
   /** The chance to act before everyone on the other side. */
   firstChance: number;
+  opponents: readonly Pokemon[];
+  /** Whether the opponent spends the turn on switching. */
+  isFree?: boolean;
+}
+
+/** What the boss expects if the player switches. */
+interface SwitchRead {
+  /** How likely the boss treats a switch as being. */
+  belief: number;
+  /** Who may come in, and how often. `null` stands for all those it has not seen yet. */
+  entries: { newcomer: Pokemon | null; chance: number }[];
+  /** The chance that the boss's Pokemon faints if the opponent stays, and is not knocked out first. */
+  danger: number;
+  firstChance: number;
 }
 
 interface Option {
@@ -64,7 +82,9 @@ export function pickBestMove(boss: EnemyPokemon, movePool: readonly PokemonMove[
   // Terastallizing happens before the move, so count on it already.
   boss.isTerastallized ||= !!globalScene.currentBattle.trainer?.shouldTera(boss);
   try {
-    const options = movePool.flatMap(move => getOptions(boss, move.getMove()));
+    const outlook = getOutlook(boss);
+    const read = readSwitch(boss, outlook);
+    const options = movePool.flatMap(({ moveId }) => weighOptions(boss, allMoves[moveId], outlook, read));
     console.log("Boss options:", options.map(o => `${allMoves[o.moveId].name} ${Math.round(o.value)}`).join(", "));
     const best = options.reduce((a, b) => (b.value > a.value ? b : a));
     return { move: best.moveId, targets: best.targets, useMode: MoveUseMode.NORMAL };
@@ -73,24 +93,134 @@ export function pickBestMove(boss: EnemyPokemon, movePool: readonly PokemonMove[
   }
 }
 
-function getOptions(boss: EnemyPokemon, move: Move): Option[] {
+/** The options that a move gives, valued for both of what the player may do. */
+function weighOptions(boss: EnemyPokemon, move: Move, outlook: Outlook, read: SwitchRead | null): Option[] {
+  const options = getOptions(boss, move, outlook);
+  if (!read) {
+    return options;
+  }
+  const { belief, entries, danger, firstChance } = read;
+  const [opponent] = outlook.opponents;
+  const ifSwitched = entries.map(({ newcomer, chance }) => ({
+    chance,
+    values: newcomer
+      ? getOptions(boss, move, { ...outlook, isFree: true, threat: 0, lateChance: 0, opponents: [newcomer] })
+      : null,
+  }));
+  // Whoever stays in and does not faint hits back, which can cost more than the damage was worth.
+  const koChance = move.is("AttackMove")
+    ? getHitChance(boss, opponent, move)
+      * getKnockoutChance(boss, opponent, move, getHighestDamage(boss, opponent, move))
+      * (move.getPriority(boss) > 0 ? 1 : firstChance)
+    : 0;
+  const saved = RETALIATION * danger * koChance * boss.getHpRatio();
+  return options.map((option, index) => {
+    const onSwitch = ifSwitched.reduce(
+      (total, { chance, values }) =>
+        total + chance * (values?.[index].value ?? getValueOnStranger(boss, opponent, move)),
+      0,
+    );
+    return { ...option, value: (1 - belief) * (option.value + saved) + belief * onSwitch };
+  });
+}
+
+/** What fainting to a hit that a knockout would have prevented costs. */
+const RETALIATION = 50;
+/** The share of its HP that somebody the boss has not seen yet is taken to keep on the way in. */
+const STRANGER_RELIEF = 0.55;
+
+/** Put itself in the player's place: is there a reason to switch, and somebody to switch to? */
+function readSwitch(boss: EnemyPokemon, { opponents, threat, firstChance }: Outlook): SwitchRead | null {
+  const reader = getReader();
+  const [opponent] = opponents;
+  if (reader.trust === 0 || globalScene.currentBattle.double || !opponent?.isPlayer() || opponent.isTrapped()) {
+    return null;
+  }
+  const known = getKnownPlayerParty().filter(member => !member.isOnField());
+  // Poke Balls show how many are left, but not who they are.
+  const strangers = globalScene
+    .getPlayerParty()
+    .filter(member => !member.isOnField() && !member.isFainted() && !known.includes(member)).length;
+  if (known.length + strangers === 0) {
+    return null;
+  }
+
+  const attack = getBestAttackOn(boss, opponent);
+  const attackFirst = attack.hasPriority ? 1 : firstChance;
+  const danger = threat > 0 ? getPressure(boss, [opponent]).faintChance : 0;
+  const reliefs = [
+    ...known.map(member =>
+      attack.move ? 1 - Math.min(1, (0.925 * getHighestDamage(boss, member, attack.move)) / member.hp) : 1,
+    ),
+    ...new Array<number>(strangers).fill(STRANGER_RELIEF),
+  ];
+  const chance = getSwitchChance({
+    peril: Math.max(attack.koChance * (1 - danger * (1 - attackFirst)), 0.0035 * Math.min(100, attack.value)),
+    counter: danger * (1 - attack.koChance * attackFirst),
+    hpRatio: opponent.getHpRatio(),
+    relief: Math.max(...reliefs),
+    boosts: BATTLE_STATS.reduce((total, stat) => total + opponent.getStatStage(stat), 0),
+  });
+  const belief = getBelief(chance, reader, (globalScene.randBattleSeedInt(101) - 50) / 50);
+  console.log(`Boss read (${reader.name}): switch ${Math.round(100 * chance)}%, acts on ${Math.round(100 * belief)}%`);
+
+  const entryChances = getEntryChances(reliefs);
+  const entries: SwitchRead["entries"] = known.map((newcomer, index) => ({ newcomer, chance: entryChances[index] }));
+  const strangerChance = entryChances.slice(known.length).reduce((a, b) => a + b, 0);
+  if (strangerChance > 0) {
+    entries.push({ newcomer: null, chance: strangerChance });
+  }
+  return { belief, entries, danger, firstChance };
+}
+
+/** What a move does to somebody it does not know: a hit without type advantage, against the opponent's defenses. */
+function getValueOnStranger(boss: EnemyPokemon, opponent: Pokemon, move: Move): number {
+  if (isProtection(move) || GAMBLES[move.id] !== undefined) {
+    return 0;
+  }
+  if (!move.is("AttackMove")) {
+    const { targets } = getMoveTargets(boss, move.id);
+    return targets.includes(opponent.getBattlerIndex())
+      ? 25 * getPlaystyle().status
+      : Math.max(...getOptions(boss, move, { ...FREE_TURN, opponents: [opponent] }).map(({ value }) => value));
+  }
+  const effectiveness = opponent.getMoveEffectiveness(boss, move);
+  const damage =
+    effectiveness > 0 ? getHighestDamage(boss, opponent, move) / effectiveness / opponent.getMaxHp() : move.power / 250;
+  return 90 * Math.min(1, damage) * getHitChance(boss, opponent, move);
+}
+
+const FREE_TURN = { isFree: true, threat: 0, lateChance: 0, firstChance: 0.5 } as const;
+
+function getOptions(boss: EnemyPokemon, move: Move, outlook: Outlook): Option[] {
   const { targets, multiple } = getMoveTargets(boss, move.id);
-  const field = globalScene.getField();
+  // If the opponent switches, the move hits whoever comes in.
+  const field = globalScene
+    .getField()
+    .map(pokemon => (outlook.isFree && pokemon?.isPlayer() ? outlook.opponents[0] : pokemon));
   // Counter and the like have no target yet, and only pay off if the player attacks the right way.
   if (targets.length === 0 || targets[0] === BattlerIndex.ATTACKER) {
     return [{ moveId: move.id, targets, value: targets.length === 0 ? -100 : 10 }];
   }
   if (multiple) {
-    const values = targets.map(index => getValue(boss, field[index], move));
+    const values = targets.map(index => getValue(boss, field[index], move, outlook));
     // Field-wide status moves list both sides; their effect is scored once.
     const value = move.category === MoveCategory.STATUS ? Math.max(...values) : values.reduce((a, b) => a + b, 0);
     return [{ moveId: move.id, targets, value }];
   }
-  return targets.map(index => ({ moveId: move.id, targets: [index], value: getValue(boss, field[index], move) }));
+  return targets.map(index => ({
+    moveId: move.id,
+    targets: [index],
+    value: getValue(boss, field[index], move, outlook),
+  }));
 }
 
-function getValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
+function getValue(boss: EnemyPokemon, target: Pokemon, move: Move, outlook: Outlook): number {
   const gamble = GAMBLES[move.id];
+  if (outlook.isFree && (isProtection(move) || gamble !== undefined)) {
+    // There is nothing to protect from, or to be faster than.
+    return 0;
+  }
   if (
     move.name.endsWith(" (N)")
     || (gamble === undefined && !isProtection(move) && !move.applyConditions(boss, target, -1))
@@ -104,7 +234,6 @@ function getValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
     return -50;
   }
 
-  const outlook = getOutlook(boss);
   const isAttack = move.is("AttackMove");
   const hpLeft = Math.max(1, target.hp - (partnerPlan?.damage ?? 0));
   let value = isAttack ? getAttackValue(boss, target, move, hpLeft) : getStatusValue(boss, target, move, outlook);
@@ -131,8 +260,7 @@ function getValue(boss: EnemyPokemon, target: Pokemon, move: Move): number {
 const isPivot = (move: Move) => move.getAttrs("ForceSwitchOutAttr").some(attr => attr.selfSwitch);
 
 /** What it is worth that somebody else takes over after the move. */
-function getPivotGain(boss: EnemyPokemon, { firstChance }: Outlook, isAttack: boolean): number {
-  const opponents = boss.getOpponents();
+function getPivotGain(boss: EnemyPokemon, { firstChance, opponents, isFree }: Outlook, isAttack: boolean): number {
   const bench = getBench(boss);
   if (bench.length === 0 || opponents.length === 0) {
     // An attack is still an attack.
@@ -141,7 +269,7 @@ function getPivotGain(boss: EnemyPokemon, { firstChance }: Outlook, isAttack: bo
   const { caution, pivot } = getAttitude(opponents);
   const values = bench.map(({ member }) => {
     // Whoever comes in before the opponent has acted takes the hit instead.
-    const hit = firstChance > 0.5 ? Math.min(1, getPressure(member, opponents).share) * member.hp : 0;
+    const hit = firstChance > 0.5 && !isFree ? Math.min(1, getPressure(member, opponents).share) * member.hp : 0;
     return getForecast(member, opponents, caution, hit).value - (100 * caution * hit) / member.getMaxHp();
   });
   const gain = 0.5 * (Math.max(...values) - getForecast(boss, opponents, caution).value);
@@ -276,7 +404,7 @@ function getOutlook(boss: EnemyPokemon): Outlook {
   const opponents = boss.getOpponents();
   const { share, faintChance } = getPressure(boss, opponents);
   const firstChance = getLowestFirstChance(boss, opponents);
-  return { threat: share, lateChance: faintChance * (1 - firstChance), firstChance };
+  return { threat: share, lateChance: faintChance * (1 - firstChance), firstChance, opponents };
 }
 
 /** The chance to act before everyone on the other side, or rather before the fastest of them. */
@@ -331,7 +459,9 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
     return null;
   }
 
-  const current = getForecast(boss, opponents, caution);
+  const importance = getImportance([boss, ...bench.map(({ member }) => member)]);
+  const careFor = (member: EnemyPokemon) => caution * (importance.get(member) ?? 1);
+  const current = getForecast(boss, opponents, careFor(boss));
   if (current.faintChance < MAX_PIVOT_RISK && canPivot(boss, opponents)) {
     // Leaving with U-turn does the same, and deals damage on the way.
     return null;
@@ -352,9 +482,9 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
     const hit = Math.min(1, entry.share) * member.hp;
     // If the newcomer faints on the way in, the problem is still there.
     const afterwards =
-      (1 - entry.faintChance) * getForecast(member, opponents, caution, hit).value
+      (1 - entry.faintChance) * getForecast(member, opponents, careFor(member), hit).value
       + entry.faintChance * (current.value + TEMPO);
-    return [{ index, value: afterwards - (100 * caution * hit) / member.getMaxHp() + getWeatherBonus(member) }];
+    return [{ index, value: afterwards - (100 * careFor(member) * hit) / member.getMaxHp() + getWeatherBonus(member) }];
   });
   if (options.length === 0) {
     return null;
@@ -369,6 +499,29 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
       + ` stay ${Math.round(stay)}, switch ${Math.round(best.value)}, chance ${chance}% -> ${isSwitching ? "switch" : "stay"}`,
   );
   return isSwitching ? best.index : null;
+}
+
+/**
+ * How much more, or less, than usual the HP of each team member counts.
+ * Whoever does best against the rest of the player's team wins the battle later, if it is still around by then.
+ * Those that cannot do much more are the ones to sacrifice.
+ */
+export function getImportance(team: readonly EnemyPokemon[]): Map<EnemyPokemon, number> {
+  const { lookahead } = getReader();
+  const rest = getKnownPlayerParty().filter(member => !member.isOnField());
+  if (lookahead === 0 || rest.length === 0) {
+    return new Map();
+  }
+  const scores = team.map(
+    member => rest.reduce((total, foe) => total + getForecast(member, [foe], 1).value, 0) / rest.length,
+  );
+  const average = scores.reduce((a, b) => a + b, 0) / scores.length;
+  return new Map(
+    team.map((member, index) => {
+      const lead = Math.min(1, Math.max(-0.6, (scores[index] - average) / 50));
+      return [member, 1 + 0.5 * lookahead * lead];
+    }),
+  );
 }
 
 /** Bringing back the weather that the whole team relies on. */
@@ -423,6 +576,7 @@ export function rateMember(member: EnemyPokemon, opponents: readonly Pokemon[]):
 }
 
 interface BestAttack {
+  move: Move | null;
   value: number;
   koChance: number;
   hasPriority: boolean;
@@ -433,7 +587,7 @@ function getBestAttack(boss: EnemyPokemon, opponents: readonly Pokemon[]): BestA
 }
 
 function getBestAttackOn(boss: EnemyPokemon, opponent: Pokemon): BestAttack {
-  const best: BestAttack = { value: 0, koChance: 0, hasPriority: false };
+  const best: BestAttack = { move: null, value: 0, koChance: 0, hasPriority: false };
   for (const pokemonMove of boss.getMoveset()) {
     const move = pokemonMove.getMove();
     if (!move.is("AttackMove") || !pokemonMove.isUsable(boss, false, true)[0] || GAMBLES[move.id] !== undefined) {
@@ -445,6 +599,7 @@ function getBestAttackOn(boss: EnemyPokemon, opponent: Pokemon): BestAttack {
     const hitChance = getHitChance(boss, opponent, move);
     const value = hitChance * getAttackValue(boss, opponent, move);
     if (value > best.value) {
+      best.move = move;
       best.value = value;
       best.koChance = hitChance * getKnockoutChance(boss, opponent, move, getHighestDamage(boss, opponent, move));
       best.hasPriority = move.getPriority(boss) > 0;

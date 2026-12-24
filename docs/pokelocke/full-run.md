@@ -72,6 +72,29 @@ weaker one of its type. A Pokemon without a set that suits its level keeps its g
 `scripts/pokelocke/import-competitive-sets.js` makes `data/competitive-sets.json` from a pinned version of Showdown.
 `COVERAGE_REPORT=1 pnpm test:silent test/tests/pokelocke/competitive-sets.test.ts` counts who has a set at every gym.
 
+### Reading the player
+
+In single battles, bosses also guess whether the player is about to switch (`run/mind-games.ts`). They put themselves in the
+player's place: does the Pokemon in front faint if it stays, could it win the exchange, and is there anybody who can take the hit?
+Every move is then valued twice, against whoever stays (with the danger of being knocked out in return) and against whoever may come
+in, and the two are weighed by the likelihood of a switch.
+
+What a boss makes of the guess depends on its type (`getReader`):
+
+| Reader          | Types                               | Behavior                                            |
+| --------------- | ----------------------------------- | --------------------------------------------------- |
+| straightforward | Fighting, Normal, Rock              | never predicts                                      |
+| careful         | Water, Grass, Ice, Poison, Steel    | takes the sure thing unless a switch is very likely |
+| even            | the other types                     | goes by the odds                                    |
+| hard            | Psychic, Dark, Ghost, Flying, Fairy | calls switches early, and can be punished for it    |
+
+They trust their guesses more with every badge the player has, so the first gyms hardly predict and the League does fully. A
+boss's mood shifts each guess a little, which only matters when it is close. Bosses use nothing but what they have seen: a
+Pokemon that has not come out is a stranger, and the choice already made this turn is hidden.
+
+Bosses also look ahead (`getImportance`): the HP of whoever does best against the rest of the known team counts for more, so they
+save it, and rather sacrifice somebody who has little left to do.
+
 ### Playstyles
 
 Gym leaders, the Elite Four, the Champion and the boss of the evil team each have a playstyle (`run/playstyles.ts`): hyper

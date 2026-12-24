@@ -15,7 +15,7 @@ const AVERAGE_IV = 15;
 
 /**
  * Let an opponent decide something with only the information a human opponent would have.
- * While `decide` runs, the player's Pokemon in battle have average stats for their species and level
+ * While `decide` runs, the player's Pokemon that have been in battle have average stats for their species and level
  * (their HP bar stays visible), their held items and unrevealed abilities do not exist,
  * and the action the player already picked for this turn is hidden.
  */
@@ -26,7 +26,7 @@ export function withVisibleInfo<T>(decide: () => T): T {
 
   const { modifiers, currentBattle } = globalScene;
   const { turnCommands } = currentBattle;
-  const restores = globalScene.getPlayerField(true).map(hideDetails);
+  const restores = getKnownPlayerParty().map(hideDetails);
   globalScene.modifiers = modifiers.filter(
     m => !(m instanceof PokemonHeldItemModifier) || m instanceof PokemonFormChangeItemModifier,
   );
@@ -43,6 +43,14 @@ export function withVisibleInfo<T>(decide: () => T): T {
       restore();
     }
   }
+}
+
+/** The player's Pokemon that are in battle, or have been and can come back. */
+export function getKnownPlayerParty(): PlayerPokemon[] {
+  const { playerParticipantIds } = globalScene.currentBattle;
+  return globalScene
+    .getPlayerParty()
+    .filter(member => member.isActive(true) || (playerParticipantIds.has(member.id) && !member.isFainted()));
 }
 
 function hideDetails(pokemon: PlayerPokemon): () => void {

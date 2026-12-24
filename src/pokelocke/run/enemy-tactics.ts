@@ -6,6 +6,7 @@
 
 import { globalScene } from "#app/global-scene";
 import { PokemonType } from "#enums/pokemon-type";
+import { READERS, type Reader } from "#pokelocke/run/mind-games";
 import { PLAYSTYLES, type Playstyle } from "#pokelocke/run/playstyles";
 import type { PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -61,6 +62,36 @@ export function getBossTemper(): BossTemper {
     return TEMPERS[(opponent?.trainerType ?? 1) % TEMPERS.length];
   }
   return TEMPERS[BOLD_TYPES.includes(type) ? 0 : CAREFUL_TYPES.includes(type) ? 2 : 1];
+}
+
+const READERS_BY_TYPE: Readonly<Partial<Record<PokemonType, Reader>>> = {
+  [PokemonType.PSYCHIC]: READERS.hard,
+  [PokemonType.DARK]: READERS.hard,
+  [PokemonType.GHOST]: READERS.hard,
+  [PokemonType.FLYING]: READERS.hard,
+  [PokemonType.FAIRY]: READERS.hard,
+  [PokemonType.WATER]: READERS.careful,
+  [PokemonType.GRASS]: READERS.careful,
+  [PokemonType.ICE]: READERS.careful,
+  [PokemonType.POISON]: READERS.careful,
+  [PokemonType.STEEL]: READERS.careful,
+  [PokemonType.FIGHTING]: READERS.straightforward,
+  [PokemonType.NORMAL]: READERS.straightforward,
+  [PokemonType.ROCK]: READERS.straightforward,
+};
+/** For bosses without a type, such as the rival and the Champion. */
+const FREE_READERS: readonly Reader[] = [READERS.even, READERS.hard, READERS.careful];
+
+/** How a boss guesses what the player does next. It gets better at it with every badge. */
+export function getReader(): Reader {
+  const opponent = getOpponent();
+  const type = opponent?.typeHint;
+  const reader =
+    type === undefined
+      ? FREE_READERS[(opponent?.trainerType ?? 0) % FREE_READERS.length]
+      : (READERS_BY_TYPE[type] ?? READERS.even);
+  const experience = Math.min(1, 0.4 + 0.1 * (globalScene.pokelocke?.badges ?? 0));
+  return { ...reader, trust: reader.trust * experience, lookahead: reader.lookahead * experience };
 }
 
 /** Bosses from before there were playstyles are balanced. */
