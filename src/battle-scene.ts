@@ -105,6 +105,8 @@ import {
 import { MysteryEncounter } from "#mystery-encounters/mystery-encounter";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
 import { allMysteryEncounters, mysteryEncountersByBiome } from "#mystery-encounters/mystery-encounters";
+import { addSecondOpponent } from "#pokelocke/coop/opponents";
+import { isCoop } from "#pokelocke/coop/owners";
 import { hasPokelockeOccupiedHeldItemSlot, syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
 import { sharePokelockeExp } from "#pokelocke/rules/experience";
 import {
@@ -1542,9 +1544,12 @@ export class BattleScene extends SceneBase {
 
     resolved.waveIndex = battlePlan.waveIndex;
     const { opponent } = battlePlan.step;
-    resolved.double = !!opponent?.isPair;
+    resolved.double = !!opponent?.isPair || isCoop(this.pokelocke);
     resolved.battleType = opponent ? BattleType.TRAINER : BattleType.WILD;
     if (opponent) {
+      if (resolved.double) {
+        addSecondOpponent(this.pokelocke, opponent);
+      }
       resolved.trainer = createPlannedTrainer(opponent);
       this.field.add(resolved.trainer);
     }

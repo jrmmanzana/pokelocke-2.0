@@ -1,6 +1,7 @@
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
+import { Phase } from "#app/phase";
 import { SubstituteTag } from "#data/battler-tags";
 import { allMoves } from "#data/data-lists";
 import { SpeciesFormChangeActiveTrigger } from "#data/form-change-triggers";
@@ -12,13 +13,14 @@ import { TrainerSlot } from "#enums/trainer-slot";
 import type { Pokemon } from "#field/pokemon";
 import { SwitchEffectTransferModifier } from "#modifiers/modifier";
 import { SummonPhase } from "#phases/summon-phase";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { inSpeedOrder } from "#utils/speed-order-generator";
 import i18next from "i18next";
 
 export class SwitchSummonPhase extends SummonPhase {
   public readonly phaseName: "SwitchSummonPhase" | "ReturnPhase" = "SwitchSummonPhase";
   private readonly switchType: SwitchType;
-  private readonly slotIndex: number;
+  private slotIndex: number;
   private readonly doReturn: boolean;
 
   private lastPokemon: Pokemon;
@@ -40,16 +42,28 @@ export class SwitchSummonPhase extends SummonPhase {
   }
 
   start(): void {
-    super.start();
+    const host = getPvpHost();
+    if (this.player || this.slotIndex !== -1 || !host?.isPlaying) {
+      super.start();
+      return;
+    }
+    void host.pickSwitch(this.fieldIndex).then(slotIndex => {
+      this.slotIndex = slotIndex;
+      super.start();
+    });
   }
 
   preSummon(): void {
     if (!this.player) {
       if (this.slotIndex === -1) {
-        //@ts-expect-error
         this.slotIndex = globalScene.currentBattle.trainer?.getNextSummonIndex(
           this.fieldIndex ? TrainerSlot.TRAINER_PARTNER : TrainerSlot.TRAINER,
-        ); // TODO: what would be the default trainer-slot fallback?
+        ) as number; // TODO: what would be the default trainer-slot fallback?
+      }
+      if (!globalScene.getEnemyParty()[this.slotIndex]) {
+        // Both Pokemon of a lone trainer fainted at once, and the last one in reserve has taken the other place.
+        Phase.prototype.end.call(this);
+        return;
       }
       if (this.slotIndex > -1) {
         this.showEnemyTrainer(this.fieldIndex % 2 ? TrainerSlot.TRAINER_PARTNER : TrainerSlot.TRAINER);

@@ -21,6 +21,9 @@ import { UiMode } from "#enums/ui-mode";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getMoveTargets } from "#moves/move-utils";
 import { FieldPhase } from "#phases/field-phase";
+import { getCoopHost } from "#pokelocke/coop/coop-host";
+import { isCoop, isPartners, isPartnersThrow } from "#pokelocke/coop/owners";
+import { getBallTarget } from "#pokelocke/coop/partner-options";
 import { getPokelockePokeballQuantity } from "#pokelocke/items/pokeball-bag";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import type { MoveTargetSet } from "#types/move-target-set";
@@ -86,7 +89,7 @@ export class CommandPhase extends FieldPhase {
     }
 
     const allyCommand = globalScene.currentBattle.turnCommands[this.fieldIndex - 1];
-    if (allyCommand?.command === Command.BALL || allyCommand?.command === Command.RUN) {
+    if ((allyCommand?.command === Command.BALL && !isCoop()) || allyCommand?.command === Command.RUN) {
       globalScene.currentBattle.turnCommands[this.fieldIndex] = {
         command: allyCommand?.command,
         skip: true,
@@ -191,6 +194,15 @@ export class CommandPhase extends FieldPhase {
       return;
     }
 
+    const coopHost = isPartners(this.getPokemon()) ? getCoopHost() : null;
+    if (coopHost) {
+      void coopHost.commandPartner(this.fieldIndex).then(isDecided => (isDecided ? this.end() : this.openMenu()));
+      return;
+    }
+    this.openMenu();
+  }
+
+  private openMenu(): void {
     if (
       globalScene.currentBattle.isBattleMysteryEncounter()
       && globalScene.currentBattle.mysteryEncounter?.skipToFightInput
@@ -398,8 +410,13 @@ export class CommandPhase extends FieldPhase {
       this.queueShowText("battle:noPokeballTrainer");
     } else if (currentBattle.isBattleMysteryEncounter() && !currentBattle.mysteryEncounter!.catchAllowed) {
       this.queueShowText("battle:noPokeballMysteryEncounter");
-    } else if (gameMode.isNuzlockeRoguelite && !canThrowBallOnCurrentPokelockeRoute(globalScene.pokelocke)) {
-      this.queueShowMessage("This route's encounter has already been used.");
+    } else if (
+      gameMode.isNuzlockeRoguelite
+      && !canThrowBallOnCurrentPokelockeRoute(globalScene.pokelocke, isPartnersThrow(this.fieldIndex))
+    ) {
+      this.queueShowMessage(
+        isCoop() ? "You already have your catch from this route." : "This route's encounter has already been used.",
+      );
     } else {
       return true;
     }
@@ -428,6 +445,9 @@ export class CommandPhase extends FieldPhase {
       return false;
     }
 
+    if (isCoop()) {
+      targets.splice(0, targets.length, getBallTarget(this.fieldIndex));
+    }
     if (targets.length > 1) {
       this.queueShowText("battle:noPokeballMulti");
       return false;
@@ -439,7 +459,7 @@ export class CommandPhase extends FieldPhase {
 
     const numBallTypes = 5;
     if (cursor < numBallTypes) {
-      const targetPokemon = globalScene.getEnemyPokemon(false);
+      const targetPokemon = isCoop() ? globalScene.getEnemyField()[targets[0] % 2] : globalScene.getEnemyPokemon(false);
       if (
         targetPokemon?.isBoss()
         && targetPokemon?.bossSegmentIndex >= 1 // TODO: Decouple this hardcoded exception for wonder guard and just check the target...
@@ -466,7 +486,7 @@ export class CommandPhase extends FieldPhase {
         cursor,
       };
       globalScene.currentBattle.turnCommands[this.fieldIndex]!.targets = targets;
-      if (this.fieldIndex) {
+      if (this.fieldIndex && !isCoop()) {
         globalScene.currentBattle.turnCommands[this.fieldIndex - 1]!.skip = true;
       }
       return true;
@@ -663,7 +683,7 @@ export class CommandPhase extends FieldPhase {
   }
 
   cancel() {
-    if (this.fieldIndex) {
+    if (this.fieldIndex && !isPartners(globalScene.getPlayerField()[0])) {
       globalScene.phaseManager.unshiftNew("CommandPhase", 0);
       globalScene.phaseManager.unshiftNew("CommandPhase", 1);
       this.end();

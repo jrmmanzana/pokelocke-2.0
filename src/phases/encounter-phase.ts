@@ -31,6 +31,7 @@ import { getEncounterText } from "#mystery-encounters/encounter-dialogue-utils";
 import { doTrainerExclamation } from "#mystery-encounters/encounter-phase-utils";
 import { getGoldenBugNetSpecies } from "#mystery-encounters/encounter-pokemon-utils";
 import { BattlePhase } from "#phases/battle-phase";
+import { isCoop, isPartnersThrow } from "#pokelocke/coop/owners";
 import { createPlannedEnemy, getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
 import { recordPokelockeRouteEncounter } from "#pokelocke/run/route-catch-ledger";
 import { achvs } from "#system/achv";
@@ -153,11 +154,16 @@ export class EncounterPhase extends BattlePhase {
           battle.battleType === BattleType.TRAINER
             || battle?.mysteryEncounter?.encounterMode === MysteryEncounterMode.TRAINER_BATTLE,
         );
-        if (globalScene.gameMode.isNuzlockeRoguelite && battle.battleType === BattleType.WILD && e === 0) {
+        if (
+          globalScene.gameMode.isNuzlockeRoguelite
+          && battle.battleType === BattleType.WILD
+          && (e === 0 || isCoop())
+        ) {
           recordPokelockeRouteEncounter(
             globalScene.pokelocke,
             enemyPokemon.species.getRootSpeciesId(true),
             enemyPokemon.species.speciesId,
+            isPartnersThrow(e),
           );
         }
       }

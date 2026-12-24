@@ -17,6 +17,7 @@ import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
 import { PokemonInstantReviveModifier } from "#modifiers/modifier";
 import { PokemonMove } from "#moves/pokemon-move";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { addPokelockeDeathEntry } from "#pokelocke/run/death-box";
 import { peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 import { PokemonData } from "#system/pokemon-data";
@@ -196,6 +197,7 @@ export class FaintPhase extends PokemonPhase {
       globalScene.redirectPokemonMoves(pokemon, allyPokemon);
     }
 
+    getPvpHost()?.showCue({ kind: "faint", target: pokemon.getBattlerIndex() });
     pokemon.faintCry(() => {
       if (pokemon.isPlayer()) {
         pokemon.addFriendship(-FRIENDSHIP_LOSS_FROM_FAINT);

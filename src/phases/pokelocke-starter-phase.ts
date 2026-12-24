@@ -1,11 +1,16 @@
 import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers";
+import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
+import type { PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
+import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { seeOff, welcome } from "#pokelocke/encounters/intro";
 import { isCarriedOver } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import { say } from "#pokelocke/ui/menu";
 import { type PickedStarter, StarterScreen } from "#pokelocke/ui/starter-screen";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -33,13 +38,21 @@ export class PokelockeStarterPhase extends Phase {
     if (starter === null) {
       return this.returnToTitle();
     }
+    const coopHost = getCoopHost();
+    let partners: PickedStarter | null = null;
+    if (coopHost) {
+      partners = (await coopHost.pickStarter(starter.speciesId)) ?? (await this.pickForPartner(starter.speciesId));
+      if (partners === null) {
+        return this.returnToTitle();
+      }
+    }
 
     globalScene.ui.setMode(UiMode.SAVE_SLOT, SaveSlotUiMode.SAVE, (slotId: number) => {
       if (slotId === -1) {
         return this.returnToTitle();
       }
       globalScene.sessionSlotId = slotId;
-      void this.beginRun(starter);
+      void this.beginRun(starter, partners);
     });
   }
 
@@ -48,30 +61,29 @@ export class PokelockeStarterPhase extends Phase {
     this.end();
   }
 
-  private async beginRun({ speciesId, abilityIndex }: PickedStarter): Promise<void> {
+  private async pickForPartner(taken: SpeciesId): Promise<PickedStarter | null> {
+    await say("Your friend isn't here, so pick their first Pokemon as well.");
+    const screen = new StarterScreen(globalScene.gameData.pokelocke);
+    let starter = await screen.pick();
+    while (starter?.speciesId === taken) {
+      await say("You already have that one. Pick another.");
+      starter = await screen.pick();
+    }
+    screen.close();
+    return starter;
+  }
+
+  private async beginRun(picked: PickedStarter, partners: PickedStarter | null): Promise<void> {
     const session = createInitialPokelockeSessionData(globalScene.seed);
-    session.caughtFamilies.push(speciesId);
     globalScene.pokelocke = session;
     globalScene.money = globalScene.gameMode.getStartingMoney();
 
-    const isFromLastRun = isCarriedOver(globalScene.gameData.pokelocke, speciesId);
-    const starter = globalScene.addPlayerPokemon(
-      getPokemonSpecies(speciesId),
-      globalScene.gameMode.getStartingLevel(),
-      abilityIndex,
-      0,
-      undefined,
-      false,
-      0,
-      isFromLastRun ? [...PERFECT_IVS] : undefined,
-    );
-    starter.setVisible(false);
-    // Player Pokemon are created without moves
-    const startingMoves = new Set(starter.getLevelMoves(1, true).map(([, moveId]) => moveId));
-    starter.moveset = [...startingMoves].slice(-MAX_MOVES).map(moveId => new PokemonMove(moveId));
-    globalScene.getPlayerParty().push(starter);
-    await starter.loadAssets();
-    globalScene.triggerPokemonFormChange(starter, SpeciesFormChangeMoveLearnedTrigger);
+    const isFromLastRun = isCarriedOver(globalScene.gameData.pokelocke, picked.speciesId);
+    const starter = await this.addStarter(session, picked, isFromLastRun);
+    if (partners) {
+      const { id } = await this.addStarter(session, partners, false);
+      session.coop = { partnerIds: [id] };
+    }
 
     globalScene.startPokelockePrep();
     globalScene.arena.init();
@@ -81,5 +93,31 @@ export class PokelockeStarterPhase extends Phase {
     await seeOff(session, starter, isFromLastRun);
     globalScene.phaseManager.pushNew("PokelockeTransitionPhase");
     this.end();
+  }
+
+  private async addStarter(
+    session: PokelockeSessionData,
+    { speciesId, abilityIndex }: PickedStarter,
+    isPerfect: boolean,
+  ): Promise<PlayerPokemon> {
+    session.caughtFamilies.push(speciesId);
+    const starter = globalScene.addPlayerPokemon(
+      getPokemonSpecies(speciesId),
+      globalScene.gameMode.getStartingLevel(),
+      abilityIndex,
+      0,
+      undefined,
+      false,
+      0,
+      isPerfect ? [...PERFECT_IVS] : undefined,
+    );
+    starter.setVisible(false);
+    // Player Pokemon are created without moves
+    const startingMoves = new Set(starter.getLevelMoves(1, true).map(([, moveId]) => moveId));
+    starter.moveset = [...startingMoves].slice(-MAX_MOVES).map(moveId => new PokemonMove(moveId));
+    globalScene.getPlayerParty().push(starter);
+    await starter.loadAssets();
+    globalScene.triggerPokemonFormChange(starter, SpeciesFormChangeMoveLearnedTrigger);
+    return starter;
   }
 }

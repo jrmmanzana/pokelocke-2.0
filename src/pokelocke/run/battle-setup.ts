@@ -16,8 +16,10 @@ import { PokemonMove } from "#moves/pokemon-move";
 import { buildCompetitiveSet } from "#pokelocke/content/competitive-sets";
 import { getLegendaryEncounter, isLegendary } from "#pokelocke/content/legendaries";
 import { teachPlaystyle } from "#pokelocke/content/playstyle-teams";
+import { isCoop } from "#pokelocke/coop/owners";
 import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
 import { PLAYSTYLES, type Playstyle } from "#pokelocke/run/playstyles";
+import { createPreparedEnemy } from "#pokelocke/run/prepared-set";
 import { PokelockeNodeKind, type PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { type PokelockeBattlePlan, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
@@ -47,8 +49,14 @@ export function createPlannedTrainer(plan: PokelockeTrainerPlan): Trainer {
   );
 }
 
-export function getPlannedEnemyLevels({ step }: PokelockeBattlePlan): number[] {
-  return step.opponent ? step.opponent.team.map(member => member.level) : [step.wildLevel ?? 5];
+export function getPlannedEnemyLevels(battle: PokelockeBattlePlan): number[] {
+  const { opponent, wildLevel = 5 } = battle.step;
+  if (opponent) {
+    return opponent.team.map(member => member.level);
+  }
+  const session = globalScene.pokelocke;
+  // Two friends each have an encounter of their own, but there is only one of every legendary Pokemon.
+  return isCoop(session) && !getLegendaryEncounter(session!, battle) ? [wildLevel, wildLevel] : [wildLevel];
 }
 
 export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): EnemyPokemon {
@@ -57,15 +65,19 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
   globalScene.executeWithSeedOffset(
     () => {
       if (opponent) {
-        const { speciesId, level, teraType } = opponent.team[index];
-        const species = getPokemonSpecies(getPokemonSpecies(speciesId).getTrainerSpeciesForLevel(level, true));
-        enemy = globalScene.addEnemyPokemon(
-          species,
-          level,
-          opponent.isPair && index % 2 === 1 ? TrainerSlot.TRAINER_PARTNER : TrainerSlot.TRAINER,
-        );
+        const { speciesId, level, teraType, set } = opponent.team[index];
+        const slot = opponent.isPair && index % 2 === 1 ? TrainerSlot.TRAINER_PARTNER : TrainerSlot.TRAINER;
+        if (set) {
+          enemy = createPreparedEnemy(set, level, slot);
+        } else {
+          const species = getPokemonSpecies(getPokemonSpecies(speciesId).getTrainerSpeciesForLevel(level, true));
+          enemy = globalScene.addEnemyPokemon(species, level, slot);
+        }
         if (teraType !== undefined) {
           enemy.teraType = teraType;
+        }
+        if (set) {
+          return;
         }
         const style = PLAYSTYLES[opponent.playstyle ?? "balanced"];
         const isLead = index === 0;
@@ -78,7 +90,7 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
           teachPlaystyle(enemy, picker, style, isLead, hasSet);
         }
       } else {
-        enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0]);
+        enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0], index);
       }
     },
     (battle.waveIndex << 4) + index,
@@ -141,7 +153,7 @@ function giveCompetitiveSet(enemy: EnemyPokemon, picker: SeededPicker, style: Pl
 }
 
 /** Items are planned before the moves are known, so swap those that would do nothing. */
-function getSuitableItem(itemId: string, enemy: EnemyPokemon): string {
+export function getSuitableItem(itemId: string, enemy: EnemyPokemon): string {
   const categories = enemy.moveset.map(move => move.getMove().category);
   if (itemId === "assault-vest" && categories.includes(MoveCategory.STATUS)) {
     return "leftovers";
@@ -155,13 +167,16 @@ function getSuitableItem(itemId: string, enemy: EnemyPokemon): string {
   return itemId;
 }
 
-function createWildPokemon(battle: PokelockeBattlePlan, level: number): EnemyPokemon {
+function createWildPokemon(battle: PokelockeBattlePlan, level: number, index: number): EnemyPokemon {
   const { waveIndex } = battle;
   const legendary = globalScene.pokelocke ? getLegendaryEncounter(globalScene.pokelocke, battle) : null;
   if (legendary) {
     return globalScene.addEnemyPokemon(legendary, level, TrainerSlot.NONE);
   }
   const owned = new Set(globalScene.pokelocke?.caughtFamilies);
+  if (index > 0) {
+    owned.add(globalScene.currentBattle.enemyParty[0].species.getRootSpeciesId(true));
+  }
   // The region map promised odds for this time of day.
   globalScene.arena.updatePoolsForTimeOfDay();
   let species = globalScene.arena.randomSpecies(waveIndex, level);

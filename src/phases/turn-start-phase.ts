@@ -9,6 +9,7 @@ import type { Pokemon } from "#field/pokemon";
 import { BypassSpeedChanceModifier } from "#modifiers/modifier";
 import { PokemonMove } from "#moves/pokemon-move";
 import { FieldPhase } from "#phases/field-phase";
+import { isPartnersThrow } from "#pokelocke/coop/owners";
 import { startBattleForm } from "#pokelocke/rules/battle-forms";
 import { markPowerUsed } from "#pokelocke/rules/battle-powers";
 import { createZMove } from "#pokelocke/rules/z-moves";
@@ -125,7 +126,12 @@ export class TurnStartPhase extends FieldPhase {
         this.handleFightCommand(turnCommand, pokemon);
         break;
       case Command.BALL:
-        globalScene.phaseManager.unshiftNew("AttemptCapturePhase", turnCommand.targets![0] % 2, turnCommand.cursor!); //TODO: is the bang correct here?
+        globalScene.phaseManager.unshiftNew(
+          "AttemptCapturePhase",
+          turnCommand.targets![0] % 2, //TODO: is the bang correct here?
+          turnCommand.cursor!,
+          isPartnersThrow(pokemon.getFieldIndex()),
+        );
         break;
       case Command.POKEMON:
         globalScene.phaseManager.unshiftNew(

@@ -15,7 +15,7 @@ import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
 import { getAllStarterSpecies, isLegendaryStarter } from "#pokelocke/rules/unlocks";
-import { getPartyLimit } from "#pokelocke/run/living-box";
+import { hasPartyRoom } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import type { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { PokemonData } from "#system/pokemon-data";
@@ -116,7 +116,7 @@ export async function joinTeam(
     session.caughtFamilies.push(family);
   }
   const name = pokemon.getNameToRender();
-  if (party.length >= getPartyLimit(session)) {
+  if (!hasPartyRoom(session)) {
     session.livingBox.push(new PokemonData(pokemon));
     pokemon.destroy();
     return { pokemon, name, isInBox: true };

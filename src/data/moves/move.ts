@@ -108,6 +108,7 @@ import { frenzyMissFunc, getCounterAttackTarget, getMoveTargets } from "#moves/m
 import { PokemonMove } from "#moves/pokemon-move";
 import type { MovePhase } from "#phases/move-phase";
 import { getHeldItemPowerMultiplier } from "#pokelocke/items/held-item-effects";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { Constructor } from "#types/common";
 import type { Localizable } from "#types/locales";
 import type {
@@ -7378,9 +7379,11 @@ export class ForceSwitchOutAttr extends MoveEffectAttr {
             "SwitchSummonPhase",
             this.switchType,
             switchOutTarget.getFieldIndex(),
-            globalScene.currentBattle.trainer
-              ? globalScene.currentBattle.trainer.getNextSummonIndex((switchOutTarget as EnemyPokemon).trainerSlot)
-              : 0,
+            getPvpHost()?.isPlaying
+              ? -1
+              : globalScene.currentBattle.trainer
+                ? globalScene.currentBattle.trainer.getNextSummonIndex((switchOutTarget as EnemyPokemon).trainerSlot)
+                : 0,
             false,
             false,
           );

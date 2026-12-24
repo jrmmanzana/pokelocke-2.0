@@ -2,6 +2,7 @@ import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import type { BattlerIndex } from "#enums/battler-index";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 
 export class ShowAbilityPhase extends PokemonPhase {
   public readonly phaseName = "ShowAbilityPhase";
@@ -49,6 +50,12 @@ export class ShowAbilityPhase extends PokemonPhase {
       globalScene.currentBattle.lastEnemyInvolved = pokemon.getBattlerIndex() % 2;
     }
 
+    getPvpHost()?.showCue({
+      kind: "ability",
+      user: pokemon.getBattlerIndex(),
+      ability: this.abilityName,
+      isPassive: this.passive,
+    });
     globalScene.abilityBar.showAbility(this.pokemonName, this.abilityName, this.passive, this.player).then(() => {
       pokemon.revealAbility();
 

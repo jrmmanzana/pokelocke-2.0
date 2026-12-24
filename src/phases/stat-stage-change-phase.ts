@@ -7,10 +7,12 @@ import { OctolockTag } from "#data/battler-tags";
 import { ArenaTagSide } from "#enums/arena-tag-side";
 import { ArenaTagType } from "#enums/arena-tag-type";
 import type { BattlerIndex } from "#enums/battler-index";
-import { type BattleStat, getStatKey, getStatStageChangeDescriptionKey, Stat } from "#enums/stat";
+import { type BattleStat, getStatKey, getStatStageChangeDescriptionKey } from "#enums/stat";
 import type { Pokemon } from "#field/pokemon";
+import { playStatStageAnim } from "#field/stat-stage-anim";
 import { ResetNegativeStatStageModifier } from "#modifiers/modifier";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { ConditionalUserFieldProtectStatAbAttrParams, PreStatStageChangeAbAttrParams } from "#types/ability-types";
 import { BooleanHolder, NumberHolder } from "#utils/common";
 import i18next from "i18next";
@@ -241,53 +243,13 @@ export class StatStageChangePhase extends PokemonPhase {
       handleTutorial(Tutorial.STAT_CHANGE).then(() => super.end());
     };
 
-    if (relLevels.filter(l => l).length > 0 && globalScene.moveAnimations) {
-      pokemon.enableMask();
-      const pokemonMaskSprite = pokemon.maskSprite;
-
-      const tileX = (this.player ? 106 : 236) * pokemon.getSpriteScale() * globalScene.field.scale;
-      const tileY =
-        ((this.player ? 148 : 84) + (stages.value >= 1 ? 160 : 0)) * pokemon.getSpriteScale() * globalScene.field.scale;
-      const tileWidth = 156 * globalScene.field.scale * pokemon.getSpriteScale();
-      const tileHeight = 316 * globalScene.field.scale * pokemon.getSpriteScale();
-
-      // On increase, show the red sprite located at ATK
-      // On decrease, show the blue sprite located at SPD
-      const spriteColor = stages.value >= 1 ? Stat[Stat.ATK].toLowerCase() : Stat[Stat.SPD].toLowerCase();
-      const statSprite = globalScene.add.tileSprite(tileX, tileY, tileWidth, tileHeight, "battle_stats", spriteColor);
-      statSprite.setPipeline(globalScene.fieldSpritePipeline);
-      statSprite.setAlpha(0);
-      statSprite.setScale(6);
-      statSprite.setOrigin(0.5, 1);
-
-      globalScene.playSound(`se/stat_${stages.value >= 1 ? "up" : "down"}`);
-
-      statSprite.setMask(new Phaser.Display.Masks.BitmapMask(globalScene, pokemonMaskSprite ?? undefined));
-
-      globalScene.tweens.add({
-        targets: statSprite,
-        duration: 250,
-        alpha: 0.8375,
-        onComplete: () => {
-          globalScene.tweens.add({
-            targets: statSprite,
-            delay: 1000,
-            duration: 250,
-            alpha: 0,
-          });
-        },
-      });
-
-      globalScene.tweens.add({
-        targets: statSprite,
-        duration: 1500,
-        y: `${stages.value >= 1 ? "-" : "+"}=${160 * 6}`,
-      });
-
-      globalScene.time.delayedCall(1750, () => {
-        pokemon.disableMask();
-        end();
-      });
+    const isUp = stages.value >= 1;
+    const hasChanged = relLevels.some(l => l);
+    if (hasChanged) {
+      getPvpHost()?.showCue({ kind: "stats", target: pokemon.getBattlerIndex(), isUp });
+    }
+    if (hasChanged && globalScene.moveAnimations) {
+      playStatStageAnim(pokemon, isUp, end);
     } else {
       end();
     }

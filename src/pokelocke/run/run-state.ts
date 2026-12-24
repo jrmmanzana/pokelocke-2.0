@@ -4,11 +4,13 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { Gender } from "#data/gender";
+import type { AbilityId } from "#enums/ability-id";
 import type { MoveId } from "#enums/move-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import type { Region } from "#pokelocke/run/region";
-import type { PokelockeNodePlan } from "#pokelocke/run/run-node";
+import type { PokelockeNodePlan, PokelockeTeamMember } from "#pokelocke/run/run-node";
 import type { PokemonData } from "#system/pokemon-data";
 
 export interface PokelockeRouteCatchLedgerEntry {
@@ -16,6 +18,8 @@ export interface PokelockeRouteCatchLedgerEntry {
   familyId: SpeciesId;
   speciesId: SpeciesId;
   caught: boolean;
+  /** Whether this is the encounter of the friend, in a run for two. */
+  isPartners?: boolean;
 }
 
 export interface PokelockeDeathBoxEntry {
@@ -111,6 +115,35 @@ export interface PokelockeGeneratedRunPlan {
 /** A mechanic from one of the generations; see `battle-powers.ts`. */
 export type BattlePowerId = "mega" | "dynamax" | "tera" | "zmove";
 
+/** A Pokemon of the main player that has been in a battle against the friend. */
+export interface SeenPokemon {
+  pokemonId: number;
+  name: string;
+  speciesId: SpeciesId;
+  formIndex: number;
+  gender: Gender;
+  shiny: boolean;
+  variant: number;
+  level: number;
+  types: PokemonType[];
+  moves: MoveId[];
+  ability: AbilityId | null;
+  /** Where it was seen last. */
+  place: string;
+}
+
+export interface PokelockeBossPlayerData {
+  /** Drafts and preparations that are over, whether or not anybody was there for them. */
+  doneJobs: string[];
+  /** Species that have been on offer, by whose team they were for. What was not picked is gone. */
+  offered: Record<string, SpeciesId[]>;
+  /** How many drafts each gym team has had. */
+  gymPicks: Record<string, number>;
+  /** The picks for the Champion, ace first. */
+  championPicks: PokelockeTeamMember[];
+  seen: SeenPokemon[];
+}
+
 export interface PokelockeSessionData {
   runId: string;
   runSeed: string;
@@ -134,7 +167,16 @@ export interface PokelockeSessionData {
   /** Pokemon that have eaten Max Mushrooms, by id. */
   gigantamaxIds?: number[];
   generatedPlan: PokelockeGeneratedRunPlan;
+  /** What a friend who plays the bosses has done and seen. */
+  bossPlayer?: PokelockeBossPlayerData;
   progress: PokelockeRunProgress;
+  /** Set if two friends do this run together. */
+  coop?: PokelockeCoopData;
+}
+
+export interface PokelockeCoopData {
+  /** The Pokemon of the friend, whose browser only shows the run. */
+  partnerIds: number[];
 }
 
 export interface PokelockeSystemData {

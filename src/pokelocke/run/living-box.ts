@@ -28,6 +28,13 @@ export function getPartyLimit(session: PokelockeSessionData): number {
   return PLAYER_PARTY_MAX_SIZE - (hasEgg(session) ? 1 : 0);
 }
 
+/** Whether whoever runs the game can take one more Pokemon along. In a run for two, a friend has places of their own. */
+export function hasPartyRoom(session: PokelockeSessionData): boolean {
+  const { coop } = session;
+  const own = globalScene.getPlayerParty().filter(({ id }) => !coop?.partnerIds.includes(id));
+  return own.length < (coop ? getPartyLimit(session) - PLAYER_PARTY_MAX_SIZE / 2 : getPartyLimit(session));
+}
+
 /** Take a Pokemon out of the party for good, or at least until somebody brings it back. */
 export function sendAway(pokemon: PlayerPokemon): void {
   globalScene.removePokemonFromPlayerParty(pokemon);

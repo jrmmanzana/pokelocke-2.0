@@ -7,11 +7,12 @@
 import { globalScene } from "#app/global-scene";
 import type { MoveId } from "#enums/move-id";
 import type { PlayerPokemon } from "#field/pokemon";
+import { COOP_PARTY_SIZE, hasCoopRoom, isCoop, isPartners } from "#pokelocke/coop/owners";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { clearNewMoves, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canMakeUseOf } from "#pokelocke/rules/power-gifts";
-import { depositPokemon, getPartyLimit, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
+import { depositPokemon, getPartyLimit, hasEgg, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { giveItem, pickPartyMember } from "#pokelocke/town/bag-visit";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
@@ -145,8 +146,14 @@ async function managePartyMember(
       party.splice(party.indexOf(pokemon), 1);
       party.unshift(pokemon);
       break;
-    case "deposit":
-      deposit(session, pokemon);
+    case "deposit": {
+      const problem = getCoopProblem(session, pokemon, null);
+      if (problem) {
+        await say(problem);
+      } else {
+        deposit(session, pokemon);
+      }
+    }
   }
   return "stay";
 }
@@ -176,7 +183,13 @@ export async function movePokemon(session: PokelockeSessionData, from: BoxPlace,
   }
 
   const [partyIndex, boxIndex] = from.kind === "party" ? [from.index, to.index] : [to.index, from.index];
-  if (partyIndex < party.length && boxIndex < session.livingBox.length) {
+  const isSwap = partyIndex < party.length && boxIndex < session.livingBox.length;
+  const problem = getCoopProblem(session, party[partyIndex], from.kind === "box" || isSwap ? boxIndex : null);
+  if (problem) {
+    await say(problem);
+    return;
+  }
+  if (isSwap) {
     return swapWithBox(session, partyIndex, boxIndex);
   }
   if (from.kind === "box" && party.length >= getPartyLimit(session)) {
@@ -190,6 +203,37 @@ export async function movePokemon(session: PokelockeSessionData, from: BoxPlace,
   }
 }
 
+/**
+ * In a run for two, each player has their own places in the party, and needs somebody to fight with.
+ * @param outgoing - Who goes to the box, if anybody
+ * @param boxIndex - Who comes out of the box, if anybody
+ * @returns What speaks against it, or `null`
+ */
+function getCoopProblem(
+  session: PokelockeSessionData,
+  outgoing: PlayerPokemon | undefined,
+  boxIndex: number | null,
+): string | null {
+  if (!isCoop(session)) {
+    return null;
+  }
+  const party = globalScene.getPlayerParty().filter(pokemon => pokemon !== outgoing);
+  const incoming = boxIndex === null ? null : session.livingBox[boxIndex];
+  for (const isFriends of [false, true]) {
+    const count =
+      party.filter(pokemon => isPartners(pokemon, session) === isFriends).length
+      + (incoming && isPartners(incoming, session) === isFriends ? 1 : 0);
+    const isLosing = !!outgoing && isPartners(outgoing, session) === isFriends;
+    if (count === 0 && isLosing) {
+      return isFriends ? "Your friend needs at least one Pokemon." : "You need at least one Pokemon with you.";
+    }
+    if (count > COOP_PARTY_SIZE - (!isFriends && hasEgg(session) ? 1 : 0)) {
+      return `${isFriends ? "Your friend" : "You"} can only take ${COOP_PARTY_SIZE} Pokemon along.`;
+    }
+  }
+  return null;
+}
+
 function reorder<T>(list: T[], from: number, to: number): void {
   if (to < list.length) {
     [list[from], list[to]] = [list[to], list[from]];
@@ -199,7 +243,9 @@ function reorder<T>(list: T[], from: number, to: number): void {
 }
 
 async function manageBoxed(session: PokelockeSessionData, index: number, screen: BoxScreen): Promise<void> {
-  const isPartyFull = globalScene.getPlayerParty().length >= getPartyLimit(session);
+  const isPartyFull = isCoop(session)
+    ? !hasCoopRoom(session, isPartners(session.livingBox[index], session))
+    : globalScene.getPlayerParty().length >= getPartyLimit(session);
   const action = await pickOption<"withdraw" | "move" | "summary" | "rename" | "back">(
     `What about ${getSavedName(session.livingBox[index])}?`,
     [
@@ -224,6 +270,10 @@ async function manageBoxed(session: PokelockeSessionData, index: number, screen:
       const outgoing = await pickPartyMember("Who should go to the box?");
       if (!outgoing || outgoing === "nobody") {
         return;
+      }
+      const problem = getCoopProblem(session, outgoing, index);
+      if (problem) {
+        return say(problem);
       }
       return swapWithBox(session, globalScene.getPlayerParty().indexOf(outgoing), index);
     }

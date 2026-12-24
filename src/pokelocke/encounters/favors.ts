@@ -25,7 +25,7 @@ import {
 import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemLabel, TYPE_BOOSTER_ITEM_IDS } from "#pokelocke/items/item-catalog";
 import { addTaughtMove, noteNewMove } from "#pokelocke/rules/move-pool";
-import { depositPokemon, getPartyLimit, sendAway } from "#pokelocke/run/living-box";
+import { depositPokemon, hasPartyRoom, sendAway } from "#pokelocke/run/living-box";
 import { FAVOR_DELAY } from "#pokelocke/run/route-plan";
 import { type EncounterKind, PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -172,7 +172,7 @@ async function offerEgg(
       { label: "No, thanks", value: false },
     ],
   );
-  const isFull = isTaken && party.length >= getPartyLimit(session);
+  const isFull = isTaken && !hasPartyRoom(session);
   const outgoing = isFull
     ? await screen.pick<PlayerPokemon | null>("Your party is full. Who goes to the box to make room?", [
         ...party.map(toOption),
@@ -339,7 +339,7 @@ async function bringBack(session: PokelockeSessionData, data: PokemonData, moveI
   addTaughtMove(pokemon, moveId);
   noteNewMove(session, pokemon.id, moveId);
   const name = pokemon.getNameToRender();
-  const isInBox = globalScene.getPlayerParty().length >= getPartyLimit(session);
+  const isInBox = !hasPartyRoom(session);
   if (isInBox) {
     session.livingBox.push(new PokemonData(pokemon));
     pokemon.destroy();

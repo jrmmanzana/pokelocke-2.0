@@ -1,0 +1,152 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import { isApp, isDev } from "#constants/app-constants";
+import type { SpeciesId } from "#enums/species-id";
+import { UiMode } from "#enums/ui-mode";
+import { BattleStage } from "#pokelocke/pvp/battle-stage";
+import { BossScreen } from "#pokelocke/pvp/boss-screen";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
+import { PvpGuest } from "#pokelocke/pvp/guest";
+import { cleanRoomCode } from "#pokelocke/pvp/link";
+import type { BossAsk, RoomMode } from "#pokelocke/pvp/protocol";
+import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
+import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
+import { StarterScreen } from "#pokelocke/ui/starter-screen";
+
+/** Whether this build has a relay for rooms: development servers and the hosted version do. */
+export const canPlayTogether = isDev || isApp;
+
+const PARAMETER = "room";
+
+function getInviteLink(code: string): string {
+  const url = new URL(window.location.href);
+  url.search = new URLSearchParams({ [PARAMETER]: code }).toString();
+  return url.toString();
+}
+
+/** The room that the page address leads to. The address stays as it is, so that a reload leads back there. */
+export function getRoomRequest(): string | null {
+  return canPlayTogether ? cleanRoomCode(new URL(window.location.href).searchParams.get(PARAMETER)) : null;
+}
+
+/** Everything about rooms in the title menu. Resolves once the player is done there. */
+export async function openRoomMenu(): Promise<void> {
+  if (!getPvpHost()) {
+    const role = await choose<RoomMode | "guest" | null>(
+      "One of you plays the run, the other every opposing Trainer.",
+      [
+        { label: "I play the run", value: "boss" },
+        { label: "I play the bosses", value: "guest" },
+        // Towns, items and people on the road are still up to the one who runs the game.
+        ...(isDev ? [{ label: "Fight side by side", value: "coop" as const }] : []),
+        { label: "Back", value: null },
+      ],
+    );
+    if (role === "guest") {
+      await enterCode();
+    }
+    if (role !== "boss" && role !== "coop") {
+      return;
+    }
+    startHosting(undefined, undefined, role);
+  }
+  await manageRoom();
+}
+
+async function manageRoom(): Promise<void> {
+  const host = getPvpHost()!;
+  while (true) {
+    const status = host.isGuestHere ? "Your friend is here!" : "Send your friend the link, then start your run.";
+    const action = await choose<"copy" | "close" | null>(`Room ${host.code}. ${status}`, [
+      { label: "Copy link", value: "copy" },
+      { label: "Close room", value: "close" },
+      { label: "Back", value: null },
+    ]);
+    if (action === "copy") {
+      const link = getInviteLink(host.code);
+      const isCopied = await navigator.clipboard.writeText(link).then(
+        () => true,
+        () => false,
+      );
+      await say(
+        isCopied ? "Link copied. It opens the room right away." : `Your friend can join with the code ${host.code}.`,
+      );
+      continue;
+    }
+    if (action === "close") {
+      stopHosting();
+    }
+    return;
+  }
+}
+
+async function enterCode(): Promise<void> {
+  const { ui } = globalScene;
+  const input = await new Promise<string | null>(resolve => {
+    void ui.setOverlayMode(
+      UiMode.RENAME_POKEMON,
+      { title: "Join a room", label: "Code", submitLabel: "Join", buttonActions: [resolve, () => resolve(null)] },
+      "",
+    );
+  });
+  await ui.revertMode();
+  if (input === null) {
+    return;
+  }
+  const code = cleanRoomCode(atob(input));
+  if (code) {
+    window.location.assign(getInviteLink(code));
+  } else {
+    await say("A room code has 6 letters and digits.");
+  }
+}
+
+/** Play in somebody else's room. This page does nothing else until it is loaded again. */
+export async function joinRoom(code: string): Promise<void> {
+  let screen: BossScreen | null = null;
+  const stage = new BattleStage();
+  const guest = new PvpGuest(code, () => screen?.update(), {
+    battle: (view, isLate) => stage.apply(view, isLate),
+    cues: async cues => void (await Promise.all(cues.map(cue => stage.play(cue)))),
+    text: async text => screen?.type(text),
+    clear: () => stage.clear(),
+  });
+  screen = new BossScreen(guest);
+  while (true) {
+    const ask = guest.asks[0];
+    if (ask?.starter) {
+      await pickOwnStarter(guest, ask, ask.starter.taken);
+      continue;
+    }
+    await screen.ask();
+    if (guest.asks[0]?.starter) {
+      continue;
+    }
+    const warning =
+      guest.mode === "coop"
+        ? "Leave the room? Your friend can play for you."
+        : "Leave the room? The computer can take over.";
+    if (guest.problem || (await confirmChoice(warning))) {
+      break;
+    }
+  }
+  guest.close();
+  window.location.assign(window.location.pathname);
+}
+
+/** The first Pokemon of a run for two, out of everything that this player has unlocked. */
+async function pickOwnStarter(guest: PvpGuest, ask: BossAsk, taken: SpeciesId | null): Promise<void> {
+  const screen = new StarterScreen(globalScene.gameData.pokelocke);
+  const starter = await screen.pick();
+  if (starter && starter.speciesId === taken) {
+    await say("Your friend already has that one. Pick another.");
+  } else if (starter) {
+    guest.choose(ask, { kind: "starter", ...starter });
+  }
+  screen.close();
+}

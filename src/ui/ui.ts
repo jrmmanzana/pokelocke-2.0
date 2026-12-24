@@ -4,6 +4,7 @@ import { Device } from "#enums/devices";
 import { PlayerGender } from "#enums/player-gender";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { AchievementsUiHandler } from "#ui/achievements-ui-handler";
 import { AchvBar } from "#ui/achv-bar";
 import { AutoCompleteUiHandler } from "#ui/autocomplete-ui-handler";
@@ -361,6 +362,7 @@ export class UI extends Phaser.GameObjects.Container {
       for (let p = 0; p < globalScene.getPlayerField().length; p++) {
         text = text.split(repname[p]).join(pokename[p]);
       }
+      getPvpHost()?.showText(text);
       if (handler instanceof MessageUiHandler) {
         (handler as MessageUiHandler).showText(text, delay, callback, callbackDelay, prompt, promptDelay);
       } else {
