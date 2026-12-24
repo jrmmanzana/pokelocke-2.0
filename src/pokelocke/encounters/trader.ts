@@ -9,6 +9,8 @@ import { allAbilities } from "#data/data-lists";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getFinalForm } from "#pokelocke/content/species-pools";
+import { decideAsOwner } from "#pokelocke/coop/deciding";
+import { isPartners } from "#pokelocke/coop/owners";
 import { evolveTo, getGiftPool, joinTeam } from "#pokelocke/encounters/gift-pokemon";
 import { unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { sendAway } from "#pokelocke/run/living-box";
@@ -60,7 +62,9 @@ export async function meetTrader(
   await screen.talk(`I have always wanted a ${wanted.species.getName()}! Would you trade ${name} for my ${newName}?`);
   const types = [species.type1, species.type2].filter(type => type !== null).map(getTypeName);
   const { name: ability, description } = allAbilities[species.ability1];
-  const isAccepted = await screen.pick("What do you say?", [
+  // Nobody gives away a Pokemon of somebody else.
+  const isFriends = isPartners(wanted, session);
+  const isAccepted = await decideAsOwner(screen, isFriends, "What do you say?", [
     {
       label: `${newName} for ${name}`,
       value: true,
@@ -76,7 +80,7 @@ export async function meetTrader(
   const index = party.indexOf(wanted);
   unequipPokelockeHeldItem(session, wanted.id);
   sendAway(wanted);
-  const { pokemon } = await joinTeam(session, offered, level);
+  const { pokemon } = await joinTeam(session, offered, level, isFriends);
   // It takes the place of the one that left.
   party.splice(party.indexOf(pokemon), 1);
   party.splice(index, 0, pokemon);

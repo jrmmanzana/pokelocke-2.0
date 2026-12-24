@@ -14,6 +14,7 @@ import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
+import { hasCoopRoom } from "#pokelocke/coop/owners";
 import { getAllStarterSpecies, isLegendaryStarter } from "#pokelocke/rules/unlocks";
 import { hasPartyRoom } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -98,11 +99,15 @@ export function getTeamLevel(): number {
   return Math.max(...globalScene.getPlayerParty().map(({ level }) => level), globalScene.gameMode.getStartingLevel());
 }
 
-/** Add a new Pokemon to the team, or to the box if the party is full. */
+/**
+ * Add a new Pokemon to the team, or to the box if the party is full.
+ * @param forPartner - Whether it belongs to the friend in a run for two
+ */
 export async function joinTeam(
   session: PokelockeSessionData,
   speciesId: SpeciesId,
   level = getTeamLevel(),
+  forPartner = false,
 ): Promise<{ pokemon: PlayerPokemon; name: string; isInBox: boolean }> {
   const party = globalScene.getPlayerParty();
   const species = getPokemonSpecies(speciesId);
@@ -116,7 +121,10 @@ export async function joinTeam(
     session.caughtFamilies.push(family);
   }
   const name = pokemon.getNameToRender();
-  if (!hasPartyRoom(session)) {
+  if (forPartner) {
+    session.coop?.partnerIds.push(pokemon.id);
+  }
+  if (session.coop ? !hasCoopRoom(session, forPartner) : !hasPartyRoom(session)) {
     session.livingBox.push(new PokemonData(pokemon));
     pokemon.destroy();
     return { pokemon, name, isInBox: true };

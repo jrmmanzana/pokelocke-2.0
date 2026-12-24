@@ -7,7 +7,11 @@
 import { globalScene } from "#app/global-scene";
 import { allAbilities, allMoves } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
+import { decide, decideAsOwner, letFriendMakeRoom, tellFriend } from "#pokelocke/coop/deciding";
 import { meetFork, pickFork } from "#pokelocke/coop/fork";
+import { isCoop, isPartners, isUpToFriend } from "#pokelocke/coop/owners";
+import { haggleTogether } from "#pokelocke/coop/peddler";
+import { getJointMoney } from "#pokelocke/coop/purse";
 import { meetChallenger } from "#pokelocke/encounters/battle-offer-encounter";
 import {
   getOtherAbilities,
@@ -93,7 +97,7 @@ const PEOPLE: Readonly<Record<RoadEncounterId, Person>> = {
   peddler: {
     name: "Peddler",
     sprites: ["clerk_m", "clerk_f"],
-    isUseful: () => globalScene.money >= 1000,
+    isUseful: session => getJointMoney(session) >= 1000,
     meet: meetPeddler,
   },
   nurse: {
@@ -176,7 +180,11 @@ function meetPerson(
   const picker = new SeededPicker(`${session.runSeed}-${node.id}-${name}`);
   return withScreen(
     () => EncounterScreen.open(name, picker.pick(sprites)),
-    screen => meet({ session, screen, picker }),
+    async screen => {
+      const result = await meet({ session, screen, picker });
+      tellFriend(screen);
+      return result;
+    },
   );
 }
 
@@ -192,7 +200,8 @@ function describeItem(itemId: string): string {
 
 async function meetStoneCollector({ session, screen, picker }: Meeting): Promise<TownVisitResult> {
   await screen.talk("Phew! My bag is so full of stones that I can barely walk.");
-  const itemId = await screen.pick(
+  const itemId = await decide(
+    screen,
     "Do me a favor and take one off my hands!",
     picker.pickUnique(getMissingEvolutionItems(session), MAX_STONES).map(candidate => ({
       label: getPokelockeItemLabel(candidate),
@@ -210,7 +219,7 @@ async function meetStoneCollector({ session, screen, picker }: Meeting): Promise
   if (candidates.length === 0) {
     return "stay";
   }
-  const pokemon = await screen.pick<PlayerPokemon | null>(`Go on, use the ${label}! I want to see this.`, [
+  const pokemon = await decide<PlayerPokemon | null>(screen, `Go on, use the ${label}! I want to see this.`, [
     ...candidates.map(toOption),
     { label: "Keep it for later", value: null },
   ]);
@@ -231,7 +240,8 @@ async function meetRichKid({ session, screen }: Meeting): Promise<TownVisitResul
 
 async function meetVeteran({ session, screen, picker }: Meeting): Promise<TownVisitResult> {
   await screen.talk("I have been where you are going. I lost more friends there than I care to count.");
-  const itemId = await screen.pick(
+  const itemId = await decide(
+    screen,
     "I am done fighting. One of these may keep yours alive.",
     pickVeteranItems(picker, session).map(candidate => ({
       label: getPokelockeItemLabel(candidate),
@@ -272,18 +282,18 @@ async function pickForPokemon<T>(
   getOptions: (pokemon: PlayerPokemon) => EncounterOption<T>[],
 ): Promise<{ pokemon: PlayerPokemon; value: T } | null> {
   while (true) {
-    const pokemon = await screen.pick<PlayerPokemon | null>(question, [
+    const pokemon = await decide<PlayerPokemon | null>(screen, question, [
       ...candidates.map(toOption),
       { label: "No, thanks", value: null },
     ]);
     if (!pokemon) {
       // It may have been a slip, and there is no second chance.
-      if (await screen.pick("Are you sure? I will not be here when you come back.", LEAVE_OPTIONS)) {
+      if (isCoop() || (await screen.pick("Are you sure? I will not be here when you come back.", LEAVE_OPTIONS))) {
         return null;
       }
       continue;
     }
-    const choice = await screen.pick<{ value: T } | null>(followUp(pokemon), [
+    const choice = await decideAsOwner<{ value: T } | null>(screen, isPartners(pokemon), followUp(pokemon), [
       ...getOptions(pokemon).map(option => ({ ...option, value: { value: option.value } })),
       { label: "Back", value: null },
     ]);
@@ -322,7 +332,11 @@ async function meetMoveTutor({ session, screen }: Meeting): Promise<TownVisitRes
   addTaughtMove(pokemon, moveId);
   receive();
   await screen.talk(`${pokemon.getNameToRender()} can now use ${allMoves[moveId].name}! Make room for it.`);
-  await openMoves(session, pokemon, [moveId]);
+  if (isUpToFriend(pokemon)) {
+    await letFriendMakeRoom(screen, pokemon, moveId);
+  } else {
+    await openMoves(session, pokemon, [moveId]);
+  }
   return "stay";
 }
 
@@ -354,6 +368,11 @@ async function meetAbilityExpert({ screen }: Meeting): Promise<TownVisitResult> 
 async function meetPeddler({ session, screen, picker }: Meeting): Promise<TownVisitResult> {
   await screen.talk("Psst! No rent, no staff, no taxes. My prices beat every Pokemart!");
   const stock = pickPeddlerItems(picker, session);
+  if (session.coop) {
+    await haggleTogether(session, screen, stock);
+    await screen.talk("Pleasure doing business. You never saw me!");
+    return "stay";
+  }
   let message = "What will it be?";
   while (stock.length > 0) {
     const choice = await screen.pick<(typeof stock)[number] | null>(

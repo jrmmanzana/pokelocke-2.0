@@ -14,6 +14,9 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { getItemRarity } from "#pokelocke/content/item-odds";
 import { getFinalForm } from "#pokelocke/content/species-pools";
 import { EVIL_TEAMS } from "#pokelocke/content/trainer-plan";
+import { decide, letFriendMakeRoom, tellFriend } from "#pokelocke/coop/deciding";
+import { hasCoopRoom, isPartners, isUpToFriend } from "#pokelocke/coop/owners";
+import { getJointMoney, payTogether } from "#pokelocke/coop/purse";
 import { getTutorMoves } from "#pokelocke/encounters/encounter-gifts";
 import { getGiftPool, joinTeam } from "#pokelocke/encounters/gift-pokemon";
 import {
@@ -79,14 +82,15 @@ function canAsk(session: PokelockeSessionData, node: PokelockeNodePlan, id: Favo
       // Going one short should be felt on the road, not just in the gym.
       return next?.kind === PokelockeNodeKind.ROUTE && !next.townBefore && party.length > 1 && party.some(getLesson);
     case "egg":
-      return true;
+      // Two friends would have to settle whose place it takes up.
+      return !session.coop;
     case "hurt":
       return (
         getPokelockeBagQuantity(session, POTION) >= POTIONS
         && (getReturnNode(session, node)?.badges ?? 0) >= FIRST_RARE_BADGE
       );
     case "inventor":
-      return globalScene.money >= INVENTION_COST && !!getReturnNode(session, node);
+      return getJointMoney(session) >= INVENTION_COST && !!getReturnNode(session, node);
   }
 }
 
@@ -111,7 +115,10 @@ export async function askFavor(session: PokelockeSessionData, node: PokelockeNod
   }[id] as [string, string, typeof offerEgg];
   await withScreen(
     () => EncounterScreen.open(name, sprite),
-    screen => ask(session, screen, node),
+    async screen => {
+      await ask(session, screen, node);
+      tellFriend(screen);
+    },
   );
 }
 
@@ -125,16 +132,21 @@ async function askToLend(session: PokelockeSessionData, screen: EncounterScreen)
   await screen.talk(
     "Lend me one of your Pokemon! I will teach it a strong move, and bring it back once you have beaten the next gym.",
   );
-  const pokemon = await screen.pick<PlayerPokemon | null>("Who may I borrow?", [
-    ...globalScene
-      .getPlayerParty()
-      .filter(getLesson)
-      .map(candidate => ({
-        ...toOption(candidate),
-        description: `I would teach ${candidate.getNameToRender()} a strong ${getTypeName(allMoves[getLesson(candidate)!].type)} move. You would be without it until after the gym.`,
-      })),
-    { label: "No, thanks", value: null },
-  ]);
+  const pokemon = await decide<PlayerPokemon | null>(
+    screen,
+    "Who may I borrow?",
+    [
+      ...globalScene
+        .getPlayerParty()
+        .filter(getLesson)
+        .map(candidate => ({
+          ...toOption(candidate),
+          description: `I would teach ${candidate.getNameToRender()} a strong ${getTypeName(allMoves[getLesson(candidate)!].type)} move. You would be without it until after the gym.`,
+        })),
+      { label: "No, thanks", value: null },
+    ],
+    "wayOut",
+  );
   if (!pokemon) {
     return screen.talk("I understand. It is hard to part with a friend.");
   }
@@ -198,12 +210,14 @@ async function askForPotions(
   node: PokelockeNodePlan,
 ): Promise<void> {
   const label = getPokelockeItemLabel(POTION);
-  const isGiven = await screen.pick(
+  const isGiven = await decide(
+    screen,
     `My Pokemon is hurt! Please, do you have ${POTIONS} ${label}s? My parents will thank you with something rare!`,
     [
       { label: `Give ${POTIONS} of ${getPokelockeBagQuantity(session, POTION)}`, value: true },
       { label: "No, sorry", value: false },
     ],
+    "wayOut",
   );
   if (!isGiven || !removePokelockeBagItem(session, POTION, POTIONS).success) {
     return screen.talk("Oh... I will keep asking, then.");
@@ -218,18 +232,19 @@ async function askForMoney(
   screen: EncounterScreen,
   node: PokelockeNodePlan,
 ): Promise<void> {
-  const isGiven = await screen.pick(
+  const isGiven = await decide(
+    screen,
     `I am ${formatPrice(INVENTION_COST)} short of finishing my evolution machine! You would get an evolution item that you can use, or three times the money.`,
     [
-      { label: `Pay ${formatPrice(INVENTION_COST)}`, value: true, detail: `of ${formatPrice(globalScene.money)}` },
+      { label: `Pay ${formatPrice(INVENTION_COST)}`, value: true, detail: `of ${formatPrice(getJointMoney(session))}` },
       { label: "No, thanks", value: false },
     ],
+    "wayOut",
   );
   if (!isGiven) {
     return screen.talk("Your loss! You will read about me one day!");
   }
-  globalScene.money -= INVENTION_COST;
-  globalScene.updateMoneyText();
+  payTogether(session, INVENTION_COST);
   session.favor = { id: "inventor", badges: session.badges };
   getReturnNode(session, node)!.encounter = "inventor";
   await screen.talk("You will not regret this! I will find you on the road!");
@@ -255,6 +270,7 @@ export async function meetReturning(session: PokelockeSessionData, encounter: Re
     async screen => {
       receive();
       await screen.talk(message);
+      tellFriend(screen);
     },
   );
 }
@@ -281,9 +297,7 @@ function thankForMoney(session: PokelockeSessionData): string {
   session.favor = undefined;
   const items = getMissingEvolutionItems(session);
   if (items.length === 0) {
-    // It goes to whoever paid for the machine.
-    globalScene.money += INVENTION_PAYBACK;
-    globalScene.updateMoneyText();
+    globalScene.addMoney(INVENTION_PAYBACK);
     return `It sold! Nobody on your team needs an evolution item, so here is your share: ${formatPrice(INVENTION_PAYBACK)}!`;
   }
   const itemId = new SeededPicker(`${session.runSeed}-invention`).pick(items);
@@ -341,7 +355,7 @@ async function bringBack(session: PokelockeSessionData, data: PokemonData, moveI
   addTaughtMove(pokemon, moveId);
   noteNewMove(session, pokemon.id, moveId);
   const name = pokemon.getNameToRender();
-  const isInBox = !hasPartyRoom(session);
+  const isInBox = session.coop ? !hasCoopRoom(session, isPartners(pokemon, session)) : !hasPartyRoom(session);
   if (isInBox) {
     session.livingBox.push(new PokemonData(pokemon));
     pokemon.destroy();
@@ -356,7 +370,9 @@ async function bringBack(session: PokelockeSessionData, data: PokemonData, moveI
       await screen.talk(
         `Here is ${name}, as promised! It has learned ${allMoves[moveId].name}.${isInBox ? " Your party is full, so it is in the box." : ""}`,
       );
-      if (!isInBox) {
+      if (isUpToFriend(pokemon)) {
+        await letFriendMakeRoom(screen, pokemon, moveId);
+      } else if (!isInBox) {
         await openMoves(session, pokemon, [moveId]);
       }
     },

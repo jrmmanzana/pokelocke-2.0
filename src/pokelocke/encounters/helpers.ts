@@ -7,6 +7,7 @@
 import { globalScene } from "#app/global-scene";
 import { allAbilities } from "#data/data-lists";
 import { SpeciesId } from "#enums/species-id";
+import { askBoth, tellFriend, toAnswers } from "#pokelocke/coop/deciding";
 import { evolveTo, getTeamLevel, joinTeam, pickGiftPokemon } from "#pokelocke/encounters/gift-pokemon";
 import { countLiving } from "#pokelocke/run/living-box";
 import { PokelockeNodeKind, type PokelockeNodePlan, type PokelockeStepPlan } from "#pokelocke/run/run-node";
@@ -40,28 +41,51 @@ export async function offerPokemon(
   await screen.talk(message);
   const gym = getNextChallenge(session)!;
   const level = getTeamLevel();
-  const picker = new SeededPicker(`${session.runSeed}-${gym.id}-gift`);
-  const candidates = pickGiftPokemon(picker, session.caughtFamilies, gym.type!, gym.levelCap, speciesId =>
-    isEvolved ? evolveTo(speciesId, level) : speciesId,
-  );
-  const speciesId = await screen.pick(
-    "Which one would you like?",
-    candidates.map(candidate => {
-      const species = getPokemonSpecies(candidate);
-      const { name, description } = allAbilities[species.ability1];
-      const types = [species.type1, species.type2].filter(type => type !== null).map(getTypeName);
-      return {
-        label: species.getName(),
-        value: candidate,
-        species: candidate,
-        description: `${types.join("/")} type, with ${name}: ${description}`,
-      };
-    }),
-  );
+  const createOptions = (key: string, owned: readonly SpeciesId[]) =>
+    pickGiftPokemon(
+      new SeededPicker(`${session.runSeed}-${gym.id}-${key}`),
+      owned,
+      gym.type!,
+      gym.levelCap,
+      speciesId => (isEvolved ? evolveTo(speciesId, level) : speciesId),
+    ).map(toOption);
+  const options = createOptions("gift", session.caughtFamilies);
+  const question = "Which one would you like?";
+  if (session.coop) {
+    // There is one for each of them, out of three others.
+    const taken = options.map(({ value }) => getPokemonSpecies(value).getRootSpeciesId(true));
+    const others = createOptions("friends-gift", [...session.caughtFamilies, ...taken]);
+    const [own, partners] = await askBoth(
+      screen,
+      { text: question, options: toAnswers(options) },
+      { text: question, options: toAnswers(others) },
+    );
+    const forFriend = partners === null ? await screen.pick("And for your friend?", others) : others[partners].value;
+    const mine = await joinTeam(session, options[own].value, level);
+    const theirs = await joinTeam(session, forFriend, level, true);
+    screen.syncTeam();
+    globalScene.playSound("item_fanfare");
+    await screen.talk(`You received ${mine.name}, and your friend received ${theirs.name}!`);
+    tellFriend(screen);
+    return;
+  }
+  const speciesId = await screen.pick(question, options);
   const { name, isInBox } = await joinTeam(session, speciesId, level);
   screen.syncTeam();
   globalScene.playSound("item_fanfare");
   await screen.talk(`You received ${name}!${isInBox ? " Your party is full, so it is waiting in the box." : ""}`);
+}
+
+function toOption(candidate: SpeciesId) {
+  const species = getPokemonSpecies(candidate);
+  const { name, description } = allAbilities[species.ability1];
+  const types = [species.type1, species.type2].filter(type => type !== null).map(getTypeName);
+  return {
+    label: species.getName(),
+    value: candidate,
+    species: candidate,
+    description: `${types.join("/")} type, with ${name}: ${description}`,
+  };
 }
 
 /** The professor catches up before gym 1. */
@@ -121,6 +145,7 @@ export async function meetHealer(
           : `I am ${config.name}. I came to stop ${evilTeamName}, but you beat me to it! Let me patch up your team.`,
       );
       await screen.healTeam();
+      tellFriend(screen);
     },
   );
 }

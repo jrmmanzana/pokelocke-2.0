@@ -15,14 +15,19 @@ import { SpeciesId } from "#enums/species-id";
 import { TrainerSlot } from "#enums/trainer-slot";
 import { getItemRarity } from "#pokelocke/content/item-odds";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
+import { decide } from "#pokelocke/coop/deciding";
 import { pickFork } from "#pokelocke/coop/fork";
 import { addSecondOpponent } from "#pokelocke/coop/opponents";
 import { getBattleOrder, getReplacements, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
 import { closePartnerTown, isPartnerBusy, openPartnerTown, startPartnerEvolutions } from "#pokelocke/coop/partner-town";
-import { getAmounts, sendMoney } from "#pokelocke/coop/purse";
+import { haggleTogether } from "#pokelocke/coop/peddler";
+import { getAmounts, payTogether, sendMoney } from "#pokelocke/coop/purse";
 import { isSoldOut } from "#pokelocke/coop/shared-stock";
 import { carryOutTrade, getTradeProblem } from "#pokelocke/coop/trade";
 import { createBattleOffer, createDuels, pickGreatPrizes } from "#pokelocke/encounters/battle-offers";
+import { getTutorMoves } from "#pokelocke/encounters/encounter-gifts";
+import { meetAtEndOf, meetOnTheRoad } from "#pokelocke/encounters/road-encounter";
+import { meetTrader } from "#pokelocke/encounters/trader";
 import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { isLegalChoice } from "#pokelocke/pvp/boss-options";
@@ -30,13 +35,14 @@ import { PvpGuest } from "#pokelocke/pvp/guest";
 import type { OpenLink, PvpListener } from "#pokelocke/pvp/link";
 import type { BossAsk, BossChoice, PvpMessage } from "#pokelocke/pvp/protocol";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
-import { addTaughtMove } from "#pokelocke/rules/move-pool";
+import { addTaughtMove, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import * as townShop from "#pokelocke/town/town-shop";
 import { getTownShop } from "#pokelocke/town/town-shop";
+import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { formatPrice } from "#pokelocke/ui/format";
 import { PokemonData } from "#system/pokemon-data";
 import { GameManager } from "#test/framework/game-manager";
@@ -463,6 +469,130 @@ describe("Pokelocke co-op", () => {
     expect(unshift).toHaveBeenCalledWith("EvolutionPhase", pikachu, expect.anything(), pikachu.level, false);
     expect(session.bag.some(({ itemId }) => itemId === "thunder-stone")).toBe(false);
     closePartnerTown();
+  });
+
+  /** Meet somebody on the road. Both players answer with these places in the list, one question after the other. */
+  async function meetTogether(own: number[], partners: number[]) {
+    const pages: string[] = [];
+    const asked: string[] = [];
+    await start(({ question }) => {
+      if (!question) {
+        return null;
+      }
+      asked.push(question.text);
+      const { length } = question.options;
+      const index = length > 1 ? (partners.shift() ?? -1) : 0;
+      return { kind: "answer", index: index < 0 ? length + index : index };
+    });
+    const screen = {
+      speaker: "Somebody",
+      spriteKeys: ["hiker"],
+      said: [] as string[],
+      talk: async (...said: string[]) => {
+        pages.push(...said);
+        screen.said.push(...said);
+      },
+      takeSaid: () => screen.said.splice(0),
+      pick: async (_: string, options: { value: unknown }[]) => options.at(own.shift() ?? -1)!.value,
+      wait: vi.fn(),
+      syncTeam: vi.fn(),
+      close: vi.fn(),
+    };
+    vi.spyOn(EncounterScreen, "open").mockResolvedValue(screen as unknown as EncounterScreen);
+    const { scene } = game;
+    vi.spyOn(scene.ui, "fadeOut").mockResolvedValue();
+    vi.spyOn(scene.ui, "fadeIn").mockResolvedValue();
+    const session = scene.pokelocke!;
+    const node = session.generatedPlan.nodes.find(({ kind }) => kind === PokelockeNodeKind.ROUTE)!;
+    return { session, node, pages, asked, party: scene.getPlayerParty(), screen: screen as unknown as EncounterScreen };
+  }
+
+  it("lets both have a say in what they take, and tells the friend how it ends", async () => {
+    const { session, node, asked, pages } = await meetTogether([0, 1], [1, 1]);
+    const before = session.bag.length;
+    await meetOnTheRoad(session, node, "veteran");
+    expect(session.bag).toHaveLength(before + 1);
+    expect(asked[1]).toContain("Your friend says");
+    await vi.waitFor(() => expect(asked.at(-1)).toBe(pages.at(-1)));
+  });
+
+  it("gives up on a favor that they cannot agree on", async () => {
+    const { session, screen } = await meetTogether([0, 0, 0], [1, 1, 1]);
+    const options = [
+      { label: "Pay", value: true },
+      { label: "No, thanks", value: false },
+    ];
+    expect(await decide(screen, "Well?", options, "wayOut")).toBe(false);
+    expect(session.favor).toBeUndefined();
+  });
+
+  it("only lets the owner trade a Pokemon away", async () => {
+    // Whoever runs the game would say no.
+    const { session, party, screen } = await meetTogether([-1, -1, -1], [0]);
+    const gengar = party[1];
+    vi.spyOn(SeededPicker.prototype, "pickUnique").mockReturnValueOnce([gengar]);
+    await meetTrader(session, screen, new SeededPicker("trade"));
+    expect(party).toHaveLength(4);
+    expect(party).not.toContain(gengar);
+    expect(isPartners(party[1], session)).toBe(true);
+    expect(party.map(pokemon => isPartners(pokemon, session))).toEqual([false, true, false, true]);
+  });
+
+  it("lets the friend pick the move for their own Pokemon, and make room for it", async () => {
+    // Both send Gengar to the tutor. The friend takes the first move, and forgets the second one.
+    const { session, node, party } = await meetTogether([1], [1, 0, 1]);
+    const gengar = party[1];
+    const setMove = vi.spyOn(gengar, "setMove");
+    const [moveId] = getTutorMoves(gengar);
+    await meetOnTheRoad(session, node, "moveTutor");
+    expect(gengar.usedTMs).toContain(moveId);
+    expect(setMove).toHaveBeenCalledWith(1, moveId);
+    expect(getNewMoves(session, gengar.id)).toEqual([]);
+  });
+
+  it("has a Pokemon for each of them", async () => {
+    const { session, node, party } = await meetTogether([1], [2]);
+    node.encounter = "professor";
+    await meetAtEndOf(session, node);
+    expect(party).toHaveLength(6);
+    expect(party.slice(4).map(pokemon => isPartners(pokemon, session))).toEqual([false, true]);
+    expect(party[4].species.speciesId).not.toBe(party[5].species.speciesId);
+  });
+
+  it("sells to both at once, but nothing twice", async () => {
+    // Both want the first thing. Then one takes it while the other takes the second, and both leave.
+    const { session, screen, asked } = await meetTogether([0, 0, -1], [0, 1, -1]);
+    const stock = [
+      { itemId: "leftovers", price: 300 },
+      { itemId: "muscle-band", price: 200 },
+      { itemId: "wise-glasses", price: 100 },
+    ];
+    game.scene.money = 1000;
+    session.coop!.partnerMoney = 1000;
+    await haggleTogether(session, screen, stock);
+    expect(asked[1]).toContain("You both want the Leftovers");
+    expect([game.scene.money, session.coop!.partnerMoney]).toEqual([700, 800]);
+    expect(stock.map(({ itemId }) => itemId)).toEqual(["wise-glasses"]);
+    expect(getPokelockeBagQuantity(session, "leftovers")).toBe(1);
+  });
+
+  it("never spends the money of a friend who left", async () => {
+    const { session, screen } = await meetTogether([-1], []);
+    session.coop!.partnerMoney = 1000;
+    guest!.close();
+    vi.spyOn(getCoopHost()!, "isGuestHere", "get").mockReturnValue(false);
+    vi.spyOn(getCoopHost()!, "askQuestion").mockReturnValue(async () => null);
+    await haggleTogether(session, screen, [{ itemId: "leftovers", price: 300 }]);
+    expect(session.coop!.partnerMoney).toBe(1000);
+  });
+
+  it("pays for a favor together", async () => {
+    const { session } = await meetTogether([], []);
+    game.scene.money = 1500;
+    session.coop!.partnerMoney = 700;
+    expect(payTogether(session, 2300)).toBe(false);
+    expect(payTogether(session, 2000)).toBe(true);
+    expect([game.scene.money, session.coop!.partnerMoney]).toEqual([200, 0]);
   });
 
   it("knows whether the friend is ready to leave town", async () => {

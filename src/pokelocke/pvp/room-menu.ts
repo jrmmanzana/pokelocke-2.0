@@ -208,11 +208,10 @@ async function answerQuestion(guest: PvpGuest, ask: BossAsk, question: Question)
       screen.dismiss();
     }
   }, 500);
-  await screen.talk(question.text);
-  const index = await screen.pick(
-    question.text,
-    question.options.map((option, value) => ({ ...option, value })),
-  );
+  await screen.talk(...(question.before ?? []), question.text);
+  const options = question.options.map((option, value) => ({ ...option, value }));
+  // With a single option, there was only something to read.
+  const index = options.length > 1 ? await screen.pick(question.text, options) : 0;
   window.clearInterval(watch);
   if (guest.asks.includes(ask)) {
     guest.choose(ask, { kind: "answer", index });

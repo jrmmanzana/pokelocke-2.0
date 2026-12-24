@@ -63,14 +63,15 @@ export class EncounterScreen extends PokelockeScreen<number> {
   private message = "";
   private options: readonly EncounterOption<unknown>[] = [];
   private cursor = 0;
+  private readonly said: string[] = [];
   /** Whether there is nothing to press, for as long as it takes to draw that. */
   private isIdle = false;
   private offer: BattleOffer | null = null;
   private readonly team = new TeamColumn(3, 34, true);
 
   private constructor(
-    private readonly speaker: string,
-    spriteKeys: readonly string[],
+    public readonly speaker: string,
+    public readonly spriteKeys: readonly string[],
   ) {
     super("encounter");
     this.root.add(globalScene.add.image(0, 0, "pokelocke_road").setOrigin(0));
@@ -143,9 +144,15 @@ export class EncounterScreen extends PokelockeScreen<number> {
     this.isIdle = false;
   }
 
+  /** Everything that was said since the last time somebody asked, for a friend who has not heard it. */
+  public takeSaid(): string[] {
+    return this.said.splice(0);
+  }
+
   /** Say something, one page at a time. */
   public async talk(...pages: readonly string[]): Promise<void> {
     for (const page of pages) {
+      this.said.push(page);
       this.message = page;
       this.options = [];
       await this.ask();

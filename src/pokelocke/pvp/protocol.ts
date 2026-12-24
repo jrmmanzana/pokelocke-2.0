@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 8;
+export const PVP_VERSION = 9;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -111,7 +111,9 @@ export interface BallOption {
 export interface Question {
   speaker: string;
   /** Names of the trainer sprites, two at most. */
-  sprites: string[];
+  sprites: readonly string[];
+  /** What was said before, one page at a time. */
+  before?: readonly string[];
   text: string;
   options: Answer[];
 }
@@ -119,8 +121,13 @@ export interface Question {
 export interface Answer {
   label: string;
   description?: string;
+  /** Short text on the right, such as a price. */
+  detail?: string;
   /** Frame in the `items` atlas. */
   icon?: string;
+  species?: SpeciesId;
+  type?: PokemonType;
+  dimmed?: boolean;
 }
 
 /** Something to do in town, for a friend on the same side. */

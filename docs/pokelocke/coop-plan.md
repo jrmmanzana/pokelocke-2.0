@@ -72,6 +72,14 @@ something that the other does not, and if a choice changes something for the oth
   obvious pick, whatever shape the teams are in. Together, both pick one of two great items, which are always rarer than what there
   is for those who split up. Split up, there are two lesser ones, one for each. Both answer at the same time; if they disagree
   three times, a coin decides. *Built for the two trainers and for the treasure hunter.*
+- **Everybody else on the road** *(built on 2026-12-24)*: the friend reads along and has a say.
+  - What is for both is settled together: gifts, whom to teach, whether to accept a challenge or do a favor. If they never agree, a
+    coin decides about gifts and challenges, and favors are declined.
+  - What is about one Pokemon is up to its owner: which move or ability, and whether to trade it away.
+  - The professor and the breeder have a Pokemon for each of them, out of three different ones each.
+  - The peddler sells to both at once, each with their own money. If both want the same thing, they have to talk about it.
+  - The inventor is paid half by each, and the money comes back in halves. Nobody offers an egg yet: it would have to be settled
+    whose place it takes up.
 - **Offers that cross over:** something for yourself, or something better for the friend. Choosing well means asking how they are.
 - **Finds that suit the other player**, such as a Water Stone for whoever does not have the Eevee.
 
@@ -97,12 +105,13 @@ The rooms, the relay, the animations and the choices are the same code.
 1. Two people in one double battle, each with their own Pokemon (**built** on 2026-12-24)
 2. A whole run of double battles: teams for trainers, wild Pokemon for both (**built** on 2026-12-24: a starter each, a wild
    Pokemon and a catch each, 3 places each, a second Pokemon for lone opponents. Legendary Pokemon come alone, and either
-   player can catch them. Towns, items, level-ups and people on the road are still up to whoever runs the game)
+   player can catch them. Level-ups are still up to whoever runs the game)
 3. Party and box for two (**built** on 2026-12-24: while whoever runs the game is in town, the friend has menus of their own for
    their team, box, held items and moves, and says when they are ready. Each looks after their own Pokemon only; while the friend
    is away, the other player can do it. The friend's team trains to the level cap on arrival and before leaving, because
    training interrupts the visit. The bag is still shared)
 4. Towns for two (**built** on 2026-12-24: a purse each, a shared shop, trades and presents of Pokemon, and sending money. The bag
    stays shared, so items need no trading)
-5. Rewards, joint and separate encounters
+5. Rewards, joint and separate encounters (the people on the road are **built**; crossing offers, finds that suit the other player
+   and how battle rewards are shared are not)
 6. Balance

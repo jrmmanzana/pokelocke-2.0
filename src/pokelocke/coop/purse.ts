@@ -34,6 +34,24 @@ export function payAsPartner(session: PokelockeSessionData, cost: number): boole
   return true;
 }
 
+/** What the two can spend together. Alone, that is what the player has. */
+export function getJointMoney(session: PokelockeSessionData): number {
+  return globalScene.money + getPartnerMoney(session);
+}
+
+/** Pay for something together, half each. Whoever has more helps out if the other one is short. */
+export function payTogether(session: PokelockeSessionData, cost: number): boolean {
+  if (getJointMoney(session) < cost) {
+    return false;
+  }
+  const half = Math.min(getPartnerMoney(session), Math.floor(cost / 2));
+  const own = Math.min(globalScene.money, cost - half);
+  payAsPartner(session, cost - own);
+  globalScene.money -= own;
+  globalScene.updateMoneyText();
+  return true;
+}
+
 /** Hand money to the other player. */
 export function sendMoney(session: PokelockeSessionData, by: "own" | "partner", amount: number): boolean {
   if (!session.coop || amount <= 0) {
