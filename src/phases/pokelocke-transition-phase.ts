@@ -40,6 +40,9 @@ import { RouteScreen } from "#pokelocke/ui/route-screen";
 import { announceUnlocks } from "#pokelocke/ui/unlocks";
 
 function describeBattle({ node, step }: PokelockeBattlePlan): string {
+  if (step.duel) {
+    return step.duel === "own" ? "Your own battle" : "Your friend's own battle";
+  }
   if (step.isOptional) {
     return step.opponent?.isPair ? "Double battle" : "Battle";
   }
@@ -101,7 +104,7 @@ export class PokelockeTransitionPhase extends Phase {
     }
 
     if (isCoop(session)) {
-      const order = getBattleOrder(session);
+      const order = getBattleOrder(session, peekNextPokelockeBattle(session)?.step.duel);
       const party = globalScene.getPlayerParty();
       if (order.some((pokemon, index) => pokemon !== party[index])) {
         if (party.some(pokemon => pokemon.isOnField())) {

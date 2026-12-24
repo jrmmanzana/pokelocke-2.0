@@ -39,7 +39,7 @@ const PATIENCE_MS = 15_000;
 const PRIVATE_PHASES =
   /^(Command|SelectTarget|EnemyCommand|Switch|CheckSwitch|Exp|ShowPartyExpBar|HidePartyExpBar|LevelUp|LearnMove|Evolution|FormChange|Title|SelectModifier|Pokelocke\w*)Phase$/;
 
-interface OpenAsk {
+export interface OpenAsk {
   ask: BossAsk;
   resolve: (choice: BossChoice | null) => void;
   choice: Promise<BossChoice | null>;
@@ -243,7 +243,7 @@ export class PvpHost {
   // #endregion
   // #region Decisions
 
-  private open(create: (id: string) => BossAsk | null): OpenAsk | null {
+  protected open(create: (id: string) => BossAsk | null): OpenAsk | null {
     const ask = create(`${Date.now()}-${this.askCount++}`);
     if (!ask) {
       return null;
@@ -311,7 +311,7 @@ export class PvpHost {
     return choice?.kind === "switch" ? globalScene.getEnemyParty().findIndex(({ id }) => id === choice.pokemonId) : -1;
   }
 
-  private async waitFor(entry: OpenAsk): Promise<BossChoice | null> {
+  protected async waitFor(entry: OpenAsk): Promise<BossChoice | null> {
     let isDone = false;
     void entry.choice.then(() => (isDone = true));
     // Most of the time they have already picked.

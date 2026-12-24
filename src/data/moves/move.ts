@@ -107,6 +107,7 @@ import {
 import { frenzyMissFunc, getCounterAttackTarget, getMoveTargets } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import type { MovePhase } from "#phases/move-phase";
+import { getReplacements, isCoop } from "#pokelocke/coop/owners";
 import { getHeldItemPowerMultiplier } from "#pokelocke/items/held-item-effects";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { Constructor } from "#types/common";
@@ -7266,8 +7267,10 @@ export class ForceSwitchOutAttr extends MoveEffectAttr {
 
       // Find indices of off-field Pokemon that are eligible to be switched into
       const eligibleNewIndices: number[] = [];
+      // In a run for two, nobody makes way for a Pokemon of the other player.
+      const replacements = isCoop() ? getReplacements(switchOutTarget.getFieldIndex()) : null;
       globalScene.getPlayerParty().forEach((pokemon, index) => {
-        if (pokemon.isAllowedInBattle() && !pokemon.isOnField()) {
+        if (pokemon.isAllowedInBattle() && !pokemon.isOnField() && (replacements?.includes(pokemon) ?? true)) {
           eligibleNewIndices.push(index);
         }
       });

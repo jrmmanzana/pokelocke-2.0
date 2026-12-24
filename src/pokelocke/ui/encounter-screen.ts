@@ -149,6 +149,13 @@ export class EncounterScreen extends PokelockeScreen<number> {
     return options[await this.ask()].value;
   }
 
+  /** Stop waiting for an answer, because nobody needs it any more. */
+  public dismiss(): void {
+    if (this.isWaiting) {
+      this.finish(0);
+    }
+  }
+
   protected draw(): void {
     // Folded out, it covers part of the scene, but never what is being said.
     this.root.bringToTop(this.team);

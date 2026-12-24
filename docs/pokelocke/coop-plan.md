@@ -66,8 +66,9 @@ One decision that both make at once, instead of one item that somebody has to po
 *(Proposal, after the user asked on 2026-12-24 how this can hold meaningful choices.)* Talking only matters if each player knows
 something that the other does not, and if a choice changes something for the other.
 
-- **"Stick together or split up?"** Some roads ask both players. Together they get one bigger encounter, with one great prize to
-  divide. Split up, each gets a smaller one, which can be a single battle.
+- **"Stick together or split up?"** *(Agreed on 2026-12-24.)* Some "?" encounters ask both players, not all of them. Splitting up
+  sometimes means a single battle each, and sometimes a reward each. **Both options have to be good ones**: neither may be the
+  obvious pick, whatever shape the teams are in.
 - **Offers that cross over:** something for yourself, or something better for the friend. Choosing well means asking how they are.
 - **Finds that suit the other player**, such as a Water Stone for whoever does not have the Eevee.
 

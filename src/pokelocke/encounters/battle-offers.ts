@@ -55,6 +55,43 @@ export function createBattleOffer(
   };
 }
 
+/**
+ * The same two trainers one by one, for two friends who split up. Each has a team that three Pokemon can beat.
+ * @param pair - The battle against both at once, from {@linkcode createBattleOffer}, once they have introduced themselves
+ */
+export function createDuels(
+  session: PokelockeSessionData,
+  node: PokelockeNodePlan,
+  pair: PokelockeStepPlan,
+): PokelockeStepPlan[] {
+  const { badges } = session;
+  const picker = new SeededPicker(`${session.runSeed}-${node.id}-duels`);
+  const { trainerType, nameKey, partnerNameKey } = pair.opponent!;
+  const types = DUOS.find(duo => duo.trainerType === trainerType)?.types ?? [];
+  const base = getRouteLevel(badges, node.position ?? 0) + 1;
+  const prizes: string[] = [pair.prize!.itemId];
+  return (["own", "partner"] as const).map(duel => {
+    const step = trainerStep(
+      createTrainer(picker, {
+        id: `${node.id}-duel-${duel}`,
+        threatBand: "high",
+        trainerType,
+        types,
+        levels: Array.from({ length: badges < 4 ? 2 : 3 }, (_, index) => Math.min(base + index, node.levelCap)),
+        maxCost: 2 + Math.floor(badges / 2),
+        heldItems: badges >= 2 ? 1 : 0,
+        badges,
+        minTotal: badges >= 5 ? 440 : 0,
+      }),
+    );
+    const name = duel === "own" ? nameKey : partnerNameKey;
+    Object.assign(step.opponent!, { female: duel === "partner", ...(name ? { nameKey: name } : {}) });
+    const prize = pickPrize(picker, session, "trainer", prizes);
+    prizes.push(prize.itemId);
+    return { ...step, prize, duel, isOptional: true };
+  });
+}
+
 function createDuo(picker: SeededPicker, session: PokelockeSessionData, node: PokelockeNodePlan): PokelockeStepPlan {
   const { badges } = session;
   const { trainerType, types } = picker.pick(DUOS);
@@ -113,8 +150,13 @@ function pickSoloPrize(picker: SeededPicker, session: PokelockeSessionData, size
 }
 
 /** A held item that the player does not have yet, or supplies in the unlikely case that there is none left. */
-function pickPrize(picker: SeededPicker, session: PokelockeSessionData, source: ItemSource) {
-  const owned = new Set([...session.bag, ...session.heldItemSlots].map(({ itemId }) => itemId));
+export function pickPrize(
+  picker: SeededPicker,
+  session: PokelockeSessionData,
+  source: ItemSource,
+  except: readonly string[] = [],
+): { itemId: string; quantity: number } {
+  const owned = new Set([...except, ...[...session.bag, ...session.heldItemSlots].map(({ itemId }) => itemId)]);
   const fresh = getHeldItemStock(true).filter(itemId => !owned.has(itemId));
   const itemId = rollItem(picker, fresh, source, session.badges);
   return itemId ? { itemId, quantity: 1 } : pickSupplies(picker, session.badges);

@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 5;
+export const PVP_VERSION = 6;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -108,6 +108,21 @@ export interface BallOption {
   count: number;
 }
 
+export interface Question {
+  speaker: string;
+  /** Names of the trainer sprites, two at most. */
+  sprites: string[];
+  text: string;
+  options: Answer[];
+}
+
+export interface Answer {
+  label: string;
+  description?: string;
+  /** Frame in the `items` atlas. */
+  icon?: string;
+}
+
 /** A decision of the boss player. */
 export interface BossAsk {
   id: string;
@@ -121,12 +136,15 @@ export interface BossAsk {
   balls?: BallOption[];
   /** Set if this is about the first Pokemon of a run, which has to differ from the one that is taken. */
   starter?: { taken: SpeciesId | null };
+  /** Set if this is what somebody on the road wants to know. */
+  question?: Question;
 }
 
 export type BossChoice =
   | { kind: "move"; index: number; targets: BattlerIndex[] }
   | { kind: "switch"; pokemonId: number }
   | { kind: "ball"; ball: PokeballType }
+  | { kind: "answer"; index: number }
   | { kind: "starter"; speciesId: SpeciesId; abilityIndex: number };
 
 /** Somebody on a team that the boss player puts together. */

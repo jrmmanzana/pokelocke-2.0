@@ -15,7 +15,7 @@ import { withScreen } from "#pokelocke/ui/scene-change";
 import { trainerConfigs } from "#trainers/trainer-config";
 
 /** Trainers introduce themselves, so they have to have the same name in the battle. */
-function introduce(plan: PokelockeTrainerPlan, waveIndex: number): { name: string; spriteKeys: string[] } {
+export function introduce(plan: PokelockeTrainerPlan, waveIndex: number): { name: string; spriteKeys: string[] } {
   let name = "";
   let spriteKeys: string[] = [];
   globalScene.executeWithSeedOffset(() => {

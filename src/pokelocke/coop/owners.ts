@@ -6,7 +6,6 @@
 
 import { globalScene } from "#app/global-scene";
 import type { PlayerPokemon } from "#field/pokemon";
-import { hasEgg } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 
 /** Two friends do this run together. Each has their own Pokemon, and every battle is a double battle. */
@@ -55,17 +54,20 @@ export const COOP_PARTY_SIZE = 3;
 /** Whether a player can take one more Pokemon along. An egg takes up a place of whoever runs the game. */
 export function hasCoopRoom(session: PokelockeSessionData, forPartner: boolean): boolean {
   const members = globalScene.getPlayerParty().filter(pokemon => isPartners(pokemon, session) === forPartner);
-  return members.length + (!forPartner && hasEgg(session) ? 1 : 0) < COOP_PARTY_SIZE;
+  return members.length + (!forPartner && session.favor?.id === "egg" ? 1 : 0) < COOP_PARTY_SIZE;
 }
 
-/** @returns The party with one Pokemon of each player in front, as long as both have one that can fight */
-export function getBattleOrder(session: PokelockeSessionData): PlayerPokemon[] {
+/**
+ * @param duel - Whose single battle comes next, if it is one
+ * @returns The party with one Pokemon of each player in front, or of whoever fights alone, as long as they have any left
+ */
+export function getBattleOrder(session: PokelockeSessionData, duel?: "own" | "partner"): PlayerPokemon[] {
   const party = globalScene.getPlayerParty();
   const living = party.filter(pokemon => !pokemon.isFainted());
-  const leads = [false, true].flatMap(
+  const leads = (duel ? [duel === "partner"] : [false, true]).flatMap(
     isFriends => living.find(pokemon => isPartners(pokemon, session) === isFriends) ?? [],
   );
-  return leads.length < 2 ? [...party] : [...leads, ...party.filter(pokemon => !leads.includes(pokemon))];
+  return leads.length < (duel ? 1 : 2) ? [...party] : [...leads, ...party.filter(pokemon => !leads.includes(pokemon))];
 }
 
 /**

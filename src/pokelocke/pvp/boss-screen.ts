@@ -56,8 +56,7 @@ export class BossScreen extends OfficeScreen {
         globalScene.ui.playSelect();
       }
     }
-    if (ask?.starter && this.isWaiting) {
-      // There is a screen of its own for that.
+    if (ask && hasOwnScreen(ask) && this.isWaiting) {
       this.finish();
       return;
     }
@@ -74,7 +73,7 @@ export class BossScreen extends OfficeScreen {
   private setStep(step: Step): void {
     const ask = this.getAsk();
     // Somebody has to come in, so there is nothing else to do.
-    this.step = ask?.moves.length === 0 && !ask.starter ? { kind: "team", isLooking: false } : step;
+    this.step = ask?.moves.length === 0 && !hasOwnScreen(ask) ? { kind: "team", isLooking: false } : step;
     this.cursor = 0;
   }
 
@@ -317,6 +316,11 @@ export class BossScreen extends OfficeScreen {
   }
 
   // #endregion
+}
+
+/** Whether a decision is made on another screen than this one. */
+export function hasOwnScreen({ starter, question }: BossAsk): boolean {
+  return !!starter || !!question;
 }
 
 function getHint(type: PokemonType, foe: FoeView): string {

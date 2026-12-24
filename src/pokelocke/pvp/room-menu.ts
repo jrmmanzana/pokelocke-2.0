@@ -9,12 +9,13 @@ import { isApp, isDev } from "#constants/app-constants";
 import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { BattleStage } from "#pokelocke/pvp/battle-stage";
-import { BossScreen } from "#pokelocke/pvp/boss-screen";
+import { BossScreen, hasOwnScreen } from "#pokelocke/pvp/boss-screen";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import { cleanRoomCode } from "#pokelocke/pvp/link";
-import type { BossAsk, RoomMode } from "#pokelocke/pvp/protocol";
+import type { BossAsk, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
+import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
 import { StarterScreen } from "#pokelocke/ui/starter-screen";
 
@@ -123,8 +124,12 @@ export async function joinRoom(code: string): Promise<void> {
       await pickOwnStarter(guest, ask, ask.starter.taken);
       continue;
     }
+    if (ask?.question) {
+      await answerQuestion(guest, ask, ask.question);
+      continue;
+    }
     await screen.ask();
-    if (guest.asks[0]?.starter) {
+    if (guest.asks[0] && hasOwnScreen(guest.asks[0])) {
       continue;
     }
     const warning =
@@ -137,6 +142,26 @@ export async function joinRoom(code: string): Promise<void> {
   }
   guest.close();
   window.location.assign(window.location.pathname);
+}
+
+/** Somebody on the road wants to know something from both players. */
+async function answerQuestion(guest: PvpGuest, ask: BossAsk, question: Question): Promise<void> {
+  const screen = await EncounterScreen.open(question.speaker, ...question.sprites);
+  // The other side may go on without an answer.
+  const watch = window.setInterval(() => {
+    if (!guest.asks.includes(ask)) {
+      screen.dismiss();
+    }
+  }, 500);
+  const index = await screen.pick(
+    question.text,
+    question.options.map((option, value) => ({ ...option, value })),
+  );
+  window.clearInterval(watch);
+  if (guest.asks.includes(ask)) {
+    guest.choose(ask, { kind: "answer", index });
+  }
+  screen.close();
 }
 
 /** The first Pokemon of a run for two, out of everything that this player has unlocked. */

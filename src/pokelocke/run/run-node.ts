@@ -96,6 +96,8 @@ export interface PokelockeStepPlan {
   healer?: TrainerType;
   /** A battle that the player agreed to, for a prize that was named beforehand. */
   isOptional?: boolean;
+  /** A single battle in a run for two, and whose it is. */
+  duel?: "own" | "partner";
   prize?: { itemId: string; quantity: number };
   /** Somebody who attacks out of nowhere, and has something to say about it. */
   isAmbush?: boolean;

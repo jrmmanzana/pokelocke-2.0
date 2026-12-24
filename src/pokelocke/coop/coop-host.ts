@@ -14,7 +14,7 @@ import { commandPartnerTurn, createPartnerTurnAsk } from "#pokelocke/coop/partne
 import { createCoopView } from "#pokelocke/pvp/battle-view";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { isInPokelockeBattle, PvpHost } from "#pokelocke/pvp/host";
-import type { BattleView, HostMessage, RoomMode } from "#pokelocke/pvp/protocol";
+import type { BattleView, HostMessage, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import type { PickedStarter } from "#pokelocke/ui/starter-screen";
 
 /** The browser that runs a game for two. The friend fights on the same side, with their own Pokemon. */
@@ -70,6 +70,18 @@ export class CoopHost extends PvpHost {
   public async pickStarter(taken: SpeciesId): Promise<PickedStarter | null> {
     const choice = await this.askNow(id => ({ id, slot: 1, moves: [], switches: [], starter: { taken } }));
     return choice?.kind === "starter" ? { speciesId: choice.speciesId, abilityIndex: choice.abilityIndex } : null;
+  }
+
+  /**
+   * Ask the friend something while this player thinks about it as well.
+   * @returns Waits for their answer, which is `null` if they are not there
+   */
+  public askQuestion(question: Question): () => Promise<number | null> {
+    const entry = this.isComputerPlaying ? null : this.open(id => ({ id, slot: 1, moves: [], switches: [], question }));
+    return async () => {
+      const choice = entry && (await this.waitFor(entry));
+      return choice?.kind === "answer" ? choice.index : null;
+    };
   }
 
   /** @returns Whether the friend has given this Pokemon something to do */

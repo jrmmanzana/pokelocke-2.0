@@ -1544,7 +1544,7 @@ export class BattleScene extends SceneBase {
 
     resolved.waveIndex = battlePlan.waveIndex;
     const { opponent } = battlePlan.step;
-    resolved.double = !!opponent?.isPair || isCoop(this.pokelocke);
+    resolved.double = !!opponent?.isPair || (isCoop(this.pokelocke) && !battlePlan.step.duel);
     resolved.battleType = opponent ? BattleType.TRAINER : BattleType.WILD;
     if (opponent) {
       if (resolved.double) {

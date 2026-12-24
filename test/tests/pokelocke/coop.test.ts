@@ -13,8 +13,11 @@ import { MoveId } from "#enums/move-id";
 import { PokeballType } from "#enums/pokeball";
 import { SpeciesId } from "#enums/species-id";
 import { TrainerSlot } from "#enums/trainer-slot";
+import { getCoopHost } from "#pokelocke/coop/coop-host";
+import { pickFork } from "#pokelocke/coop/fork";
 import { addSecondOpponent } from "#pokelocke/coop/opponents";
 import { getBattleOrder, getReplacements, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
+import { createBattleOffer, createDuels } from "#pokelocke/encounters/battle-offers";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { isLegalChoice } from "#pokelocke/pvp/boss-options";
 import { PvpGuest } from "#pokelocke/pvp/guest";
@@ -23,6 +26,7 @@ import type { BossAsk, BossChoice, PvpMessage } from "#pokelocke/pvp/protocol";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
+import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
@@ -101,10 +105,12 @@ describe("Pokelocke co-op", () => {
     session.coop = { partnerIds: [party[1].id, party[3].id] };
     const host = startHosting("ABC234", room.openLink, "coop");
     const answer = () => {
-      const ask = guest?.asks[0];
-      const choice = ask && decide(ask);
-      if (choice) {
-        guest!.choose(ask, choice);
+      for (const ask of guest?.asks ?? []) {
+        const choice = decide(ask);
+        if (choice) {
+          guest!.choose(ask, choice);
+          return;
+        }
       }
     };
     guest = new PvpGuest("ABC234", answer, null, room.openLink);
@@ -233,6 +239,61 @@ describe("Pokelocke co-op", () => {
     game.move.select(MoveId.SURF);
     await game.toNextTurn();
     expect(scene.getEnemyField(true)).toEqual([last]);
+  });
+
+  it("sends whoever fights alone to the front, with only their own Pokemon to follow", async () => {
+    await start(() => null);
+    const { scene } = game;
+    const [snorlax, gengar, lapras, pikachu] = scene.getPlayerParty();
+    const order = getBattleOrder(scene.pokelocke!, "partner");
+    expect(order).toEqual([gengar, snorlax, lapras, pikachu]);
+    expect(getBattleOrder(scene.pokelocke!, "own")[0]).toBe(snorlax);
+    scene.currentBattle.double = false;
+    scene.getPlayerParty().splice(0, 4, ...order);
+    expect(getReplacements(0)).toEqual([pikachu]);
+    // Better a friend who steps in than a lost run.
+    gengar.hp = 0;
+    pikachu.hp = 0;
+    expect(getReplacements(0)).toEqual([snorlax, lapras]);
+  });
+
+  it("makes both ways past two trainers worth it", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    for (const badges of [0, 3, 6]) {
+      session.badges = badges;
+      const node = session.generatedPlan.nodes.find(n => n.kind === PokelockeNodeKind.ROUTE && n.badges === badges)!;
+      const pair = createBattleOffer(session, node, "duo");
+      const duels = createDuels(session, node, pair);
+      expect(duels.map(({ duel }) => duel)).toEqual(["own", "partner"]);
+      expect(new Set([pair, ...duels].map(({ prize }) => prize!.itemId)).size).toBe(3);
+      for (const { opponent } of duels) {
+        expect(opponent!.isPair).toBeUndefined();
+        expect(opponent!.team.length).toBeLessThanOrEqual(3);
+        expect(Math.max(...opponent!.team.map(({ level }) => level))).toBeLessThanOrEqual(node.levelCap);
+      }
+      expect(createDuels(session, node, pair)).toEqual(duels);
+    }
+  });
+
+  it("only asks friends who can both fight whether to split up, on some routes", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    const routes = session.generatedPlan.nodes.filter(({ kind }) => kind === PokelockeNodeKind.ROUTE);
+    const forks = routes.map(node => pickFork(session, node));
+    expect(new Set(forks)).toEqual(new Set([null, "battle", "reward"]));
+    const { coop } = session;
+    delete session.coop;
+    expect(routes.every(node => pickFork(session, node) === null)).toBe(true);
+    session.coop = { ...coop!, partnerIds: [] };
+    expect(routes.every(node => pickFork(session, node) === null)).toBe(true);
+  });
+
+  it("asks the friend a question while the other player thinks about it too", async () => {
+    await start(({ question }) => (question ? { kind: "answer", index: 1 } : null));
+    const options = [{ label: "Stick together" }, { label: "Split up" }];
+    const getAnswer = getCoopHost()!.askQuestion({ speaker: "Hiker", sprites: ["hiker"], text: "Well?", options });
+    expect(await getAnswer()).toBe(1);
   });
 
   it("gives lone opponents a second Pokemon, the same one every time", () => {
