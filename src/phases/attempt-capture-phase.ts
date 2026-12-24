@@ -20,7 +20,8 @@ import { UiMode } from "#enums/ui-mode";
 import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonHeldItemModifier } from "#modifiers/modifier";
 import { PokemonPhase } from "#phases/pokemon-phase";
-import { spendPokelockePokeball } from "#pokelocke/items/pokeball-bag";
+import { hasCoopRoom, isCoop } from "#pokelocke/coop/owners";
+import { getPokelockePokeballQuantity, spendPokelockePokeball } from "#pokelocke/items/pokeball-bag";
 import { getPartyLimit } from "#pokelocke/run/living-box";
 import { recordPokelockeRouteCatch } from "#pokelocke/run/route-catch-ledger";
 import { achvs } from "#system/achv";
@@ -39,7 +40,12 @@ export class AttemptCapturePhase extends PokemonPhase {
   private pokeball: Phaser.GameObjects.Sprite;
   private originalY: number;
 
-  constructor(targetIndex: number, pokeballType: PokeballType) {
+  /** @param isPartners - Whether the friend throws it, in a run for two */
+  constructor(
+    targetIndex: number,
+    pokeballType: PokeballType,
+    private readonly isPartners = false,
+  ) {
     super(BattlerIndex.ENEMY + targetIndex);
 
     this.pokeballType = pokeballType;
@@ -51,6 +57,11 @@ export class AttemptCapturePhase extends PokemonPhase {
     const pokemon = this.getPokemon() as EnemyPokemon;
 
     if (!pokemon?.hp) {
+      return this.end();
+    }
+
+    // Both players may have reached for the last ball.
+    if (isCoop() && getPokelockePokeballQuantity(globalScene.pokelocke, this.pokeballType) <= 0) {
       return this.end();
     }
 
@@ -254,6 +265,7 @@ export class AttemptCapturePhase extends PokemonPhase {
         globalScene.pokelocke,
         pokemon.species.getRootSpeciesId(true),
         pokemon.species.speciesId,
+        this.isPartners,
       );
     }
 
@@ -431,9 +443,15 @@ export class AttemptCapturePhase extends PokemonPhase {
 
   /** Add a caught Pokemon to the party, or send it straight to the living box if the party is full. */
   private async catchForPokelocke(pokemon: EnemyPokemon, removePokemon: () => void, end: () => void): Promise<void> {
-    const party = globalScene.getPlayerParty();
     const session = globalScene.pokelocke!;
-    if (party.length < getPartyLimit(session)) {
+    if (this.isPartners) {
+      // It keeps its id in the party and in the box.
+      session.coop!.partnerIds.push(pokemon.id);
+    }
+    const hasRoom = isCoop(session)
+      ? hasCoopRoom(session, this.isPartners)
+      : globalScene.getPlayerParty().length < getPartyLimit(session);
+    if (hasRoom) {
       const newPokemon = pokemon.addToParty(this.pokeballType)!;
       removePokemon();
       newPokemon.leaveField(true, true, false);

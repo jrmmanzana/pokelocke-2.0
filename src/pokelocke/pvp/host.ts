@@ -1,0 +1,423 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import { type BattleAnim, CommonBattleAnim, MoveAnim, MoveChargeAnim } from "#data/battle-anims";
+import { BattleType } from "#enums/battle-type";
+import { UiMode } from "#enums/ui-mode";
+import { createBattleView } from "#pokelocke/pvp/battle-view";
+import { didCatch, noteSeenPokemon } from "#pokelocke/pvp/boss-jobs";
+import { commandTurn, createSwitchAsk, createTurnAsk, isLegalChoice } from "#pokelocke/pvp/boss-options";
+import { JobDesk } from "#pokelocke/pvp/job-desk";
+import { type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
+import {
+  type BattleView,
+  type BossAsk,
+  type BossChoice,
+  type Cue,
+  type HostMessage,
+  PVP_VERSION,
+  type PvpMessage,
+  type RoomMode,
+} from "#pokelocke/pvp/protocol";
+import { getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
+import { isWildStep, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
+import { choose } from "#pokelocke/ui/menu";
+import i18next from "i18next";
+
+const TICK_MS = 300;
+const PING_MS = 5000;
+/** A friend who has been quiet for this long has lost the connection. */
+export const AWAY_MS = 13_000;
+/** How long the main player waits without being asked whether to go on. */
+const PATIENCE_MS = 15_000;
+
+/** Phases whose messages only concern the main player, or give something away. */
+const PRIVATE_PHASES =
+  /^(Command|SelectTarget|EnemyCommand|Switch|CheckSwitch|Exp|ShowPartyExpBar|HidePartyExpBar|LevelUp|LearnMove|Evolution|FormChange|Title|SelectModifier|Pokelocke\w*)Phase$/;
+
+export interface OpenAsk {
+  ask: BossAsk;
+  resolve: (choice: BossChoice | null) => void;
+  choice: Promise<BossChoice | null>;
+}
+
+/** The browser of the main player: it runs the battles, and asks a friend what the opponents do. */
+export class PvpHost {
+  public readonly mode: RoomMode = "boss";
+  protected readonly giveUpLabel: string = "Let the computer play";
+  private readonly link: PvpLink;
+  private readonly timer: number;
+  private guest: string | null = null;
+  private lastHeard = 0;
+  private lastPing = 0;
+  private lastStatus = "";
+  /** What the friend has not decided yet. */
+  private asks: OpenAsk[] = [];
+  /** The decisions of this turn by position, made or not. */
+  private readonly turn = new Map<number, OpenAsk>();
+  private askCount = 0;
+  /** The main player got tired of waiting. This ends as soon as the friend is back. */
+  protected isComputerPlaying = false;
+  private readonly desk = new JobDesk(
+    message => this.send(message),
+    () => this.isGuestHere,
+  );
+  /** Whether the main player is reading that they have to wait. */
+  private isWaiting = false;
+
+  constructor(
+    public readonly code: string,
+    openLink: OpenLink = openRelayLink,
+  ) {
+    this.link = openLink(code, "host", {
+      onMessage: (message, from) => this.receive(message, from),
+      onOpen: () => this.resend(),
+    });
+    this.timer = window.setInterval(() => this.tick(), TICK_MS);
+  }
+
+  /** Whether the room can be reached at all. */
+  public get isOnline(): boolean {
+    return this.link.isOpen;
+  }
+
+  public get isGuestHere(): boolean {
+    return this.guest !== null && Date.now() - this.lastHeard < AWAY_MS;
+  }
+
+  /** Whether a person decides for the opponents of this battle. */
+  public get isPlaying(): boolean {
+    return isTrainerBattle() && !this.isComputerPlaying;
+  }
+
+  public close(): void {
+    window.clearInterval(this.timer);
+    this.link.close();
+    for (const { resolve } of this.asks) {
+      resolve(null);
+    }
+    this.asks = [];
+  }
+
+  // #region Messages
+
+  private send(message: HostMessage): void {
+    if (this.guest) {
+      this.link.send(message, this.guest);
+    }
+  }
+
+  private receive(message: PvpMessage, from: string): void {
+    const isNew = from !== this.guest;
+    if (isNew) {
+      if (this.isGuestHere) {
+        this.link.send({ t: "full" }, from);
+        return;
+      }
+      this.guest = from;
+    }
+    this.lastHeard = Date.now();
+    this.isComputerPlaying = false;
+    if (isNew || message.t === "hello") {
+      this.send({ t: "welcome", version: PVP_VERSION, mode: this.mode });
+      this.resend();
+    }
+    if (message.t === "work") {
+      this.desk.receive(message.id, message.work, message.isDone);
+    }
+    if (message.t === "choice") {
+      const entry = this.asks.find(({ ask }) => ask.id === message.id);
+      if (!entry) {
+        this.send({ t: "taken", id: message.id });
+      } else if (isLegalChoice(entry.ask, message.choice)) {
+        this.settle(entry, message.choice);
+      }
+    }
+  }
+
+  /** Tell the friend everything again, in case something got lost. */
+  private resend(): void {
+    this.lastStatus = "";
+    this.desk.resend();
+    this.tick();
+    for (const { ask } of this.asks) {
+      this.send({ t: "ask", ask });
+    }
+  }
+
+  /** Let the friend see what changed since the last time. */
+  public tick(): void {
+    if (!this.isGuestHere) {
+      return;
+    }
+    let status: HostMessage;
+    try {
+      status = this.isBattleShown()
+        ? { t: "battle", view: this.createView() }
+        : { t: "scene", text: this.describeScene() };
+    } catch (error) {
+      // The scene can be between two states. The next tick is soon enough.
+      console.warn("No view for the boss player:", error);
+      return;
+    }
+    const json = JSON.stringify(status);
+    if (json !== this.lastStatus) {
+      this.lastStatus = json;
+      this.send(status);
+    }
+    this.tickJobs();
+    if (Date.now() - this.lastPing > PING_MS) {
+      this.lastPing = Date.now();
+      this.send({ t: "ping" });
+    }
+  }
+
+  /** Whether the friend has anything to do with what is going on in battle. */
+  protected isBattleShown(): boolean {
+    return isTrainerBattle();
+  }
+
+  protected createView(): BattleView {
+    noteSeenPokemon(globalScene.pokelocke!, getCurrentPokelockeBattle()?.node.label ?? "");
+    return createBattleView();
+  }
+
+  protected describeScene(): string {
+    return describeScene();
+  }
+
+  protected translate(text: string): string {
+    return turnAround(text);
+  }
+
+  protected tickJobs(): void {
+    this.desk.tick();
+  }
+
+  public showText(text: string): void {
+    const phase = globalScene.phaseManager.getCurrentPhase()?.phaseName ?? "";
+    const line = text.replace(/@[a-z]\{.*?\}/g, "").trim();
+    if (line && !this.isWaiting && this.isGuestHere && this.isBattleShown() && !PRIVATE_PHASES.test(phase)) {
+      this.tick();
+      this.send({ t: "text", text: this.translate(line) });
+    }
+  }
+
+  /** Let the friend see and hear something too. */
+  public showCue(cue: Cue): void {
+    if (!this.isGuestHere || !this.isBattleShown()) {
+      return;
+    }
+    // Damage has already been done by now, but the bar only goes down after the hit.
+    if (cue.kind !== "hit") {
+      this.tick();
+    }
+    this.send({ t: "cue", cue });
+  }
+
+  public showAnim(anim: BattleAnim, onSubstitute: boolean): void {
+    const user = anim.user?.getBattlerIndex();
+    if (user === undefined) {
+      return;
+    }
+    const target = anim.target?.getBattlerIndex() ?? user;
+    if (anim instanceof MoveChargeAnim) {
+      this.showCue({ kind: "charge", charge: anim.chargeAnim, move: anim.move, user });
+    } else if (anim instanceof MoveAnim) {
+      this.showCue({ kind: "move", move: anim.move, user, target, onSubstitute });
+    } else if (anim instanceof CommonBattleAnim && anim.commonAnim) {
+      this.showCue({ kind: "common", anim: anim.commonAnim, user, target });
+    }
+  }
+
+  /** Before a battle begins, the friend has to be done with whatever they are doing. */
+  public finishWork(): Promise<void> {
+    this.tick();
+    return this.desk.waitUntilDone();
+  }
+
+  // #endregion
+  // #region Decisions
+
+  protected open(create: (id: string) => BossAsk | null): OpenAsk | null {
+    const ask = create(`${Date.now()}-${this.askCount++}`);
+    if (!ask) {
+      return null;
+    }
+    let resolve!: OpenAsk["resolve"];
+    const choice = new Promise<BossChoice | null>(done => (resolve = done));
+    const entry = { ask, resolve, choice };
+    this.asks.push(entry);
+    this.tick();
+    this.send({ t: "ask", ask });
+    return entry;
+  }
+
+  protected settle(entry: OpenAsk, choice: BossChoice | null): void {
+    this.asks = this.asks.filter(other => other !== entry);
+    this.send({ t: "taken", id: entry.ask.id });
+    entry.resolve(choice);
+  }
+
+  /** Ask for the coming turn as soon as it begins, so that both players can think at the same time. */
+  public beginTurn(): void {
+    for (const entry of this.asks) {
+      this.settle(entry, null);
+    }
+    this.turn.clear();
+    this.openTurnAsks();
+  }
+
+  protected openTurnAsks(): void {
+    if (this.isPlaying) {
+      globalScene.getEnemyField().forEach((pokemon, slot) => {
+        if (pokemon.isActive(true)) {
+          this.askForTurn(slot, id => createTurnAsk(id, slot));
+        }
+      });
+    }
+  }
+
+  protected askForTurn(slot: number, create: (id: string) => BossAsk | null): void {
+    const entry = this.open(create);
+    if (entry) {
+      this.turn.set(slot, entry);
+    }
+  }
+
+  protected async getTurnChoice(slot: number): Promise<BossChoice | null> {
+    const entry = this.turn.get(slot);
+    return entry ? this.waitFor(entry) : null;
+  }
+
+  protected async askNow(create: (id: string) => BossAsk | null): Promise<BossChoice | null> {
+    const entry = this.open(create);
+    return entry ? this.waitFor(entry) : null;
+  }
+
+  /** @returns Whether the boss player has given this Pokemon something to do */
+  public async commandTurn(slot: number): Promise<boolean> {
+    const choice = await this.getTurnChoice(slot);
+    return choice !== null && commandTurn(slot, choice);
+  }
+
+  /** @returns The team position of whoever the boss player sends out, or -1 if the computer should pick */
+  public async pickSwitch(slot: number): Promise<number> {
+    const choice = this.isPlaying ? await this.askNow(id => createSwitchAsk(id, slot)) : null;
+    return choice?.kind === "switch" ? globalScene.getEnemyParty().findIndex(({ id }) => id === choice.pokemonId) : -1;
+  }
+
+  protected async waitFor(entry: OpenAsk): Promise<BossChoice | null> {
+    let isDone = false;
+    void entry.choice.then(() => (isDone = true));
+    // Most of the time they have already picked.
+    await new Promise(resolve => window.setTimeout(resolve, 50));
+    if (isDone) {
+      return entry.choice;
+    }
+
+    const { ui } = globalScene;
+    this.isWaiting = true;
+    await ui.setMode(UiMode.MESSAGE);
+    let since = Date.now();
+    let isAsking = false;
+    let shown = "";
+    const watch = window.setInterval(() => {
+      if (isAsking) {
+        return;
+      }
+      const { isGuestHere } = this;
+      const text = isGuestHere ? "Your friend is thinking..." : `Waiting for your friend. Room code: ${this.code}`;
+      if (text !== shown) {
+        shown = text;
+        since = Date.now();
+        ui.showText(text, 0);
+      }
+      if (!isGuestHere && Date.now() - since > PATIENCE_MS) {
+        isAsking = true;
+        void choose(`Your friend isn't here. Room code: ${this.code}`, [
+          { label: "Keep waiting", value: false },
+          { label: this.giveUpLabel, value: true },
+        ]).then(isGivingUp => {
+          isAsking = false;
+          shown = "";
+          if (isGivingUp && !isDone) {
+            this.isComputerPlaying = true;
+            for (const open of this.asks) {
+              this.settle(open, null);
+            }
+          }
+        });
+      }
+    }, 200);
+    const choice = await entry.choice;
+    window.clearInterval(watch);
+    await ui.setMode(UiMode.MESSAGE);
+    ui.clearText();
+    this.isWaiting = false;
+    return choice;
+  }
+
+  // #endregion
+}
+
+/** Messages call the opponents of the main player foes. For the boss player it is the other way round. */
+export function turnAround(text: string): string {
+  const foe = (name: string) => i18next.t("battle:foePokemonWithAffix", { pokemonName: name });
+  const mark = "\u0000";
+  let line = text;
+  const own = globalScene.getEnemyField().map(pokemon => pokemon.getNameToRender());
+  own.forEach((name, index) => (line = line.replaceAll(foe(name), `${mark}${index}${mark}`)));
+  const others = new Set(globalScene.getPlayerField().map(pokemon => pokemon.getNameToRender()));
+  for (const name of others) {
+    // Said by the main player to their own Pokemon
+    if (line === i18next.t("battle:playerGo", { pokemonName: name })) {
+      return `Your friend sent out ${name}!`;
+    }
+    if (line === i18next.t("battle:playerComeBack", { pokemonName: name })) {
+      return `Your friend withdrew ${name}!`;
+    }
+    line = line.replaceAll(name, foe(name));
+  }
+  own.forEach((name, index) => (line = line.replaceAll(`${mark}${index}${mark}`, name)));
+  return line;
+}
+
+export function isInPokelockeBattle(): boolean {
+  const { currentBattle, pokelocke, gameMode } = globalScene;
+  return (
+    !!gameMode?.isNuzlockeRoguelite
+    && !!pokelocke
+    && !!currentBattle
+    && pokelocke.progress.settledBattleIndex !== pokelocke.progress.nextBattleIndex
+    && globalScene.getEnemyParty().length > 0
+  );
+}
+
+/** Wild Pokemon are nobody's. */
+function isTrainerBattle(): boolean {
+  return isInPokelockeBattle() && globalScene.currentBattle.battleType === BattleType.TRAINER;
+}
+
+function describeScene(): string {
+  const phase = globalScene.phaseManager.getCurrentPhase()?.phaseName;
+  if (!globalScene.pokelocke || phase === "TitlePhase") {
+    return "Your friend is about to start a run.";
+  }
+  if (phase === "PokelockeTownPhase") {
+    return "Your friend is in town.";
+  }
+  const { nextBattleIndex, settledBattleIndex } = globalScene.pokelocke.progress;
+  const last = peekPreviousPokelockeBattle(globalScene.pokelocke);
+  if (nextBattleIndex === settledBattleIndex && last && isWildStep(last)) {
+    return `Your friend ${didCatch(globalScene.pokelocke) ? "caught something" : "caught nothing"} on ${last.node.label}.`;
+  }
+  return globalScene.currentBattle?.battleType === BattleType.WILD
+    && globalScene.pokelocke.progress.settledBattleIndex !== globalScene.pokelocke.progress.nextBattleIndex
+    ? "Your friend is looking for Pokemon."
+    : "Your friend is on the way to the next battle.";
+}

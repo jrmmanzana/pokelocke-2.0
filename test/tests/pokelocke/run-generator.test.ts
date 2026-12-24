@@ -102,6 +102,15 @@ describe("Pokelocke run generator", () => {
     }
   });
 
+  it("gives everyone on the Champion's team a different item", () => {
+    for (const seed of SEEDS) {
+      const { team } = generatePokelockeRunPlan(seed).nodes.at(-1)!.steps[0].opponent!;
+      const items = new Set(team.map(({ heldItemId }) => heldItemId));
+      expect(items.has(undefined)).toBe(false);
+      expect(items.size).toBe(6);
+    }
+  });
+
   it("keeps filler out of the final teams", () => {
     for (const seed of SEEDS) {
       const { team } = generatePokelockeRunPlan(seed).nodes.at(-1)!.steps[0].opponent!;

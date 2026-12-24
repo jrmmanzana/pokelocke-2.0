@@ -2,8 +2,26 @@ import { globalScene } from "#app/global-scene";
 import type { BattlerIndex } from "#enums/battler-index";
 import { HitResult } from "#enums/hit-result";
 import { PokemonPhase } from "#phases/pokemon-phase";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { DamageResult } from "#types/damage-result";
 import { fixedInt } from "#utils/common";
+
+export function playHitSound(result: DamageResult): void {
+  switch (result) {
+    case HitResult.EFFECTIVE:
+    case HitResult.CONFUSION:
+      globalScene.playSound("se/hit");
+      break;
+    case HitResult.SUPER_EFFECTIVE:
+    case HitResult.INDIRECT_KO:
+    case HitResult.ONE_HIT_KO:
+      globalScene.playSound("se/hit_strong");
+      break;
+    case HitResult.NOT_VERY_EFFECTIVE:
+      globalScene.playSound("se/hit_weak");
+      break;
+  }
+}
 
 export class DamageAnimPhase extends PokemonPhase {
   public readonly phaseName = "DamageAnimPhase";
@@ -48,20 +66,13 @@ export class DamageAnimPhase extends PokemonPhase {
   }
 
   private applyDamage() {
-    switch (this.damageResult) {
-      case HitResult.EFFECTIVE:
-      case HitResult.CONFUSION:
-        globalScene.playSound("se/hit");
-        break;
-      case HitResult.SUPER_EFFECTIVE:
-      case HitResult.INDIRECT_KO:
-      case HitResult.ONE_HIT_KO:
-        globalScene.playSound("se/hit_strong");
-        break;
-      case HitResult.NOT_VERY_EFFECTIVE:
-        globalScene.playSound("se/hit_weak");
-        break;
-    }
+    playHitSound(this.damageResult);
+    getPvpHost()?.showCue({
+      kind: "hit",
+      target: this.battlerIndex,
+      result: this.damageResult,
+      isFlashing: this.damageResult !== HitResult.INDIRECT && this.amount > 0,
+    });
 
     if (this.amount) {
       globalScene.damageNumberHandler.add(this.getPokemon(), this.amount, this.damageResult, this.critical);

@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { Gender } from "#data/gender";
 import type { BiomeId } from "#enums/biome-id";
+import type { MoveId } from "#enums/move-id";
+import type { Nature } from "#enums/nature";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import type { TrainerType } from "#enums/trainer-type";
@@ -40,6 +43,17 @@ export type EncounterKind = "trainer" | "duo" | "person" | "professor" | "favor"
 
 export type PokelockeThreatBand = "moderate" | "high" | "veryHigh" | "boss";
 
+/** What would otherwise be rolled when the battle starts. */
+export interface PreparedSet {
+  /** The species that it is at its level. */
+  speciesId: SpeciesId;
+  formIndex: number;
+  gender: Gender;
+  abilityIndex: number;
+  nature: Nature;
+  moves: MoveId[];
+}
+
 export interface PokelockeTeamMember {
   /** Unevolved species; it is evolved to suit its level when the battle starts. */
   speciesId: SpeciesId;
@@ -48,6 +62,8 @@ export interface PokelockeTeamMember {
   heldItemId?: string;
   /** Terastallizes into this type as soon as it is sent out. */
   teraType?: PokemonType;
+  /** Settled in advance, by a friend who plays the bosses. */
+  set?: PreparedSet;
 }
 
 export interface PokelockeTrainerPlan {
@@ -80,6 +96,8 @@ export interface PokelockeStepPlan {
   healer?: TrainerType;
   /** A battle that the player agreed to, for a prize that was named beforehand. */
   isOptional?: boolean;
+  /** A single battle in a run for two, and whose it is. */
+  duel?: "own" | "partner";
   prize?: { itemId: string; quantity: number };
   /** Somebody who attacks out of nowhere, and has something to say about it. */
   isAmbush?: boolean;

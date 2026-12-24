@@ -4,6 +4,7 @@ import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
+import { getBattleOrder, isCoop } from "#pokelocke/coop/owners";
 import { getParting, meetAmbush } from "#pokelocke/encounters/ambush";
 import { settleFavor } from "#pokelocke/encounters/favors";
 import { meetHealer } from "#pokelocke/encounters/helpers";
@@ -14,6 +15,7 @@ import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { isPractice } from "#pokelocke/practice";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { endBattleForms } from "#pokelocke/rules/battle-forms";
 import { BATTLE_POWERS, grantBattlePowers } from "#pokelocke/rules/battle-powers";
 import { getMissingPowerItems, grantPowerItems } from "#pokelocke/rules/power-gifts";
@@ -38,6 +40,9 @@ import { RouteScreen } from "#pokelocke/ui/route-screen";
 import { announceUnlocks } from "#pokelocke/ui/unlocks";
 
 function describeBattle({ node, step }: PokelockeBattlePlan): string {
+  if (step.duel) {
+    return step.duel === "own" ? "Your own battle" : "Your friend's own battle";
+  }
   if (step.isOptional) {
     return step.opponent?.isPair ? "Double battle" : "Battle";
   }
@@ -98,6 +103,20 @@ export class PokelockeTransitionPhase extends Phase {
       return this.end();
     }
 
+    if (isCoop(session)) {
+      const order = getBattleOrder(session, peekNextPokelockeBattle(session)?.step.duel);
+      const party = globalScene.getPlayerParty();
+      if (order.some((pokemon, index) => pokemon !== party[index])) {
+        if (party.some(pokemon => pokemon.isOnField())) {
+          // Nobody can change places while they are out there.
+          this.recallParty();
+          phaseManager.unshiftNew("PokelockeTransitionPhase");
+          return this.end();
+        }
+        party.splice(0, party.length, ...order);
+      }
+    }
+
     const next = peekNextPokelockeBattle(session)!;
     const startsNode = next.step === next.node.steps[0];
     const isFirstBattle = next.node.kind === PokelockeNodeKind.RIVAL;
@@ -117,6 +136,7 @@ export class PokelockeTransitionPhase extends Phase {
       await meetRival(next.step);
     }
 
+    await getPvpHost()?.finishWork();
     phaseManager.pushNew("NewBattlePhase", true);
     this.end();
   }

@@ -46,6 +46,7 @@ import { getMoveTargets } from "#moves/move-utils";
 import { PokemonMove } from "#moves/pokemon-move";
 import type { MoveReflectPhase } from "#phases/move-reflect-phase";
 import { hasPokelockeOccupiedHeldItemSlot } from "#pokelocke/items/held-item-bridge";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type {
   AbAttrCondition,
   AbAttrMap,
@@ -5735,9 +5736,11 @@ class ForceSwitchOutHelper {
         return false;
       }
       if (switchOutTarget.hp > 0) {
-        const summonIndex = globalScene.currentBattle.trainer
-          ? globalScene.currentBattle.trainer.getNextSummonIndex((switchOutTarget as EnemyPokemon).trainerSlot)
-          : 0;
+        const summonIndex = getPvpHost()?.isPlaying
+          ? -1
+          : globalScene.currentBattle.trainer
+            ? globalScene.currentBattle.trainer.getNextSummonIndex((switchOutTarget as EnemyPokemon).trainerSlot)
+            : 0;
         globalScene.phaseManager.queueDeferred(
           "SwitchSummonPhase",
           this.switchType,

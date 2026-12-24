@@ -90,6 +90,11 @@ export abstract class PokelockeScreen<T> {
     this.draw();
   }
 
+  /** Redraw after somebody else changed the team, while this player is looking at it. */
+  public onTeamChange(): void {
+    this.refresh();
+  }
+
   public async ask(): Promise<T> {
     const { ui } = globalScene;
     await waitForFade();

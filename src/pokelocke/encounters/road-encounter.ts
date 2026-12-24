@@ -7,6 +7,7 @@
 import { globalScene } from "#app/global-scene";
 import { allAbilities, allMoves } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
+import { meetFork, pickFork } from "#pokelocke/coop/fork";
 import { meetChallenger } from "#pokelocke/encounters/battle-offer-encounter";
 import {
   getOtherAbilities,
@@ -140,6 +141,11 @@ async function meetWhoWaits(session: PokelockeSessionData, node: PokelockeNodePl
   const favor = node.encounter === "favor" ? pickFavor(session, node) : null;
   if (favor) {
     await askFavor(session, node, favor);
+    return "stay";
+  }
+  const fork = pickFork(session, node);
+  if (fork) {
+    await meetFork(session, node, fork);
     return "stay";
   }
   if (node.encounter !== "trainer" && node.encounter !== "duo") {

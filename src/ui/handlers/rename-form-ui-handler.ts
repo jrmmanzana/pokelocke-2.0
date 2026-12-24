@@ -4,9 +4,16 @@ import { FormModalUiHandler } from "#ui/form-modal-ui-handler";
 import type { ModalConfig } from "#ui/modal-ui-handler";
 import i18next from "i18next";
 
+/** For asking for something other than a nickname. */
+export interface TextFormConfig extends ModalConfig {
+  title?: string;
+  label?: string;
+  submitLabel?: string;
+}
+
 export class RenameFormUiHandler extends FormModalUiHandler {
-  getModalTitle(_config?: ModalConfig): string {
-    return i18next.t("menu:renamePokemon");
+  getModalTitle(config?: TextFormConfig): string {
+    return config?.title ?? i18next.t("menu:renamePokemon");
   }
 
   getWidth(_config?: ModalConfig): number {
@@ -36,7 +43,9 @@ export class RenameFormUiHandler extends FormModalUiHandler {
 
   show(args: any[]): boolean {
     if (super.show(args)) {
-      const config = args[0] as ModalConfig;
+      const config = args[0] as TextFormConfig;
+      this.formLabels[0].setText(config.label ?? i18next.t("menu:nickname"));
+      this.buttonLabels[0].setText(config.submitLabel ?? i18next.t("menu:rename"));
       // TODO: shouldn't this be `const playerPokemon: PlayerPokemon | undefined = args[1];` and `if (playerPokemon)`?
       if (args[1] && typeof (args[1] as PlayerPokemon).getNameToRender === "function") {
         this.inputs[0].text = (args[1] as PlayerPokemon).getNameToRender({ useIllusion: false });

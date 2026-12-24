@@ -54,6 +54,8 @@ export interface ListScreenConfig<V> {
   color: number;
   /** Large image on the left while the selected entry has no icon. */
   art?: string;
+  /** The Pokemon that all of this is about, shown while the selected entry has no icon. */
+  portrait?: { id: SpeciesId; look?: IconLook };
 }
 
 const ROWS = 7;
@@ -72,6 +74,18 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
   constructor(private readonly config: ListScreenConfig<V>) {
     super(config.name);
     this.root.add(globalScene.add.image(0, 0, "party_bg").setOrigin(0));
+  }
+
+  /** The place of the open tab. */
+  public get openedTab(): number {
+    return this.tab;
+  }
+
+  /** Stop waiting for the player, because there is nothing to pick any more. */
+  public dismiss(): void {
+    if (this.isWaiting) {
+      this.finish(null);
+    }
   }
 
   public openTab(index: number): this {
@@ -134,6 +148,9 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
       this.add(addSpeciesIcon(62, 95, entry.species.id, entry.species.look).setScale(1.5));
     } else if (entry?.icon) {
       this.image(62, 97, "items", entry.icon).setScale(1.5);
+    } else if (this.config.portrait) {
+      const { id, look } = this.config.portrait;
+      this.add(addSpeciesIcon(62, 95, id, look).setScale(1.5));
     } else if (this.config.art) {
       this.image(62, 97, this.config.art);
     }

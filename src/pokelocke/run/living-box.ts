@@ -28,6 +28,13 @@ export function getPartyLimit(session: PokelockeSessionData): number {
   return PLAYER_PARTY_MAX_SIZE - (hasEgg(session) ? 1 : 0);
 }
 
+/** Whether whoever runs the game can take one more Pokemon along. In a run for two, a friend has places of their own. */
+export function hasPartyRoom(session: PokelockeSessionData): boolean {
+  const { coop } = session;
+  const own = globalScene.getPlayerParty().filter(({ id }) => !coop?.partnerIds.includes(id));
+  return own.length < (coop ? getPartyLimit(session) - PLAYER_PARTY_MAX_SIZE / 2 : getPartyLimit(session));
+}
+
 /** Take a Pokemon out of the party for good, or at least until somebody brings it back. */
 export function sendAway(pokemon: PlayerPokemon): void {
   globalScene.removePokemonFromPlayerParty(pokemon);
@@ -41,8 +48,10 @@ export function depositPokemon(session: PokelockeSessionData, pokemon: PlayerPok
 
 /** Move a boxed Pokemon into the party. */
 export async function withdrawPokemon(session: PokelockeSessionData, boxIndex: number): Promise<PlayerPokemon> {
+  const entry = session.livingBox[boxIndex];
   const pokemon = await loadBoxPokemon(session, boxIndex);
-  session.livingBox.splice(boxIndex, 1);
+  // A friend may have changed something in the meantime.
+  session.livingBox.splice(session.livingBox.indexOf(entry), 1);
   globalScene.getPlayerParty().push(pokemon);
   return pokemon;
 }

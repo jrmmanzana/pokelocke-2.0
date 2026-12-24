@@ -7,6 +7,7 @@ import { AnimBlendType, AnimFocus, AnimFrameTarget, ChargeAnim, CommonAnim } fro
 import { MoveFlags } from "#enums/move-flags";
 import { MoveId } from "#enums/move-id";
 import type { Pokemon } from "#field/pokemon";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { nil } from "#types/common";
 import { coerceArray } from "#utils/array";
 import { getFrameMs } from "#utils/common";
@@ -835,6 +836,7 @@ export abstract class BattleAnim {
   }
 
   play(onSubstitute?: boolean, callback?: () => void) {
+    getPvpHost()?.showAnim(this, !!onSubstitute);
     const isOppAnim = this.isOppAnim();
     const user = isOppAnim ? this.target! : this.user!;
     const target = isOppAnim ? this.user! : this.target!; // TODO: These bangs are LITERALLY not correct at all
@@ -1362,7 +1364,7 @@ export class MoveAnim extends BattleAnim {
 }
 
 export class MoveChargeAnim extends MoveAnim {
-  private chargeAnim: ChargeAnim;
+  public readonly chargeAnim: ChargeAnim;
 
   constructor(chargeAnim: ChargeAnim, move: MoveId, user: Pokemon) {
     super(move, user, 0);

@@ -9,6 +9,8 @@ import { isApp, isDev } from "#constants/app-constants";
 import type { PlayerPokemon } from "#field/pokemon";
 import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
+import { getCoopHost } from "#pokelocke/coop/coop-host";
+import { dealParty } from "#pokelocke/coop/owners";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
 import { grantBattlePowers } from "#pokelocke/rules/battle-powers";
@@ -176,6 +178,10 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<P
     taken.add(itemId);
     session.heldItemSlots.push({ pokemonId: pokemon.id, itemId });
   });
+  if (getCoopHost()) {
+    const party = globalScene.getPlayerParty();
+    party.splice(0, party.length, ...dealParty(session, party));
+  }
   // Only the party counts, so that every power can be tried out in the first battle.
   grantBattlePowers(
     session,

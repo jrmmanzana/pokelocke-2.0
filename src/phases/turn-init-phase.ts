@@ -7,6 +7,7 @@ import {
   handleMysteryEncounterTurnStartEffects,
 } from "#mystery-encounters/encounter-phase-utils";
 import { FieldPhase } from "#phases/field-phase";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import i18next from "i18next";
 
 export class TurnInitPhase extends FieldPhase {
@@ -73,6 +74,7 @@ export class TurnInitPhase extends FieldPhase {
     });
 
     globalScene.phaseManager.pushNew("TurnStartPhase");
+    getPvpHost()?.beginTurn();
 
     this.end();
   }

@@ -5,6 +5,7 @@ import { BattlerTagType } from "#enums/battler-tag-type";
 import { SwitchType } from "#enums/switch-type";
 import { UiMode } from "#enums/ui-mode";
 import { BattlePhase } from "#phases/battle-phase";
+import { isCoop } from "#pokelocke/coop/owners";
 import i18next from "i18next";
 
 export class CheckSwitchPhase extends BattlePhase {
@@ -27,7 +28,7 @@ export class CheckSwitchPhase extends BattlePhase {
     // End this phase early...
 
     // ...if the user is playing in Set Mode
-    if (globalScene.battleStyle === BattleStyle.SET) {
+    if (globalScene.battleStyle === BattleStyle.SET || isCoop()) {
       this.end();
       return;
     }

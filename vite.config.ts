@@ -66,6 +66,7 @@ export const sharedConfig: UserConfigFnPromise = async ({ mode }) => {
     opts.plugins = [
       (await import("./src/plugins/vite/vite-minify-json-plugin")).minifyPublicJsonFiles(),
       (await import("./src/plugins/vite/namespaces-i18n-plugin")).LocaleNamespace(),
+      (await import("./src/plugins/vite/pvp-room-plugin")).pvpRooms(),
       (await import("unplugin-inline-enum/vite")).default({ scanDir: "src" }),
     ];
   }

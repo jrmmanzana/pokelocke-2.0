@@ -2,6 +2,8 @@ import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { BiomeId } from "#enums/biome-id";
 import { getBiomeKey } from "#field/arena";
+import { isPartners } from "#pokelocke/coop/owners";
+import { closePartnerTown, isPartnerBusy, openPartnerTown } from "#pokelocke/coop/partner-town";
 import { getPokelockeDeathBoxMessage } from "#pokelocke/run/death-box";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -58,9 +60,12 @@ export class PokelockeTownPhase extends Phase {
       );
     }
 
-    if (this.entrance === "arrive" && globalScene.gameData.pokelocke.autoLevel && startTraining(this.session)) {
+    const { autoLevel } = globalScene.gameData.pokelocke;
+    // Training interrupts the visit, so a friend cannot ask for it. Their team trains as soon as it arrives.
+    if (this.entrance === "arrive" && startTraining(this.session, pokemon => !!autoLevel || isPartners(pokemon))) {
       return this.interrupt(screen, "square");
     }
+    openPartnerTown(this.session);
 
     // An evolution or a training session interrupted this visit, so pick up where it left off.
     let place: TownPlace | null = this.entrance === "mart" || this.entrance === "pc" ? this.entrance : null;
@@ -68,6 +73,9 @@ export class PokelockeTownPhase extends Phase {
       place ??= await screen.ask();
       if (place === "leave") {
         if (await this.confirmDeparture()) {
+          closePartnerTown();
+          // Whoever came out of the box since then has some catching up to do.
+          startTraining(this.session, isPartners);
           screen.close();
           return this.end();
         }
@@ -119,10 +127,16 @@ export class PokelockeTownPhase extends Phase {
   }
 
   private async confirmDeparture(): Promise<boolean> {
+    if (
+      isPartnerBusy()
+      && !(await confirmChoice("Your friend is not ready yet. Head out anyway?", "Head out", "Wait for them"))
+    ) {
+      return false;
+    }
     const party = globalScene.getPlayerParty();
     const cap = this.session.currentLevelCap;
     const warnings: string[] = [];
-    if (party.some(pokemon => pokemon.level < cap)) {
+    if (party.some(pokemon => pokemon.level < cap && !isPartners(pokemon))) {
       warnings.push(`not everyone is at Lv. ${cap}`);
     }
     if (party.some(pokemon => pokemon.hp < pokemon.getMaxHp())) {

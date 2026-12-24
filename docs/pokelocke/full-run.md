@@ -121,7 +121,8 @@ Nobody sets hazards before the player has four badges (`HAZARD_BADGES`), so gym 
 and it always has Defog. Earlier bosses with such a playstyle know something else instead.
 
 Before a gym, the town gives away the theme of the leader's team: "Famous for rain!" (`run/opposition-report.ts`). It does not
-say how the leader fights, such as whether it predicts switches. The double gym has no theme.
+say how the leader fights, such as whether it predicts switches. The double gym has no theme, and
+neither does a team that a friend has drafted.
 
 ### The rival
 

@@ -6,7 +6,7 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 
 # PvP Plan
 
-Design discussed on 2026-12-23. Not built yet. Build `competitive-sets-plan.md` first. Points marked *(proposal)* were
+Design discussed on 2026-12-23. Steps 1 to 6 of the build order are built, see section 8. Points marked *(proposal)* were
 suggested but not explicitly agreed.
 
 ## 1. The idea
@@ -130,6 +130,36 @@ To find out in the trial:
 5. Gym draft, edits and countdowns
 6. Champion draft
 7. The cap on cheap knockouts
+
+**Built so far** (`src/pokelocke/pvp/`): steps 1 to 6. No whole run has been played by two people yet. Step 7 is not built,
+but drafted Pokemon never come with moves that take the opponent along.
+
+Between battles, `boss-jobs.ts` decides what the boss player has to do (their *jobs*) and applies what they chose to the
+run plan, `boss-team.ts` makes the options, and `job-desk.ts` runs the countdowns. `office-screen.ts` draws the drafts, the
+preparation, the notebook and the lobby. A drafted Pokemon is stored on the plan as a finished set, so the one that was on
+the card is the one that fights.
+
+How it works where the design left room:
+
+- A gym gets one draft per route before it. The first pick is the ace, and the gym leader fills whatever is left.
+- The planned Pokemon is always one of the three options.
+- The first Champion pick is the ace, which Terastallizes and has the top level.
+- Every Champion Pokemon has an item, drafted or not.
+- A room that starts in the middle of a run has fewer Champion picks. The planned team fills the gaps.
+- The main player waits up to 3 seconds longer than the countdown, for slow connections.
+- The notebook has Pokemon, abilities and moves. Held items that a battle reveals are not written down yet.
+
+The main player's browser runs every battle, and the boss player's browser only shows a view of it (`battle-view.ts`) and
+sends choices back. This replaces the proposal in section 7 of two browsers that replay the same battle: they cannot drift
+apart, and what the boss player should not know never leaves the main player's browser. The main player's
+browser also sends a cue for every animation, hit, stat change, faint and ability (`showAnim` and `showCue` in `host.ts`).
+The boss player's browser puts everything in one queue (`guest.ts`) and acts it out with the real field, plates and
+animations, sides swapped (`battle-stage.ts`). Whoever falls behind, for example in another tab, skips ahead. Substitute
+dolls are not shown to the boss player yet.
+
+`api/room.js` passes messages on through Redis pub/sub, because two players can be connected to different instances of a
+Vercel Function. It needs an Upstash Redis database connected to the project (`KV_REST_API_URL` and `KV_REST_API_TOKEN`).
+The development server has a stand-in without a database (`src/plugins/vite/pvp-room-plugin.ts`).
 
 ## 9. Open questions
 

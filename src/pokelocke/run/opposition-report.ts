@@ -20,9 +20,9 @@ const FAME: Readonly<Record<PlaystyleId, string>> = {
   snow: "snow",
 };
 
-/** The theme of a gym leader's team. Pairs share a team without one. */
+/** The theme of a gym leader's team. Pairs share a team without one, and a friend may have drafted something else. */
 function describeTheme({ playstyle, isPair, team }: PokelockeTrainerPlan, badges: number): string {
-  if (!playstyle || isPair) {
+  if (!playstyle || isPair || team.some(({ set }) => set)) {
     return "";
   }
   const setsHazards =

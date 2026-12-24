@@ -2,6 +2,8 @@ import { globalScene } from "#app/global-scene";
 import { SwitchType } from "#enums/switch-type";
 import { UiMode } from "#enums/ui-mode";
 import { BattlePhase } from "#phases/battle-phase";
+import { getCoopHost } from "#pokelocke/coop/coop-host";
+import { getReplacements, isCoop, isPartners } from "#pokelocke/coop/owners";
 import { PartyOption, PartyUiHandler, PartyUiMode } from "#ui/party-ui-handler";
 
 /**
@@ -66,6 +68,24 @@ export class SwitchPhase extends BattlePhase {
         ? this.fieldIndex
         : 0;
 
+    const replacements = isCoop() ? getReplacements(fieldIndex) : [];
+    const coopHost = replacements.length > 0 && replacements.every(member => isPartners(member)) ? getCoopHost() : null;
+    if (coopHost) {
+      const pokemonIds = replacements.map(({ id }) => id);
+      void coopHost.pickReplacement(fieldIndex, pokemonIds).then(slotIndex => {
+        if (slotIndex === -1) {
+          this.openParty(fieldIndex);
+          return;
+        }
+        globalScene.phaseManager.unshiftNew("SwitchSummonPhase", this.switchType, fieldIndex, slotIndex, this.doReturn);
+        super.end();
+      });
+      return;
+    }
+    this.openParty(fieldIndex);
+  }
+
+  private openParty(fieldIndex: number): void {
     globalScene.ui.setMode(
       UiMode.PARTY,
       this.isModal ? PartyUiMode.FAINT_SWITCH : PartyUiMode.POST_BATTLE_SWITCH,

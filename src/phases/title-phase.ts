@@ -23,6 +23,8 @@ import {
   setUpPractice,
   takePracticeRequest,
 } from "#pokelocke/practice";
+import { canPlayTogether, getRoomRequest, joinRoom, openRoomMenu } from "#pokelocke/pvp/room-menu";
+import { resumeHosting } from "#pokelocke/pvp/rooms";
 import { presentPowerGift } from "#pokelocke/town/bag-visit";
 import { vouchers } from "#system/voucher";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
@@ -50,6 +52,14 @@ export class TitlePhase extends Phase {
       globalScene.playBgm("winter_title", true);
     } else {
       globalScene.playBgm("title", true);
+    }
+
+    const room = getRoomRequest();
+    if (room) {
+      return joinRoom(room);
+    }
+    if (canPlayTogether) {
+      resumeHosting();
     }
 
     const practice = takePracticeRequest();
@@ -174,6 +184,15 @@ export class TitlePhase extends Phase {
               void this.showOptions(lastSessionSlot);
             }
           });
+          return true;
+        },
+      });
+    }
+    if (canPlayTogether) {
+      options.splice(-1, 0, {
+        label: "Play with a friend",
+        handler: () => {
+          void openRoomMenu().then(() => this.showOptions(lastSessionSlot));
           return true;
         },
       });

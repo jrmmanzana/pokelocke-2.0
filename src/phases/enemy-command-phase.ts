@@ -5,6 +5,7 @@ import { BattlerTagType } from "#enums/battler-tag-type";
 import { Command } from "#enums/command";
 import type { EnemyPokemon } from "#field/pokemon";
 import { FieldPhase } from "#phases/field-phase";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { pickSwitch } from "#pokelocke/run/boss-moves";
 import { isBossBattle } from "#pokelocke/run/enemy-tactics";
 import { withVisibleInfo } from "#pokelocke/run/visible-info";
@@ -35,6 +36,16 @@ export class EnemyCommandPhase extends FieldPhase {
   start() {
     super.start();
 
+    const host = getPvpHost();
+    if (!host?.isPlaying || this.skipTurn) {
+      this.decide();
+      return;
+    }
+    void host.commandTurn(this.fieldIndex).then(isDecided => (isDecided ? this.end() : this.decide()));
+  }
+
+  /** Let the computer decide. */
+  private decide(): void {
     const enemyPokemon = globalScene.getEnemyField()[this.fieldIndex];
 
     const battle = globalScene.currentBattle;
@@ -75,7 +86,8 @@ export class EnemyCommandPhase extends FieldPhase {
             skip: this.skipTurn,
           };
           battle.enemySwitchCounter++;
-          return this.end();
+          this.end();
+          return;
         }
       } else if (!enemyPokemon.isTrapped()) {
         const partyMemberScores = trainer.getPartyMemberMatchupScores(enemyPokemon.trainerSlot, true);
@@ -100,7 +112,8 @@ export class EnemyCommandPhase extends FieldPhase {
 
             battle.enemySwitchCounter++;
 
-            return this.end();
+            this.end();
+            return;
           }
         }
       }
