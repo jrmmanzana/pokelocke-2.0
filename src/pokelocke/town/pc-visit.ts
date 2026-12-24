@@ -7,10 +7,9 @@
 import { globalScene } from "#app/global-scene";
 import type { MoveId } from "#enums/move-id";
 import type { PlayerPokemon } from "#field/pokemon";
-import { COOP_PARTY_SIZE, hasCoopRoom, isCoop, isPartners } from "#pokelocke/coop/owners";
+import { COOP_PARTY_SIZE, hasCoopRoom, isCoop, isPartners, isUpToFriend } from "#pokelocke/coop/owners";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
-import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { clearNewMoves, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canMakeUseOf } from "#pokelocke/rules/power-gifts";
 import { depositPokemon, getPartyLimit, hasEgg, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
@@ -108,7 +107,7 @@ async function managePartyMember(
   screen: BoxScreen,
 ): Promise<TownVisitResult> {
   const party = globalScene.getPlayerParty();
-  if (isUpToFriend(session, pokemon)) {
+  if (isUpToFriend(pokemon, session)) {
     await showSummary(pokemon, party);
     return "stay";
   }
@@ -200,7 +199,7 @@ export async function movePokemon(session: PokelockeSessionData, from: BoxPlace,
   }
 
   const entrants = [from, to].map(({ kind, index }) => (kind === "party" ? party : session.livingBox)[index]);
-  if (entrants.some(entrant => entrant && isUpToFriend(session, entrant))) {
+  if (entrants.some(entrant => entrant && isUpToFriend(entrant, session))) {
     await say("That is up to your friend.");
     return;
   }
@@ -265,14 +264,9 @@ function reorder<T>(list: T[], from: number, to: number): void {
   }
 }
 
-/** Whether a friend looks after this Pokemon. While they are away, whoever runs the game does. */
-function isUpToFriend(session: PokelockeSessionData, pokemon: { id: number }): boolean {
-  return isPartners(pokemon, session) && !!getPvpHost()?.isGuestHere;
-}
-
 async function manageBoxed(session: PokelockeSessionData, boxIndex: number, screen: BoxScreen): Promise<void> {
   const boxed = session.livingBox[boxIndex];
-  if (isUpToFriend(session, boxed)) {
+  if (isUpToFriend(boxed, session)) {
     const pokemon = await loadBoxPokemon(session, boxIndex);
     await showSummary(pokemon);
     pokemon.destroy();

@@ -9,19 +9,53 @@ import { initMoveAnim, loadMoveAnimAssets } from "#data/battle-anims";
 import { allMoves } from "#data/data-lists";
 import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers";
 import type { MoveId } from "#enums/move-id";
+import { PokemonType } from "#enums/pokemon-type";
 import { UiMode } from "#enums/ui-mode";
 import type { PlayerPokemon } from "#field/pokemon";
 import { type CoopHost, getCoopHost } from "#pokelocke/coop/coop-host";
 import { COOP_PARTY_SIZE, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
-import { equipPokelockeHeldItem, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
-import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
-import type { MenuEntry, MenuTab, SpeciesView } from "#pokelocke/pvp/protocol";
-import { clearNewMoves, getNewMoves, getSpareMoves } from "#pokelocke/rules/move-pool";
-import { canMakeUseOf } from "#pokelocke/rules/power-gifts";
+import { getAmounts, getPartnerMoney, payAsPartner, sendMoney } from "#pokelocke/coop/purse";
+import { getTmKey, isSoldOut, takeOffShelf } from "#pokelocke/coop/shared-stock";
+import { carryOutTrade, describeOffer, getSpeciesView, getTradables, getTradeProblem } from "#pokelocke/coop/trade";
+import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/ability-capsule";
+import {
+  addPokelockeBagItem,
+  equipPokelockeHeldItem,
+  getPokelockeBagQuantity,
+  getPokelockeHeldItemSlot,
+  unequipPokelockeHeldItem,
+} from "#pokelocke/items/bag";
+import { getItemEvolution, getUsefulEvolutionItems, useEvolutionItem } from "#pokelocke/items/evolution-items";
+import {
+  getPokelockeItemDefinition,
+  getPokelockeItemLabel,
+  MAX_MUSHROOMS,
+  type PokelockeItemCategory,
+} from "#pokelocke/items/item-catalog";
+import {
+  canUseTeraShard,
+  getShardType,
+  hasEatenMushrooms,
+  useMaxMushrooms,
+  useTeraShard,
+} from "#pokelocke/items/power-items";
+import type { MenuEntry, MenuTab } from "#pokelocke/pvp/protocol";
+import { getFormsFor } from "#pokelocke/rules/battle-forms";
+import {
+  addTaughtMove,
+  clearNewMoves,
+  getForgottenMoves,
+  getNewMoves,
+  getSpareMoves,
+} from "#pokelocke/rules/move-pool";
+import { canMakeUseOf, getUsefulPowerItems, isPowerItemMissing } from "#pokelocke/rules/power-gifts";
 import { withdrawPokemon } from "#pokelocke/run/living-box";
-import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import type { PokelockeSessionData, TradeOffer } from "#pokelocke/run/run-state";
+import { canLearnTm, getReminderPrice } from "#pokelocke/town/mart-visit";
 import { deposit, getCoopProblem, swapWithBox } from "#pokelocke/town/pc-visit";
-import { getSavedName } from "#pokelocke/ui/format";
+import { getMartStock } from "#pokelocke/town/shop-inventory";
+import { getTownShop, type TownShop } from "#pokelocke/town/town-shop";
+import { formatPrice, getSavedName } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { getTypeName } from "#pokelocke/ui/menu";
 import type { PokelockeScreenUiHandler } from "#ui/pokelocke-screen-ui-handler";
@@ -34,6 +68,9 @@ interface Tab<T> extends Omit<MenuTab, "entries"> {
   entries: Entry<T>[];
 }
 
+/** Pockets of the bag that the friend can use in town. Towns heal, and balls are for battle. */
+const USABLE: readonly PokelockeItemCategory[] = ["heldItem", "evolution", "special", "power"];
+
 /** What the friend can start from the first menu. */
 type Errand = (() => Promise<void>) | "ready";
 
@@ -43,6 +80,8 @@ class PartnerTown {
   private isOver = false;
   private isStale = false;
   private tab = 0;
+  private cursor = 0;
+  private isAtStart = false;
 
   constructor(
     public readonly session: PokelockeSessionData,
@@ -67,6 +106,13 @@ class PartnerTown {
     this.cancel?.();
   }
 
+  /** Show what the other player did, unless the friend is in the middle of something. They see it afterwards. */
+  public show(): void {
+    if (this.isAtStart) {
+      this.renew();
+    }
+  }
+
   private setReady(isReady: boolean): void {
     this.session.coop!.isPartnerReady = isReady;
     redrawTown();
@@ -75,7 +121,9 @@ class PartnerTown {
   private async run(): Promise<void> {
     while (!this.isOver) {
       this.isStale = false;
+      this.isAtStart = true;
       const errand = await this.pick<Errand>("Your side of town", this.createTabs(), true);
+      this.isAtStart = false;
       if (errand === "ready") {
         this.setReady(!this.session.coop!.isPartnerReady);
       } else if (errand) {
@@ -97,8 +145,10 @@ class PartnerTown {
     const { choice, cancel } = this.host.openMenu({
       title,
       isRoot,
-      ...(about ? { portrait: getSpeciesView(about) } : {}),
+      ...(about ? { portrait: getSpeciesView(about, about.species.speciesId) } : {}),
       tab: isRoot ? this.tab : 0,
+      cursor: isRoot ? this.cursor : 0,
+      status: formatPrice(getPartnerMoney(this.session)),
       tabs: tabs.map(tab => ({ ...tab, entries: tab.entries.map(({ value: _, ...entry }) => entry) })),
     });
     this.cancel = cancel;
@@ -109,6 +159,7 @@ class PartnerTown {
     }
     if (isRoot) {
       this.tab = answer.tab;
+      this.cursor = answer.index;
     }
     return tabs[answer.tab].entries[answer.index].value;
   }
@@ -170,27 +221,33 @@ class PartnerTown {
             label: getSavedName(boxed),
             detail: `Lv. ${boxed.level}`,
             description: hasCoopRoom(session, true) ? "Take it along." : "Take it along instead of somebody else.",
-            species: {
-              id: boxed.species,
-              look: {
-                female: boxed.gender === 1,
-                formIndex: boxed.formIndex,
-                shiny: boxed.shiny,
-                variant: boxed.variant,
-              },
-            },
+            species: getSpeciesView(boxed, boxed.species),
             value: () => this.takeAlong(boxed.id),
           })),
       },
       {
-        name: "Held items",
+        name: "Bag",
         icon: getItemFrame("leftovers"),
-        empty: "There are no held items in the bag that you two share.",
-        entries: this.getHeldItems().map(({ itemId, quantity }) => ({
-          ...describeItem(itemId),
-          detail: `x${quantity}`,
-          value: () => this.giveToSomebody(itemId),
-        })),
+        empty: "There is nothing for you to use in the bag that you two share.",
+        entries: session.bag
+          .filter(({ itemId }) => USABLE.includes(getPokelockeItemDefinition(itemId)?.category ?? "medicine"))
+          .map(({ itemId, quantity }) => ({
+            ...describeItem(itemId),
+            detail: `x${quantity}`,
+            value: () => this.useItem(itemId),
+          })),
+      },
+      {
+        name: "Shop",
+        icon: getItemFrame("nugget"),
+        empty: "Sold out.",
+        entries: this.createShop(),
+      },
+      {
+        name: "Your friend",
+        icon: getItemFrame("linking-cord"),
+        empty: "",
+        entries: this.createDeals(),
       },
     ];
   }
@@ -198,14 +255,15 @@ class PartnerTown {
   private describe(pokemon: PlayerPokemon): MenuEntry {
     const held = getPokelockeHeldItemSlot(this.session, pokemon.id);
     const newMoves = getNewMoves(this.session, pokemon.id).length;
+    const isEvolving = this.session.coop!.evolutions?.some(({ pokemonId }) => pokemonId === pokemon.id);
     const types = pokemon.getTypes().map(getTypeName).join("/");
     const moves = pokemon.moveset.map(move => move.getName()).join(", ");
     const item = held ? `, holding the ${getPokelockeItemLabel(held.itemId)}` : "";
     return {
       label: pokemon.getNameToRender(),
       detail: newMoves > 0 ? `${newMoves} new move${newMoves > 1 ? "s" : ""}` : `Lv. ${pokemon.level}`,
-      description: `${types}, ${pokemon.hp}/${pokemon.getMaxHp()} HP, ${pokemon.getAbility().name}${item}. ${moves}.`,
-      species: getSpeciesView(pokemon),
+      description: `${types}, ${pokemon.hp}/${pokemon.getMaxHp()} HP, ${pokemon.getAbility().name}${item}. ${moves}.${isEvolving ? " Evolves when you leave." : ""}`,
+      species: getSpeciesView(pokemon, pokemon.species.speciesId),
     };
   }
 
@@ -217,13 +275,16 @@ class PartnerTown {
     const { session } = this;
     const name = pokemon.getNameToRender();
     const held = getPokelockeHeldItemSlot(session, pokemon.id);
-    const action = await this.pickFrom<"lead" | "moves" | "item" | "take" | "deposit">(
+    const action = await this.pickFrom<"lead" | "moves" | "remember" | "item" | "take" | "deposit">(
       name,
       [
         ...(this.getTeam()[0] === pokemon
           ? []
           : [{ label: "Make lead", description: `${name} comes out first in battle.`, value: "lead" } as const]),
         { label: "Moves", description: "Change what it can do in battle.", value: "moves" },
+        ...(this.getShop().hasReminder
+          ? [{ label: "Remember a move", description: "The move reminder is in town.", value: "remember" } as const]
+          : []),
         { label: "Give an item", description: "Pick from the held items that you two share.", value: "item" },
         ...(held
           ? [
@@ -254,6 +315,9 @@ class PartnerTown {
       }
       case "moves":
         await this.changeMoves(pokemon);
+        break;
+      case "remember":
+        await this.remember(pokemon);
         break;
       case "item":
         await this.pickItemFor(pokemon);
@@ -295,18 +359,288 @@ class PartnerTown {
     redrawTown();
   }
 
-  private async giveToSomebody(itemId: string): Promise<void> {
-    const holder = await this.pickFrom(
-      `Who holds the ${getPokelockeItemLabel(itemId)}?`,
+  private async useItem(itemId: string): Promise<void> {
+    const { session } = this;
+    const pokemon = await this.pickFrom(
+      `Who gets the ${getPokelockeItemLabel(itemId)}?`,
       this.getTeam()
-        .filter(pokemon => canMakeUseOf(this.session, itemId, pokemon))
-        .map(pokemon => ({ ...this.describe(pokemon), value: pokemon })),
+        .filter(candidate => this.canUse(itemId, candidate))
+        .map(candidate => ({ ...this.describe(candidate), value: candidate })),
       "Nobody in your team can use it.",
     );
-    if (holder) {
-      this.equip(holder, itemId);
+    if (!pokemon || !this.isHere(pokemon)) {
+      return;
+    }
+    if (getPokelockeItemDefinition(itemId)?.category === "heldItem") {
+      this.equip(pokemon, itemId);
+    } else if (getPokelockeItemDefinition(itemId)?.category === "evolution") {
+      // Evolving would interrupt the other player.
+      const others = (session.coop!.evolutions ?? []).filter(({ pokemonId }) => pokemonId !== pokemon.id);
+      session.coop!.evolutions = [...others, { pokemonId: pokemon.id, itemId }];
+    } else if (itemId === "ability-capsule") {
+      useAbilityCapsule(session, pokemon);
+    } else if (itemId === MAX_MUSHROOMS) {
+      useMaxMushrooms(session, pokemon);
+    } else {
+      useTeraShard(session, pokemon, itemId);
+    }
+    redrawTown();
+  }
+
+  private canUse(itemId: string, pokemon: PlayerPokemon): boolean {
+    const { session } = this;
+    const category = getPokelockeItemDefinition(itemId)?.category;
+    if (category === "heldItem") {
+      return canMakeUseOf(session, itemId, pokemon);
+    }
+    if (category === "evolution") {
+      return !!getItemEvolution(pokemon, itemId);
+    }
+    if (itemId === "ability-capsule") {
+      return canUseAbilityCapsule(pokemon);
+    }
+    if (itemId === MAX_MUSHROOMS) {
+      const forms = getFormsFor(pokemon.species.speciesId, pokemon.getFormKey(), "dynamax");
+      return forms.length > 0 && !hasEatenMushrooms(session, pokemon.id);
+    }
+    return getShardType(itemId) !== undefined && canUseTeraShard(pokemon, itemId);
+  }
+
+  // #region Shop
+
+  private getShop(): TownShop {
+    const { session } = this;
+    const { pokelocke } = globalScene.gameData;
+    return getTownShop(session, pokelocke, getUsefulEvolutionItems(session), getUsefulPowerItems(session));
+  }
+
+  private createShop(): Entry<Errand>[] {
+    const { session } = this;
+    const shop = this.getShop();
+    const money = getPartnerMoney(session);
+    const useful = getUsefulEvolutionItems(session);
+    const rare = [
+      ...shop.heldItems,
+      ...shop.evolutionItems.filter(itemId => useful.includes(itemId)),
+      ...shop.powerItems.filter(itemId => isPowerItemMissing(session, itemId)),
+    ].filter(itemId => !isSoldOut(session, itemId));
+    const createEntry = (itemId: string, isLimited: boolean): Entry<Errand> => {
+      const { price } = getPokelockeItemDefinition(itemId)!;
+      const entry = describeItem(itemId);
+      const stock = isLimited ? "Only one left!" : `The bag has ${getPokelockeBagQuantity(session, itemId)}.`;
+      return {
+        ...entry,
+        description: `${entry.description} ${stock}`,
+        detail: formatPrice(price),
+        dimmed: money < price,
+        value: () => this.buy(itemId, isLimited),
+      };
+    };
+    return [
+      ...rare.map(itemId => createEntry(itemId, true)),
+      ...shop.tms
+        .filter(({ moveId }) => !isSoldOut(session, getTmKey(moveId)))
+        .map(({ moveId, price }) => {
+          const students = this.getTeam().filter(pokemon => canLearnTm(pokemon, moveId));
+          const names = students.map(pokemon => pokemon.getNameToRender()).join(", ");
+          const { label, description } = describeMove(moveId);
+          return {
+            label: `TM ${label}`,
+            description: `For: ${names || "nobody in your team"}. ${description}`,
+            detail: formatPrice(price),
+            icon: `tm_${PokemonType[allMoves[moveId].type].toLowerCase()}`,
+            dimmed: money < price || students.length === 0,
+            value: () => this.buyTm(moveId, price),
+          };
+        }),
+      ...getMartStock(session.badges)
+        .filter(itemId => !rare.includes(itemId))
+        .map(itemId => createEntry(itemId, false)),
+    ];
+  }
+
+  private async buy(itemId: string, isLimited: boolean): Promise<void> {
+    const { session } = this;
+    const { price, label } = getPokelockeItemDefinition(itemId)!;
+    const affordable = Math.floor(getPartnerMoney(session) / price);
+    if (affordable === 0) {
+      return;
+    }
+    const quantity = await this.pickFrom(
+      `Buy the ${label}?`,
+      (isLimited ? [1] : [1, 2, 3, 5, 10])
+        .filter(amount => amount <= affordable)
+        .map(amount => ({
+          label: `Buy ${amount}`,
+          detail: formatPrice(amount * price),
+          description: "It goes to the bag that you two share.",
+          icon: getItemFrame(itemId),
+          value: amount,
+        })),
+    );
+    if (!quantity || (isLimited && isSoldOut(session, itemId)) || !payAsPartner(session, quantity * price)) {
+      return;
+    }
+    if (isLimited) {
+      takeOffShelf(session, itemId);
+    }
+    addPokelockeBagItem(session, itemId, quantity);
+    redrawTown();
+  }
+
+  private async buyTm(moveId: MoveId, price: number): Promise<void> {
+    const { session } = this;
+    if (getPartnerMoney(session) < price) {
+      return;
+    }
+    const pokemon = await this.pickFrom(
+      `Teach ${allMoves[moveId].name} to whom?`,
+      this.getTeam()
+        .filter(candidate => canLearnTm(candidate, moveId))
+        .map(candidate => ({ ...this.describe(candidate), value: candidate })),
+      "Nobody in your team can learn it.",
+    );
+    const key = getTmKey(moveId);
+    if (!pokemon || !this.isHere(pokemon) || isSoldOut(session, key) || !payAsPartner(session, price)) {
+      return;
+    }
+    takeOffShelf(session, key);
+    addTaughtMove(pokemon, moveId);
+    redrawTown();
+    await this.makeRoom(pokemon, moveId);
+  }
+
+  private async remember(pokemon: PlayerPokemon): Promise<void> {
+    const { session } = this;
+    const move = await this.pickFrom(
+      `What should ${pokemon.getNameToRender()} remember?`,
+      getForgottenMoves(pokemon)
+        .filter(({ level }) => pokemon.level >= level)
+        .map(({ moveId, level }) => {
+          const price = getReminderPrice(level);
+          return {
+            ...describeMove(moveId),
+            detail: formatPrice(price),
+            dimmed: getPartnerMoney(session) < price,
+            value: { moveId, price },
+          };
+        }),
+      "There is nothing that it could remember yet.",
+      pokemon,
+    );
+    if (move && this.isHere(pokemon) && payAsPartner(session, move.price)) {
+      addTaughtMove(pokemon, move.moveId);
+      await this.makeRoom(pokemon, move.moveId);
     }
   }
+
+  // #endregion
+  // #region Trading
+
+  private createDeals(): Entry<Errand>[] {
+    const { session } = this;
+    const coop = session.coop!;
+    const { offer } = coop;
+    const money: Entry<Errand> = {
+      label: "Send money",
+      description: `Your friend has ${formatPrice(globalScene.money)}.`,
+      icon: getItemFrame("nugget"),
+      value: () => this.giveMoney(),
+    };
+    if (!offer) {
+      return [
+        {
+          label: "Offer a trade",
+          description: "Pokemon for Pokemon, or as a present. They keep what they hold.",
+          icon: getItemFrame("linking-cord"),
+          value: () => this.makeOffer(),
+        },
+        money,
+      ];
+    }
+    const description = `${describeOffer(session, offer)}.`;
+    if (offer.by === "partner") {
+      return [
+        {
+          label: "Take back your offer",
+          description: `You offer ${description}`,
+          value: async () => {
+            coop.offer = undefined;
+            redrawTown();
+          },
+        },
+        money,
+      ];
+    }
+    const settle = (isAccepted: boolean) => async () => {
+      if (coop.offer !== offer) {
+        return;
+      }
+      coop.offer = undefined;
+      if (isAccepted) {
+        carryOutTrade(session, offer);
+      }
+      redrawTown();
+    };
+    return [
+      {
+        label: "Accept their offer",
+        detail: "New",
+        description: `Your friend offers ${description}`,
+        value: settle(true),
+      },
+      { label: "Decline their offer", description: `Your friend offers ${description}`, value: settle(false) },
+      money,
+    ];
+  }
+
+  private async giveMoney(): Promise<void> {
+    const amount = await this.pickFrom(
+      "How much do you want to send?",
+      getAmounts(getPartnerMoney(this.session)).map(value => ({
+        label: formatPrice(value),
+        description: "It goes to your friend right away.",
+        value,
+      })),
+      "You have no money.",
+    );
+    if (amount && sendMoney(this.session, "partner", amount)) {
+      redrawTown();
+    }
+  }
+
+  private async makeOffer(): Promise<void> {
+    const { session } = this;
+    const list = (ofPartner: boolean) =>
+      getTradables(session, ofPartner).map(({ id, name, level, isAlong, species }) => ({
+        label: name,
+        species,
+        detail: `Lv. ${level}${isAlong ? "" : " (box)"}`,
+        description: "",
+        value: id,
+      }));
+    const gives = await this.pickFrom("Who do you want to give away?", list(true));
+    if (gives === null) {
+      return;
+    }
+    const wants = await this.pickFrom<number | "nobody">("Who do you want for it?", [
+      ...list(false),
+      { label: "Nobody, it's a present", description: "", value: "nobody" },
+    ]);
+    if (wants === null || session.coop!.offer) {
+      return;
+    }
+    const offer: TradeOffer = { by: "partner", gives, wants: wants === "nobody" ? null : wants };
+    const problem = getTradeProblem(session, offer);
+    if (problem) {
+      await this.pickFrom("That does not work", [{ label: "Back", description: problem, value: null }]);
+      return;
+    }
+    session.coop!.offer = offer;
+    redrawTown();
+  }
+
+  // #endregion
 
   private async pickItemFor(pokemon: PlayerPokemon): Promise<void> {
     const itemId = await this.pickFrom(
@@ -345,9 +679,13 @@ class PartnerTown {
       "It has not learned anything else yet.",
       pokemon,
     );
-    if (moveId === null || !this.isHere(pokemon)) {
-      return;
+    if (moveId !== null && this.isHere(pokemon)) {
+      await this.makeRoom(pokemon, moveId);
     }
+  }
+
+  /** Swap a move in that a Pokemon knows how to use. */
+  private async makeRoom(pokemon: PlayerPokemon, moveId: MoveId): Promise<void> {
     const slot = await this.pickFrom(
       `Which one makes room for ${allMoves[moveId].name}?`,
       pokemon.moveset.map((move, value) => ({ ...describeMove(move.moveId), value })),
@@ -360,14 +698,10 @@ class PartnerTown {
     pokemon.setMove(slot, moveId);
     void initMoveAnim(moveId).then(() => loadMoveAnimAssets([moveId], true));
     globalScene.triggerPokemonFormChange(pokemon, SpeciesFormChangeMoveLearnedTrigger);
-    clearNewMoves(session, pokemon.id);
+    clearNewMoves(this.session, pokemon.id);
   }
 
   // #endregion
-}
-
-function getSpeciesView({ species, gender, formIndex, shiny, variant }: PlayerPokemon): SpeciesView {
-  return { id: species.speciesId, look: { female: gender === 1, formIndex, shiny, variant } };
 }
 
 function describeItem(itemId: string): MenuEntry {
@@ -407,6 +741,26 @@ export function openPartnerTown(session: PokelockeSessionData): void {
   }
   town?.close();
   town = session.coop && host ? new PartnerTown(session, host) : null;
+}
+
+/** Let the friend know about something that the other player did, such as an offer. */
+export function showPartnerTown(): void {
+  town?.show();
+}
+
+/** Let the friend's team evolve, now that both are leaving. */
+export function startPartnerEvolutions(session: PokelockeSessionData): void {
+  const { coop } = session;
+  for (const { pokemonId, itemId } of coop?.evolutions ?? []) {
+    const pokemon = globalScene.getPlayerParty().find(({ id }) => id === pokemonId);
+    if (pokemon && isPartners(pokemon, session)) {
+      useEvolutionItem(session, pokemon, itemId);
+    }
+  }
+  if (coop) {
+    coop.evolutions = [];
+    coop.offer = undefined;
+  }
 }
 
 export function closePartnerTown(): void {

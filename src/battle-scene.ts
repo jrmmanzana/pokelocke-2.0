@@ -107,6 +107,7 @@ import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-
 import { allMysteryEncounters, mysteryEncountersByBiome } from "#mystery-encounters/mystery-encounters";
 import { addSecondOpponent } from "#pokelocke/coop/opponents";
 import { isCoop } from "#pokelocke/coop/owners";
+import { shareEarnings } from "#pokelocke/coop/purse";
 import { hasPokelockeOccupiedHeldItemSlot, syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
 import { sharePokelockeExp } from "#pokelocke/rules/experience";
 import {
@@ -2875,11 +2876,14 @@ export class BattleScene extends SceneBase {
     }
   }
 
-  addMoney(amount: number): void {
-    this.money = Math.min(this.money + amount, Number.MAX_SAFE_INTEGER);
+  /** @returns How much of it is for this player. Two friends share what they earn */
+  addMoney(amount: number): number {
+    const share = shareEarnings(amount, this.pokelocke);
+    this.money = Math.min(this.money + share, Number.MAX_SAFE_INTEGER);
     this.updateMoneyText();
     this.animateMoneyChanged(true);
     this.validateAchvs(MoneyAchv);
+    return share;
   }
 
   getWaveMoneyAmount(moneyMultiplier: number, waveIndex = this.currentBattle.waveIndex): number {

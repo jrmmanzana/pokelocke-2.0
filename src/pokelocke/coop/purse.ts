@@ -1,0 +1,61 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Pokelocke contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+import { globalScene } from "#app/global-scene";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+
+/**
+ * Share out what two friends have earned together.
+ * @returns What is left for whoever runs the game. Alone, that is everything
+ */
+export function shareEarnings(amount: number, session = globalScene.pokelocke): number {
+  if (!session?.coop) {
+    return amount;
+  }
+  const share = Math.floor(amount / 2);
+  session.coop.partnerMoney = getPartnerMoney(session) + share;
+  return amount - share;
+}
+
+export function getPartnerMoney({ coop }: PokelockeSessionData): number {
+  return coop?.partnerMoney ?? 0;
+}
+
+/** Take money from the friend. */
+export function payAsPartner(session: PokelockeSessionData, cost: number): boolean {
+  const money = getPartnerMoney(session);
+  if (!session.coop || cost > money) {
+    return false;
+  }
+  session.coop.partnerMoney = money - cost;
+  return true;
+}
+
+/** Hand money to the other player. */
+export function sendMoney(session: PokelockeSessionData, by: "own" | "partner", amount: number): boolean {
+  if (!session.coop || amount <= 0) {
+    return false;
+  }
+  if (by === "partner") {
+    if (!payAsPartner(session, amount)) {
+      return false;
+    }
+    globalScene.money += amount;
+  } else {
+    if (globalScene.money < amount) {
+      return false;
+    }
+    globalScene.money -= amount;
+    session.coop.partnerMoney = getPartnerMoney(session) + amount;
+  }
+  globalScene.updateMoneyText();
+  return true;
+}
+
+/** Amounts to choose from, ending with everything there is. */
+export function getAmounts(money: number): number[] {
+  return [...[100, 500, 1000, 2500, 5000, 10_000].filter(amount => amount < money), ...(money > 0 ? [money] : [])];
+}

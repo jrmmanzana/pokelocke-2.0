@@ -11,6 +11,7 @@ import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { dealParty } from "#pokelocke/coop/owners";
+import { shareEarnings } from "#pokelocke/coop/purse";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
 import { grantBattlePowers } from "#pokelocke/rules/battle-powers";
@@ -181,6 +182,7 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<P
   if (getCoopHost()) {
     const party = globalScene.getPlayerParty();
     party.splice(0, party.length, ...dealParty(session, party));
+    globalScene.money = shareEarnings(setup.money, session);
   }
   // Only the party counts, so that every power can be tried out in the first battle.
   grantBattlePowers(

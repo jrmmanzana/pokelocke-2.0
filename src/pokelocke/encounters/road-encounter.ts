@@ -223,9 +223,9 @@ async function meetRichKid({ session, screen }: Meeting): Promise<TownVisitResul
     "You are walking? On foot? How dreadful!",
     "Here, this is just my allowance for today. Buy yourself something nice.",
   );
-  globalScene.addMoney(amount);
+  const share = globalScene.addMoney(amount);
   receive();
-  await screen.talk(`You received ${formatPrice(amount)}!`);
+  await screen.talk(`You ${session.coop ? "each " : ""}received ${formatPrice(share)}!`);
   return "stay";
 }
 

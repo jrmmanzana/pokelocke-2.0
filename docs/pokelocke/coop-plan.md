@@ -52,7 +52,8 @@ One decision that both make at once, instead of one item that somebody has to po
 - After a route there are **two different rewards** on the table: an item and money, or two smaller items. Each player takes one.
   Together they are worth what one player gets alone.
 - Both click at the same time. If they want the same one, neither gets it until they agree.
-- Each has their own bag and purse. Trainers pay both, half each.
+- *(Agreed on 2026-12-24)* Each has their own purse, and they can send each other money. Trainers pay both, half each, and so does
+  whatever they sell. The bag is shared.
 
 ## 6. Encounters on the road
 
@@ -78,7 +79,8 @@ something that the other does not, and if a choice changes something for the oth
 
 - Both walk around town at the same time. They leave when both are ready.
 - *(Agreed)* **Trading:** money, items and Pokemon. Both see the table, and both have to confirm.
-- The shop has one shared stock *(proposal)*. If your friend buys the only Focus Sash, it is gone.
+- *(Agreed on 2026-12-24)* The shop has one shared stock: one of everything except for balls and medicine. If your friend buys the
+  only Focus Sash, it is gone.
 
 ## 8. How a run ends *(proposal)*
 
@@ -100,6 +102,7 @@ The rooms, the relay, the animations and the choices are the same code.
    their team, box, held items and moves, and says when they are ready. Each looks after their own Pokemon only; while the friend
    is away, the other player can do it. The friend's team trains to the level cap on arrival and before leaving, because
    training interrupts the visit. The bag is still shared)
-4. Towns for two: bags, purses, trading, shop
+4. Towns for two (**built** on 2026-12-24: a purse each, a shared shop, trades and presents of Pokemon, and sending money. The bag
+   stays shared, so items need no trading)
 5. Rewards, joint and separate encounters
 6. Balance

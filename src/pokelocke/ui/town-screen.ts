@@ -9,6 +9,7 @@ import { Button } from "#enums/buttons";
 import { PokemonType } from "#enums/pokemon-type";
 import { TextStyle } from "#enums/text-style";
 import { getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { getUsefulPowerItems } from "#pokelocke/rules/power-gifts";
 import { describeOpposition } from "#pokelocke/run/opposition-report";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
@@ -24,11 +25,11 @@ import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
 
-export type TownPlace = "center" | "mart" | "pc" | "leave" | "bag" | "memorial" | TownSwitch;
+export type TownPlace = "center" | "mart" | "pc" | "leave" | "bag" | "memorial" | "friend" | TownSwitch;
 type TownSwitch = "autoHeal" | "autoLevel";
 
 interface Place {
-  id: Exclude<TownPlace, TownSwitch>;
+  id: Exclude<TownPlace, TownSwitch | "friend">;
   name: string;
   texture: string;
   /** Centre of the bottom edge. */
@@ -63,6 +64,9 @@ const SWITCHES: readonly { id: TownSwitch; name: string; isDefault: boolean; bui
     effect: "raise your party to the level cap",
   },
 ];
+/** Above the shop in a run for two, to trade and to see what the friend is up to. */
+const FRIEND = { id: "friend", name: "Friend", building: 1 } as const;
+type Sign = (typeof SWITCHES)[number] | typeof FRIEND;
 const SWITCH = { y: 22, width: 62, height: 11 };
 
 const DEFAULT_EXIT = { name: "Head out", texture: "pokelocke_gate" };
@@ -106,8 +110,11 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
 
   private readonly shop: TownShop;
 
+  private readonly signs: readonly Sign[];
+
   constructor(private readonly session: PokelockeSessionData) {
     super("town");
+    this.signs = session.coop ? [...SWITCHES, FRIEND] : SWITCHES;
     this.shop = getTownShop(
       session,
       globalScene.gameData.pokelocke,
@@ -152,19 +159,28 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
     return globalScene.gameData.pokelocke[id] ?? isDefault;
   }
 
+  private getFriendState(): "OFFER!" | "AWAY" | "READY" | "BUSY" {
+    const { coop } = this.session;
+    if (!getPvpHost()?.isGuestHere) {
+      return "AWAY";
+    }
+    return coop?.offer?.by === "partner" ? "OFFER!" : coop?.isPartnerReady ? "READY" : "BUSY";
+  }
+
   private getSwitchArea(index: number) {
     const { width } = SWITCH;
-    return { ...SWITCH, x: this.places[SWITCHES[index].building].x - width / 2 };
+    return { ...SWITCH, x: this.places[this.signs[index].building].x - width / 2 };
   }
 
   private drawSwitches(): void {
-    SWITCHES.forEach((entry, index) => {
+    this.signs.forEach((entry, index) => {
       const { x, y, width, height } = this.getSwitchArea(index);
-      const isOn = this.isOn(entry);
+      const isOn = entry.id === "friend" ? this.getFriendState() !== "BUSY" : this.isOn(entry);
       const isSelected = this.cursor === this.places.length + index;
       this.panel(x, y, width, height, isOn ? 0x2c8850 : 0x505468, isSelected ? 0xf8d858 : 0x181828);
       this.text(x + 4, y + 1.5, entry.name, 48, TextStyle.MESSAGE);
-      this.text(x + width - 4, y + 1.5, isOn ? "ON" : "OFF", 48, TextStyle.MESSAGE)
+      const state = entry.id === "friend" ? this.getFriendState() : isOn ? "ON" : "OFF";
+      this.text(x + width - 4, y + 1.5, state, 48, TextStyle.MESSAGE)
         .setOrigin(1, 0)
         .setAlpha(isOn ? 1 : 0.7);
     });
@@ -221,7 +237,18 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
     this.add(addWindow(88, 138, 230, 40));
     const place = this.places.at(this.cursor);
     if (!place) {
-      const entry = SWITCHES[this.cursor - this.places.length];
+      const entry = this.signs[this.cursor - this.places.length];
+      if (entry.id === "friend") {
+        this.heading(96, 143, "Your friend");
+        const hint = {
+          "OFFER!": "They want to trade with you!",
+          AWAY: "They are not here right now, so you look after their team.",
+          READY: "They are ready to head out. You can still trade Pokemon and send money.",
+          BUSY: "They are busy with their team. You can trade Pokemon and send money.",
+        }[this.getFriendState()];
+        this.text(96, 156, hint, 54).setWordWrapWidth(1290);
+        return;
+      }
       const isOn = this.isOn(entry);
       this.heading(96, 143, `${entry.name} is ${isOn ? "on" : "off"}`);
       const hint = isOn
@@ -234,7 +261,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
     this.text(96, 156, this.describe(place.id), 54).setWordWrapWidth(1290);
   }
 
-  private describe(place: Exclude<TownPlace, TownSwitch>): string {
+  private describe(place: Place["id"]): string {
     const { session } = this;
     const party = globalScene.getPlayerParty();
     switch (place) {
@@ -292,20 +319,20 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   private pressOnSwitch(button: Button, index: number): boolean {
     switch (button) {
       case Button.ACTION:
-        this.finish(SWITCHES[index].id);
+        this.finish(this.signs[index].id);
         return true;
       case Button.LEFT:
       case Button.RIGHT:
-        return this.moveTo(this.places.length + ((index + 1) % SWITCHES.length));
+        return this.moveTo(this.places.length + ((index + 1) % this.signs.length));
       case Button.DOWN:
-        return this.moveTo(SWITCHES[index].building);
+        return this.moveTo(this.signs[index].building);
       default:
         return false;
     }
   }
 
   private moveToSwitchAbove(): boolean {
-    const index = SWITCHES.findIndex(({ building }) => building === this.cursor);
+    const index = this.signs.findIndex(({ building }) => building === this.cursor);
     return index >= 0 && this.moveTo(this.places.length + index);
   }
 
@@ -316,7 +343,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
   }
 
   public getHotspots(): Hotspot[] {
-    const switches = SWITCHES.map((_, index) => ({
+    const switches = this.signs.map((_, index) => ({
       ...this.getSwitchArea(index),
       selected: this.cursor === this.places.length + index,
       select: () => this.moveTo(this.places.length + index),

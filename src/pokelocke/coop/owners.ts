@@ -6,6 +6,7 @@
 
 import { globalScene } from "#app/global-scene";
 import type { PlayerPokemon } from "#field/pokemon";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 
 /** Two friends do this run together. Each has their own Pokemon, and every battle is a double battle. */
@@ -53,8 +54,18 @@ export const COOP_PARTY_SIZE = 3;
 
 /** Whether a player can take one more Pokemon along. An egg takes up a place of whoever runs the game. */
 export function hasCoopRoom(session: PokelockeSessionData, forPartner: boolean): boolean {
-  const members = globalScene.getPlayerParty().filter(pokemon => isPartners(pokemon, session) === forPartner);
-  return members.length + (!forPartner && session.favor?.id === "egg" ? 1 : 0) < COOP_PARTY_SIZE;
+  return countAlong(session, forPartner) < COOP_PARTY_SIZE;
+}
+
+/** How many places in the party a player takes up. */
+export function countAlong(session: PokelockeSessionData, ofPartner: boolean): number {
+  const members = globalScene.getPlayerParty().filter(pokemon => isPartners(pokemon, session) === ofPartner);
+  return members.length + (!ofPartner && session.favor?.id === "egg" ? 1 : 0);
+}
+
+/** Whether a friend looks after this Pokemon. While they are away, whoever runs the game does. */
+export function isUpToFriend(pokemon: { id: number }, session = globalScene.pokelocke): boolean {
+  return isPartners(pokemon, session) && !!getPvpHost()?.isGuestHere;
 }
 
 /**

@@ -9,6 +9,8 @@ import { allMoves } from "#data/data-lists";
 import type { MoveId } from "#enums/move-id";
 import { PokemonType } from "#enums/pokemon-type";
 import type { PlayerPokemon } from "#field/pokemon";
+import { isCoop, isUpToFriend } from "#pokelocke/coop/owners";
+import { getTmKey, isSoldOut, takeOffShelf } from "#pokelocke/coop/shared-stock";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { describeEvolutions, getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
@@ -34,7 +36,7 @@ import { getTypeName, say } from "#pokelocke/ui/menu";
 import { QuantityScreen } from "#pokelocke/ui/quantity-screen";
 
 /** Moves that are learned later cost more. */
-function getReminderPrice(level: number): number {
+export function getReminderPrice(level: number): number {
   if (level < 20) {
     return 500;
   }
@@ -42,6 +44,8 @@ function getReminderPrice(level: number): number {
 }
 
 const MAX_PER_PURCHASE = 99;
+
+const TOO_LATE = "Your friend was faster. That was the last one!";
 
 type Purchase = () => Promise<TownVisitResult>;
 
@@ -63,7 +67,13 @@ export async function visitMart(session: PokelockeSessionData): Promise<TownVisi
     tabs: [
       createItemTab(session, "Supplies", "pb", () => getMartStock(session.badges)),
       whenOpen(shop.heldItems.length > 0, "held-item-shop", {
-        ...createItemTab(session, "Held items", "leftovers", () => shop.heldItems),
+        ...createItemTab(
+          session,
+          "Held items",
+          "leftovers",
+          () => shop.heldItems.filter(itemId => !isSoldOut(session, itemId)),
+          true,
+        ),
         ...special("heldItems"),
       }),
       whenOpen(shop.tms.length > 0, "tm-shop", { ...createTmTab(session, shop.tms), ...special("tms") }),
@@ -103,6 +113,7 @@ function createItemTab(
   name: string,
   icon: string,
   getStock: () => string[],
+  isLimited = false,
 ): ListTab<Purchase> {
   return {
     name,
@@ -117,7 +128,7 @@ function createItemTab(
           description: `${item.description} You have ${getPokelockeBagQuantity(session, itemId)}.`,
           icon: getItemFrame(itemId),
           dimmed: globalScene.money < item.price,
-          value: () => buyItem(session, getStock(), itemId),
+          value: () => buyItem(session, getStock, itemId, isLimited),
         };
       }),
   };
@@ -125,8 +136,9 @@ function createItemTab(
 
 async function buyItem(
   session: PokelockeSessionData,
-  stock: readonly string[],
+  getStock: () => string[],
   itemId: string,
+  isLimited: boolean,
 ): Promise<TownVisitResult> {
   const item = getPokelockeItemDefinition(itemId)!;
   if (!(await canAfford(item.price))) {
@@ -137,11 +149,19 @@ async function buyItem(
     label: item.label,
     icon: getItemFrame(itemId),
     price: item.price,
-    max: Math.min(affordable, MAX_PER_PURCHASE),
+    max: Math.min(affordable, isLimited && isCoop(session) ? 1 : MAX_PER_PURCHASE),
     action: "Buy",
   });
   const quantity = await popup.ask();
   popup.close();
+  const stock = getStock();
+  if (quantity > 0 && !stock.includes(itemId)) {
+    await say(TOO_LATE);
+    return "stay";
+  }
+  if (quantity > 0 && isLimited) {
+    takeOffShelf(session, itemId);
+  }
   for (let i = 0; i < quantity; i++) {
     const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
     if (result.success) {
@@ -207,7 +227,7 @@ async function sellItem(
     if (holder) {
       unequipPokelockeHeldItem(session, holder.id);
     }
-    globalScene.money += sellPokelockeItem(session, itemId, quantity);
+    globalScene.addMoney(sellPokelockeItem(session, itemId, quantity));
     globalScene.playSound("se/buy");
   }
   return "stay";
@@ -219,24 +239,28 @@ function createTmTab(session: PokelockeSessionData, offers: readonly PokelockeTm
     icon: "tm_normal",
     empty: "Sold out.",
     entries: () =>
-      offers.map(({ moveId, price }) => {
-        const move = allMoves[moveId];
-        const students = globalScene.getPlayerParty().filter(pokemon => canLearnTm(pokemon, moveId));
-        const names = students.map(pokemon => pokemon.getNameToRender()).join(", ");
-        return {
-          label: move.name,
-          detail: formatPrice(price),
-          description: `${getTypeName(move.type)}, ${move.power > 0 ? `power ${move.power}` : "no damage"}. For: ${names || "nobody in your party"}.`,
-          icon: `tm_${PokemonType[move.type].toLowerCase()}`,
-          dimmed: students.length === 0 || globalScene.money < price,
-          value: () =>
-            teach(session, moveId, price, `Teach ${move.name} to whom?`, pokemon => canLearnTm(pokemon, moveId)),
-        };
-      }),
+      offers
+        .filter(({ moveId }) => !isSoldOut(session, getTmKey(moveId)))
+        .map(({ moveId, price }) => {
+          const move = allMoves[moveId];
+          const students = globalScene
+            .getPlayerParty()
+            .filter(pokemon => canLearnTm(pokemon, moveId) && !isUpToFriend(pokemon));
+          const names = students.map(pokemon => pokemon.getNameToRender()).join(", ");
+          return {
+            label: move.name,
+            detail: formatPrice(price),
+            description: `${getTypeName(move.type)}, ${move.power > 0 ? `power ${move.power}` : "no damage"}. For: ${names || "nobody in your party"}.`,
+            icon: `tm_${PokemonType[move.type].toLowerCase()}`,
+            dimmed: students.length === 0 || globalScene.money < price,
+            value: () =>
+              teach(session, moveId, price, `Teach ${move.name} to whom?`, pokemon => canLearnTm(pokemon, moveId)),
+          };
+        }),
   };
 }
 
-function canLearnTm(pokemon: PlayerPokemon, moveId: MoveId): boolean {
+export function canLearnTm(pokemon: PlayerPokemon, moveId: MoveId): boolean {
   return (
     pokemon.compatibleTms.includes(moveId)
     && !pokemon.moveset.some(move => move.moveId === moveId)
@@ -257,7 +281,10 @@ async function teach(
   const pokemon = await pickPartyMember(prompt, canLearn);
   if (pokemon === "nobody") {
     await say(`Nobody in your party can learn ${allMoves[moveId].name}.`);
+  } else if (pokemon && isSoldOut(session, getTmKey(moveId))) {
+    await say(TOO_LATE);
   } else if (pokemon) {
+    takeOffShelf(session, getTmKey(moveId));
     pay(cost);
     addTaughtMove(pokemon, moveId);
     await openMoves(session, pokemon, [moveId]);
@@ -274,6 +301,9 @@ function createReminderTab(session: PokelockeSessionData): ListTab<Purchase> {
     empty: "Nobody in your party has forgotten a move.",
     entries: () =>
       globalScene.getPlayerParty().flatMap(pokemon => {
+        if (isUpToFriend(pokemon)) {
+          return [];
+        }
         const moves = getForgottenMoves(pokemon);
         const isExpanded = moves.length > 0 && expanded.has(pokemon.id);
         return [
@@ -382,10 +412,10 @@ function createSpecialTab(session: PokelockeSessionData, { evolutionItems, power
         };
       return [
         ...evolutionItems
-          .filter(itemId => useful.includes(itemId))
+          .filter(itemId => useful.includes(itemId) && !isSoldOut(session, itemId))
           .map(createEntry(describeEvolutions, itemId => buyEvolutionItem(session, evolutionItems, itemId))),
         ...powerItems
-          .filter(itemId => isPowerItemMissing(session, itemId))
+          .filter(itemId => isPowerItemMissing(session, itemId) && !isSoldOut(session, itemId))
           .map(
             createEntry(
               itemId => describePowerItem(session, itemId),
@@ -408,6 +438,7 @@ async function buyEvolutionItem(
   }
   const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
   if (result.success) {
+    takeOffShelf(session, itemId);
     pay(result.item.price);
   }
   return (await offerEvolution(session, itemId)) ? "left" : "stay";
@@ -423,6 +454,7 @@ async function buyPowerItem(
   }
   const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
   if (result.success) {
+    takeOffShelf(session, itemId);
     pay(result.item.price);
     await usePowerItem(session, itemId);
   }

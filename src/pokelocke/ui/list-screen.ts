@@ -88,9 +88,9 @@ export class ListScreen<V> extends PokelockeScreen<V | null> {
     }
   }
 
-  public openTab(index: number): this {
+  public openTab(index: number, cursor = 0): this {
     this.tab = index;
-    this.cursor = 0;
+    this.cursor = cursor;
     this.scroll = 0;
     return this;
   }

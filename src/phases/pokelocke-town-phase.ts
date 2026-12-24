@@ -2,8 +2,9 @@ import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { BiomeId } from "#enums/biome-id";
 import { getBiomeKey } from "#field/arena";
+import { visitFriend } from "#pokelocke/coop/friend-visit";
 import { isPartners } from "#pokelocke/coop/owners";
-import { closePartnerTown, isPartnerBusy, openPartnerTown } from "#pokelocke/coop/partner-town";
+import { closePartnerTown, isPartnerBusy, openPartnerTown, startPartnerEvolutions } from "#pokelocke/coop/partner-town";
 import { getPokelockeDeathBoxMessage } from "#pokelocke/run/death-box";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -75,6 +76,7 @@ export class PokelockeTownPhase extends Phase {
         if (await this.confirmDeparture()) {
           closePartnerTown();
           // Whoever came out of the box since then has some catching up to do.
+          startPartnerEvolutions(this.session);
           startTraining(this.session, isPartners);
           screen.close();
           return this.end();
@@ -120,6 +122,9 @@ export class PokelockeTownPhase extends Phase {
         return visitPc(this.session);
       case "bag":
         return openBag(this.session);
+      case "friend":
+        await visitFriend(this.session);
+        return "stay";
       case "memorial":
         await say(getPokelockeDeathBoxMessage(this.session));
         return "stay";

@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 7;
+export const PVP_VERSION = 8;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -130,7 +130,11 @@ export interface Menu {
   isRoot: boolean;
   /** Which tab is open at first. */
   tab: number;
+  /** Which entry of that tab the cursor is on. */
+  cursor: number;
   tabs: MenuTab[];
+  /** Text in the top-right corner. */
+  status: string;
   /** Who all of this is about, if it is about somebody. */
   portrait?: SpeciesView;
 }

@@ -6,6 +6,7 @@ import { UiMode } from "#enums/ui-mode";
 import type { PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
+import { shareEarnings } from "#pokelocke/coop/purse";
 import { seeOff, welcome } from "#pokelocke/encounters/intro";
 import { isCarriedOver } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
@@ -83,6 +84,7 @@ export class PokelockeStarterPhase extends Phase {
     if (partners) {
       const { id } = await this.addStarter(session, partners, false);
       session.coop = { partnerIds: [id] };
+      globalScene.money = shareEarnings(globalScene.money, session);
     }
 
     globalScene.startPokelockePrep();

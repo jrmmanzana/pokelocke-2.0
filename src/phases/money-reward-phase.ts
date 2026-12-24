@@ -24,10 +24,10 @@ export class MoneyRewardPhase extends BattlePhase {
       moneyAmount.value *= 2;
     }
 
-    globalScene.addMoney(moneyAmount.value);
+    const share = globalScene.addMoney(moneyAmount.value);
 
     const userLocale = navigator.language || "en-US";
-    const formattedMoneyAmount = moneyAmount.value.toLocaleString(userLocale);
+    const formattedMoneyAmount = share.toLocaleString(userLocale);
     const message = i18next.t("battle:moneyWon", {
       moneyAmount: formattedMoneyAmount,
     });

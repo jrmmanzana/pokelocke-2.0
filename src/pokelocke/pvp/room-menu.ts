@@ -161,17 +161,18 @@ async function browseMenus(guest: PvpGuest): Promise<"stay" | "leave"> {
   let result: "stay" | "leave" = "stay";
   while (guest.asks[0]?.menu) {
     const ask = guest.asks[0];
-    const { title, isRoot, tab, tabs, portrait } = guest.asks[0].menu;
+    const { title, isRoot, tab, tabs, portrait, cursor, status } = guest.asks[0].menu;
     const screen: ListScreen<number> = new ListScreen<number>({
       name: "friend-town",
       title,
       color: 0x2c6888,
+      status: () => status,
       ...(portrait ? { portrait } : {}),
       tabs: tabs.map(({ entries, ...rest }) => ({
         ...rest,
         entries: () => entries.map((entry, value) => ({ ...entry, value })),
       })),
-    }).openTab(tab);
+    }).openTab(tab, cursor);
     const watch = window.setInterval(() => {
       if (!guest.asks.includes(ask)) {
         screen.dismiss();

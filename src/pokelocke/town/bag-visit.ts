@@ -7,6 +7,7 @@
 import { globalScene } from "#app/global-scene";
 import { allAbilities } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
+import { isUpToFriend } from "#pokelocke/coop/owners";
 import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/ability-capsule";
 import { equipPokelockeHeldItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { describeEvolutions, getItemEvolution, useEvolutionItem } from "#pokelocke/items/evolution-items";
@@ -128,6 +129,8 @@ async function useItem(session: PokelockeSessionData, itemId: string): Promise<v
         `Use the ${item.label} on whom?`,
         pokemon => canUseMedicine(itemId, pokemon),
         "Use",
+        undefined,
+        true,
       );
       if (patient === "nobody") {
         return say("It would not have any effect.");
@@ -166,7 +169,9 @@ async function offerHeldItem(session: PokelockeSessionData, itemId: string): Pro
 export async function presentPowerGift(session: PokelockeSessionData, gift: PowerGift): Promise<void> {
   const { itemId } = gift;
   await say(describePowerGift(session, gift));
-  const user = globalScene.getPlayerParty().find(pokemon => canMakeUseOf(session, itemId, pokemon));
+  const user = globalScene
+    .getPlayerParty()
+    .find(pokemon => canMakeUseOf(session, itemId, pokemon) && !isUpToFriend(pokemon));
   if (!isStoneOrCrystal(itemId) || !user) {
     return;
   }
@@ -187,7 +192,9 @@ export async function offerEvolution(
   decline = "Keep it for later",
 ): Promise<boolean> {
   const label = getPokelockeItemLabel(itemId);
-  const candidates = globalScene.getPlayerParty().filter(pokemon => getItemEvolution(pokemon, itemId));
+  const candidates = globalScene
+    .getPlayerParty()
+    .filter(pokemon => getItemEvolution(pokemon, itemId) && !isUpToFriend(pokemon));
   if (candidates.length === 0) {
     await say(`Nobody in your party can use the ${label}.`);
     return false;
@@ -281,6 +288,7 @@ export async function giveItem(session: PokelockeSessionData, pokemon: PlayerPok
  * Show the party, to pick somebody from it.
  * @param action - Name of the option that picks a Pokemon
  * @param getTag - Something to know about each Pokemon
+ * @param includesFriends - Whether this is fine with the Pokemon of a friend, who looks after them otherwise
  * @returns The chosen Pokemon, `null` if the player backed out or `"nobody"` if none was eligible
  */
 export async function pickPartyMember(
@@ -288,9 +296,11 @@ export async function pickPartyMember(
   filter: (pokemon: PlayerPokemon) => boolean = () => true,
   action = "Choose",
   getTag?: (pokemon: PlayerPokemon) => string,
+  includesFriends = false,
 ): Promise<PlayerPokemon | "nobody" | null> {
   const team = globalScene.getPlayerParty();
-  const index = team.findIndex(filter);
+  const isEligible = (pokemon: PlayerPokemon) => filter(pokemon) && (includesFriends || !isUpToFriend(pokemon));
+  const index = team.findIndex(isEligible);
   if (index < 0) {
     return "nobody";
   }
@@ -301,7 +311,12 @@ export async function pickPartyMember(
     action,
     dimsObstacles: true,
     getTag,
-    getObstacle: pokemon => (filter(pokemon) ? null : `It won't work on ${pokemon.getNameToRender()}.`),
+    getObstacle: pokemon =>
+      isEligible(pokemon)
+        ? null
+        : filter(pokemon)
+          ? "That is up to your friend."
+          : `It won't work on ${pokemon.getNameToRender()}.`,
   });
   const choice = await screen.ask();
   screen.close();

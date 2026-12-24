@@ -179,6 +179,22 @@ export interface PokelockeCoopData {
   partnerIds: number[];
   /** Whether the friend is done in this town. */
   isPartnerReady?: boolean;
+  /** The money of the friend. */
+  partnerMoney?: number;
+  /** What the two have bought of the stock that they share, and in which town. */
+  sold?: { nodeId: string; keys: string[] };
+  /** A trade that waits for the other player to agree. */
+  offer?: TradeOffer | undefined;
+  /** Who of the friend's team evolves with an item, as soon as both leave town. */
+  evolutions?: { pokemonId: number; itemId: string }[];
+}
+
+export interface TradeOffer {
+  by: "own" | "partner";
+  /** The Pokemon that whoever makes the offer gives away. */
+  gives: number;
+  /** The Pokemon that they want for it, or `null` if it is a present. */
+  wants: number | null;
 }
 
 export interface PokelockeSystemData {

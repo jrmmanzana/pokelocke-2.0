@@ -281,7 +281,9 @@ function thankForMoney(session: PokelockeSessionData): string {
   session.favor = undefined;
   const items = getMissingEvolutionItems(session);
   if (items.length === 0) {
-    globalScene.addMoney(INVENTION_PAYBACK);
+    // It goes to whoever paid for the machine.
+    globalScene.money += INVENTION_PAYBACK;
+    globalScene.updateMoneyText();
     return `It sold! Nobody on your team needs an evolution item, so here is your share: ${formatPrice(INVENTION_PAYBACK)}!`;
   }
   const itemId = new SeededPicker(`${session.runSeed}-invention`).pick(items);
