@@ -81,8 +81,6 @@ export interface PokelockeRunProgress {
   visitedTownNodeIds: string[];
   /** The town whose shop was visited last, by the node it comes before. */
   seenShopNodeId?: string;
-  /** Routes whose catch has been counted towards achievements and eggs. */
-  countedCatchRouteIds?: string[];
   /** The people the player met on the road so far, by the node at whose end they waited. */
   roadEncounters?: { nodeId: string; id: RoadEncounterId }[];
   /** Nodes whose encounter is over, whoever it was. */
@@ -183,8 +181,14 @@ export interface PokelockeCoopData {
 
 export interface PokelockeSystemData {
   previousRunCaughtFamilies: SpeciesId[];
-  previousRunLegacyStarterOptions: SpeciesId[];
+  /** Not in use any more: these were starters for one run only. */
+  previousRunLegacyStarterOptions?: SpeciesId[];
+  /** Everything ever caught, as starters. Missing in saves from before that was all it took. */
+  caughtStarters?: SpeciesId[];
+  /** Starters from achievements, and those that hatched from eggs in earlier versions. */
   permanentStarterUnlocks: SpeciesId[];
+  /** The first stage of everybody who was on a team that beat the Champion. They can be shiny. */
+  winners?: SpeciesId[];
   townUpgradeUnlocks: string[];
   achievementProgress: Record<string, number>;
   /** Starters that won a run, and can begin the next with their hidden ability. */

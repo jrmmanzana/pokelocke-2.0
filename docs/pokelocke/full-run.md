@@ -31,8 +31,8 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/encounters/` | Whoever waits at the end of a route: people (`encounter-plan.ts` for who and when, `encounter-gifts.ts` for what they offer, `road-encounter.ts` for how it goes, `trader.ts`), battles that can be turned down (`battle-offers.ts`, `battle-offer-encounter.ts`), favors that pay off later (`favors.ts`), the professor, breeder and champion (`helpers.ts`), the grunt (`ambush.ts`) and the start of a run (`intro.ts`) |
 | `src/pokelocke/items/evolution-items.ts` | Who can use which evolution item |
 | `src/pokelocke/rules/legacy-starters.ts` | The starter list and what carries over from the last run |
-| `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
-| `src/pokelocke/rules/unlocks.ts` | Counting catches and wins, granting achievements and eggs |
+| `src/pokelocke/rules/achievements.ts` | The goals for starters that are never in the wild |
+| `src/pokelocke/rules/unlocks.ts` | What catches and wins bring: starters, shinies, hidden abilities and achievements |
 | `src/pokelocke/rules/move-pool.ts` | Which moves can be swapped in |
 | `src/pokelocke/ui/` | The screens: town, region map (`route-screen.ts`, with the island drawn by `region-map.ts`), bag and mart (`list-screen.ts`), box, moves, starters, and the party (`team-screen.ts`, for switching in battle), a Pokemon's summary (`summary-screen.ts`) and the bag between battles (`field-kit-screen.ts`) |
 | `src/pokelocke/assets/` | Logo and town art and the pictures on the region map, drawn by `scripts/pokelocke/generate_art.py` |
@@ -202,17 +202,17 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 
 ## Unlocks
 
-- Everything caught in the last run is temporarily unlocked as a starter, in its first form. The starter list shows these
-  first, in orange. The catches of the next finished run replace them.
-- A starter from a family that was caught in the last run, unlocked or not, has perfect IVs and a nature that the player
-  picks by telling the professor what it is good and bad at. The starter list marks these with a star.
+- Everything ever caught can be a starter from then on, legendaries included. Evolved catches bring the first stage of their
+  line (`caughtStarters`, `getStartersOf`). Saves from before get the list from the Pokedex, once (`importCaughtStarters`).
+- A starter from a family that was caught in the last run has perfect IVs and a nature that the player picks by telling
+  Professor Sean what it is good and bad at. The starter list shows these first, marked "IV". Legendaries never get this.
+- Everybody in the party when the Champion is beaten can be shiny when a run starts with it, along with the rest of its
+  evolution line (`winners`). The shiny star in the starter list is the mark of a win. It is for looks only.
 - A starter that wins a run can use its hidden ability from then on (`hiddenAbilityUnlocks`).
-- Achievements unlock starters for good. Every legendary has one, and each takes a win in a run where the player caught
-  a legendary, under a condition of its own: the starter's type, the types on the winning team, few losses or several
-  wins. The stronger the legendary, the harder the condition.
+- Achievements are only for the 33 species that never appear in the wild, most of them mythical. Each takes a win in a run
+  where the player caught a legendary, under a condition of its own. A test compares the list with the wild Pokemon.
 - Opponents' held items are not shown. The town only says how many of a boss's Pokemon hold one.
-- Every fifth catch (`CATCHES_PER_EGG`) is an egg that unlocks a random other starter for good.
-- Progress adds up across runs. A route's catch counts once, even if the save is reloaded.
+- Starters that came from eggs or achievements in earlier versions stay available.
 
 ## Rules Worth Knowing
 
@@ -241,8 +241,8 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   returns after gym 4 with something against that team.
 - The hideout is a grunt, an admin, a grunt and the boss. A champion heals the party after the admin and the boss.
 - The evil team's boss gives up a Master Ball, and a legendary waits right behind them. From badge 5 on, each wild
-  Pokemon has a 10% chance of being a lesser legendary (`content/legendaries.ts`). Caught legendaries never carry over as
-  a starter.
+  Pokemon has a 10% chance of being a lesser legendary (`content/legendaries.ts`). Once caught, they can be
+  starters.
 - Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, or a held item the player does
   not have yet. Leaders and bosses always give an item.
 - Items are common, uncommon, rare or epic (`content/item-odds.ts`). The odds of each depend on the badges and on the

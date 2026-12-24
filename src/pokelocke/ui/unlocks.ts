@@ -6,8 +6,9 @@
 
 import { globalScene } from "#app/global-scene";
 import { allAbilities } from "#data/data-lists";
+import type { SpeciesId } from "#enums/species-id";
 import { POKELOCKE_ACHIEVEMENTS, type PokelockeAchievement } from "#pokelocke/rules/achievements";
-import { CATCHES_PER_EGG, getProgress, isLegendaryStarter, type PokelockeUnlockEvent } from "#pokelocke/rules/unlocks";
+import { getProgress, type PokelockeUnlockEvent } from "#pokelocke/rules/unlocks";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
 import { say } from "#pokelocke/ui/menu";
@@ -16,11 +17,10 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 export async function announceUnlocks(events: readonly PokelockeUnlockEvent[]): Promise<void> {
   for (const event of events) {
     globalScene.playSound("level_up_fanfare");
-    if (event.kind === "egg") {
-      const { name } = getPokemonSpecies(event.speciesId);
-      await say(
-        `That makes ${CATCHES_PER_EGG} catches: you received an egg!$It hatched into ${name}! You can start your next run with it.`,
-      );
+    if (event.kind === "caught") {
+      await say(`From now on you can start a run with ${listNames(event.speciesIds)}!`);
+    } else if (event.kind === "shiny") {
+      await say(`You won with ${listNames(event.speciesIds)}!$They can be shiny when you start a run with them.`);
     } else if (event.kind === "hiddenAbility") {
       const { name, abilityHidden } = getPokemonSpecies(event.speciesId);
       await say(
@@ -33,7 +33,12 @@ export async function announceUnlocks(events: readonly PokelockeUnlockEvent[]): 
   }
 }
 
-/** Every achievement with its reward, legendaries on their own tab. */
+function listNames(speciesIds: readonly SpeciesId[]): string {
+  const names = speciesIds.map(speciesId => getPokemonSpecies(speciesId).name);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+}
+
+/** Every achievement with its reward. */
 export function createAchievementScreen(system: PokelockeSystemData): ListScreen<null> {
   const isUnlocked = ({ speciesId }: PokelockeAchievement) => system.permanentStarterUnlocks.includes(speciesId);
   const done = POKELOCKE_ACHIEVEMENTS.filter(isUnlocked).length;
@@ -56,17 +61,11 @@ export function createAchievementScreen(system: PokelockeSystemData): ListScreen
       }),
   });
 
-  const caught = getProgress(system, "caught-total");
   return new ListScreen<null>({
     name: "achievements",
     title: "Achievements",
-    status: () =>
-      `${done}/${POKELOCKE_ACHIEVEMENTS.length}   Next egg in ${CATCHES_PER_EGG - (caught % CATCHES_PER_EGG)}`,
+    status: () => `${done}/${POKELOCKE_ACHIEVEMENTS.length}`,
     color: 0x503890,
-    tabs: [
-      createTab("Legendary", "legend_plate", ({ speciesId }) => isLegendaryStarter(speciesId)),
-      createTab("Others", "oval_stone", ({ speciesId }) => !isLegendaryStarter(speciesId)),
-      createTab("Unlocked", "leaders_crest", isUnlocked),
-    ],
+    tabs: [createTab("All", "legend_plate", () => true), createTab("Unlocked", "leaders_crest", isUnlocked)],
   });
 }

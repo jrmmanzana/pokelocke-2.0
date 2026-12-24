@@ -58,7 +58,6 @@ function continueFrom(session: PokelockeSessionData, node: PokelockeNodePlan | u
     claimedRouteItemRewardIds: [],
     visitedTownNodeIds: [],
     seenShopNodeId: "",
-    countedCatchRouteIds: (progress.countedCatchRouteIds ?? []).map(id => EARLIER + id),
     roadEncounters: (progress.roadEncounters ?? []).map(({ nodeId, id }) => ({ nodeId: EARLIER + nodeId, id })),
     metEncounterNodeIds: done.map(({ id }) => id),
     inPrep: true,

@@ -97,7 +97,7 @@ export class PokelockeStarterPhase extends Phase {
 
   private async addStarter(
     session: PokelockeSessionData,
-    { speciesId, abilityIndex }: PickedStarter,
+    { speciesId, abilityIndex, isShiny }: PickedStarter,
     isPerfect: boolean,
   ): Promise<PlayerPokemon> {
     session.caughtFamilies.push(speciesId);
@@ -107,10 +107,12 @@ export class PokelockeStarterPhase extends Phase {
       abilityIndex,
       0,
       undefined,
-      false,
+      isShiny,
       0,
       isPerfect ? [...PERFECT_IVS] : undefined,
     );
+    // Being shiny is for looks only.
+    starter.luck = 0;
     starter.setVisible(false);
     // Player Pokemon are created without moves
     const startingMoves = new Set(starter.getLevelMoves(1, true).map(([, moveId]) => moveId));

@@ -1,12 +1,15 @@
 import { defaultStarterSpecies } from "#app/constants";
+import { allBiomes } from "#data/data-lists";
 import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
+import { getLegendaryPool, isLegendary } from "#pokelocke/content/legendaries";
 import { POKELOCKE_ACHIEVEMENTS } from "#pokelocke/rules/achievements";
-import { getStarterForm, getStarterOptions, recordFinishedRun } from "#pokelocke/rules/legacy-starters";
+import { getStarterOptions, isCarriedOver, recordFinishedRun } from "#pokelocke/rules/legacy-starters";
 import {
-  CATCHES_PER_EGG,
   getAllStarterSpecies,
-  getEggPool,
+  getFirstStage,
+  getStartersOf,
+  importCaughtStarters,
   isLegendaryStarter,
   recordCatches,
   recordClearedNode,
@@ -22,7 +25,6 @@ import { describe, expect, it } from "vitest";
 function createSystem(): PokelockeSystemData {
   return {
     previousRunCaughtFamilies: [],
-    previousRunLegacyStarterOptions: [],
     permanentStarterUnlocks: [],
     townUpgradeUnlocks: [],
     achievementProgress: {},
@@ -49,20 +51,26 @@ const getSource = (system: PokelockeSystemData, speciesId: SpeciesId) =>
   getStarterOptions(system).find(option => option.speciesId === speciesId)?.source;
 
 describe("Pokelocke achievements", () => {
-  it("cover every legendary, each with a goal of its own", () => {
+  it("cover exactly the species that nobody can catch, each with a goal of its own", () => {
+    const wild = [...allBiomes.values()].flatMap(({ pokemonPool }) =>
+      Object.values(pokemonPool).flatMap(byTime => Object.values(byTime).flat()),
+    );
+    const catchable = new Set(
+      [
+        ...wild.filter(id => !isLegendary(getPokemonSpecies(id))),
+        ...getLegendaryPool(680).map(({ speciesId }) => speciesId),
+      ].flatMap(getStartersOf),
+    );
+    const missing = getAllStarterSpecies().filter(id => !catchable.has(id) && !defaultStarterSpecies.includes(id));
     const covered = POKELOCKE_ACHIEVEMENTS.map(achievement => achievement.speciesId);
-    const missing = getAllStarterSpecies().filter(id => isLegendaryStarter(id) && !covered.includes(id));
-    expect(missing.map(id => SpeciesId[id])).toEqual([]);
-    expect(new Set(covered).size).toBe(covered.length);
+    expect([...covered].sort((x, y) => x - y)).toEqual(missing.sort((x, y) => x - y));
 
     const goals = POKELOCKE_ACHIEVEMENTS.map(({ counter, goal }) => `${counter}:${goal}`);
-    expect(goals.filter((goal, index) => goals.indexOf(goal) !== index)).toEqual([]);
+    expect(new Set(goals).size).toBe(goals.length);
   });
 
-  it("make every legendary take a win in a run with a caught legendary", () => {
-    const easy = POKELOCKE_ACHIEVEMENTS.filter(
-      ({ speciesId, counter }) => isLegendaryStarter(speciesId) && !counter.startsWith("legend-"),
-    );
+  it("all take a win in a run with a caught legendary", () => {
+    const easy = POKELOCKE_ACHIEVEMENTS.filter(({ counter }) => !counter.startsWith("legend-"));
     expect(easy.map(({ description }) => description)).toEqual([]);
   });
 
@@ -87,26 +95,6 @@ describe("Pokelocke achievements", () => {
     expect(missing.map(({ description }) => description)).toEqual([]);
   });
 
-  it("add up catches of a type across runs, counting each route once", () => {
-    const system = createSystem();
-    const first = createSession("first", SpeciesId.MAGIKARP, SpeciesId.TENTACOOL);
-    expect(recordCatches(system, first)).toEqual([]);
-    expect(recordCatches(system, first)).toEqual([]);
-
-    const events = recordCatches(system, createSession("second", SpeciesId.STARYU));
-    expect(events).toMatchObject([{ kind: "achievement", achievement: { speciesId: SpeciesId.POLIWAG } }]);
-    expect(getSource(system, SpeciesId.POLIWAG)).toBe("unlocked");
-  });
-
-  it("reward cleared stages with ordinary species only", () => {
-    const system = createSystem();
-    const session = createSession("stages", SpeciesId.ZAPDOS);
-    expect(clearNode(system, session, "gym-1")).toEqual([]);
-    expect(clearNode(system, session, "gym-3")).toEqual([SpeciesId.RIOLU]);
-    expect(clearNode(system, session, "evil-team")).toEqual([SpeciesId.LARVITAR]);
-    expect(clearNode(system, session, "victory-road")).toEqual([SpeciesId.DRATINI]);
-  });
-
   describe("for legendaries", () => {
     const team = [SpeciesId.CHARIZARD, SpeciesId.ZAPDOS, SpeciesId.GYARADOS];
     const lose = (session: PokelockeSessionData, count: number) => {
@@ -122,10 +110,11 @@ describe("Pokelocke achievements", () => {
 
     it("need one to be caught in the same run", () => {
       const system = createSystem();
-      expect(clearNode(system, createSession("none", SpeciesId.PIDGEY), "champion", team)).toEqual([SpeciesId.BELDUM]);
+      clearNode(system, createSession("none", SpeciesId.PIDGEY), "champion", team);
       const escaped = createSession("escaped", SpeciesId.ZAPDOS);
       escaped.routeCatchLedger[0].caught = false;
-      expect(clearNode(system, escaped, "champion", team)).toEqual([]);
+      clearNode(system, escaped, "champion", team);
+      expect(system.achievementProgress).toEqual({});
     });
 
     it("look at the starter, the losses and the team", () => {
@@ -170,62 +159,100 @@ describe("Pokelocke hidden abilities", () => {
   });
 });
 
-describe("Pokelocke eggs", () => {
-  const catches = [SpeciesId.RATTATA, SpeciesId.PIDGEY, SpeciesId.SPINARAK, SpeciesId.VULPIX, SpeciesId.SHINX];
+describe("Pokelocke catches", () => {
+  it("can be starters for good, legendaries included", () => {
+    const system = createSystem();
+    const first = createSession("first", SpeciesId.RIOLU, SpeciesId.MEWTWO, SpeciesId.BULBASAUR);
+    expect(getSource(system, SpeciesId.MEWTWO)).toBe("locked");
+    expect(recordCatches(system, first)).toEqual([{ kind: "caught", speciesIds: [SpeciesId.RIOLU, SpeciesId.MEWTWO] }]);
+    expect(recordCatches(system, first)).toEqual([]);
+    recordFinishedRun(system, first);
 
-  it(`hatch an ordinary new starter after ${CATCHES_PER_EGG} catches, the same one after a reload`, () => {
-    const hatch = () => {
-      const system = createSystem();
-      const eggs = recordCatches(system, createSession("egg", ...catches)).filter(event => event.kind === "egg");
-      expect(eggs).toHaveLength(1);
-      expect(getSource(system, eggs[0].speciesId)).toBe("unlocked");
-      return eggs[0].speciesId;
-    };
-    const hatchling = hatch();
-    expect(isLegendaryStarter(hatchling)).toBe(false);
-    expect(hatch()).toBe(hatchling);
+    const second = createSession("second", SpeciesId.SHINX);
+    recordCatches(system, second);
+    recordFinishedRun(system, second);
+    for (const speciesId of [SpeciesId.RIOLU, SpeciesId.MEWTWO, SpeciesId.SHINX]) {
+      expect(getSource(system, speciesId)).toBe("caught");
+    }
+    expect(getSource(system, SpeciesId.BULBASAUR)).toBe("base");
   });
 
-  it("can eventually unlock everything that is not an achievement", () => {
+  it("do not count if the Pokemon got away", () => {
     const system = createSystem();
-    const reachable = new Set([
-      ...getEggPool(system),
-      ...defaultStarterSpecies,
-      ...POKELOCKE_ACHIEVEMENTS.map(achievement => achievement.speciesId),
-    ]);
-    expect(getAllStarterSpecies().filter(id => !reachable.has(id))).toEqual([]);
+    const session = createSession("escaped", SpeciesId.RIOLU);
+    session.routeCatchLedger[0].caught = false;
+    expect(recordCatches(system, session)).toEqual([]);
+    expect(getSource(system, SpeciesId.RIOLU)).toBe("locked");
+  });
+
+  it("bring the first form of whatever was caught", () => {
+    expect(getFirstStage(SpeciesId.SALAMENCE)).toBe(SpeciesId.BAGON);
+    expect(getStartersOf(SpeciesId.GYARADOS)).toEqual([SpeciesId.MAGIKARP]);
+    expect(getStartersOf(SpeciesId.RAICHU)).toEqual([SpeciesId.PIKACHU, SpeciesId.PICHU]);
+  });
+
+  it("are read from the Pokedex of an older save, once", () => {
+    const system: PokelockeSystemData = {
+      ...createSystem(),
+      previousRunCaughtFamilies: [SpeciesId.SHINX],
+      permanentStarterUnlocks: [SpeciesId.MEW],
+    };
+    importCaughtStarters(system, {
+      [SpeciesId.SALAMENCE]: { caughtCount: 1 },
+      [SpeciesId.ZAPDOS]: { caughtCount: 2 },
+      [SpeciesId.RIOLU]: { caughtCount: 0 },
+    });
+    expect(getSource(system, SpeciesId.BAGON)).toBe("caught");
+    expect(getSource(system, SpeciesId.ZAPDOS)).toBe("caught");
+    expect(getSource(system, SpeciesId.SHINX)).toBe("caught");
+    expect(getSource(system, SpeciesId.RIOLU)).toBe("locked");
+    // What was unlocked in another way stays that way.
+    expect(getSource(system, SpeciesId.MEW)).toBe("earned");
+
+    importCaughtStarters(system, { [SpeciesId.RIOLU]: { caughtCount: 1 } });
+    expect(getSource(system, SpeciesId.RIOLU)).toBe("locked");
   });
 });
 
-describe("Pokelocke catches of the last run", () => {
-  it("regresses evolved catches to their first form", () => {
-    expect(getStarterForm(SpeciesId.SALAMENCE)).toBe(SpeciesId.BAGON);
-    expect(getStarterForm(SpeciesId.GYARADOS)).toBe(SpeciesId.MAGIKARP);
-  });
+describe("Pokelocke shiny starters", () => {
+  const win = (system: PokelockeSystemData, team: SpeciesId[], nodeId = "champion") => {
+    const session = createSession("shiny");
+    const battle = getPokelockeBattleSequence(session.generatedPlan).findLast(({ node }) => node.id === nodeId)!;
+    return recordClearedNode(system, session, battle, team).filter(({ kind }) => kind === "shiny");
+  };
+  const getWinners = (system: PokelockeSystemData) =>
+    getStarterOptions(system)
+      .filter(({ hasWon }) => hasWon)
+      .map(({ speciesId }) => speciesId);
 
-  it("temporarily unlocks every catch of the last run", () => {
+  it("come from winning with somebody of the same line, once", () => {
     const system = createSystem();
-    recordFinishedRun(system, createSession("run", SpeciesId.GYARADOS, SpeciesId.PIDGEY, SpeciesId.BULBASAUR));
-    expect(getSource(system, SpeciesId.MAGIKARP)).toBe("legacy");
-    expect(getSource(system, SpeciesId.PIDGEY)).toBe("legacy");
-    expect(getSource(system, SpeciesId.BULBASAUR)).toBe("base");
-    expect(system.permanentStarterUnlocks).toEqual([]);
+    expect(win(system, [SpeciesId.LUCARIO], "gym-8")).toEqual([]);
+    expect(getWinners(system)).toEqual([]);
 
-    recordFinishedRun(system, createSession("next", SpeciesId.SHINX));
-    expect(getSource(system, SpeciesId.MAGIKARP)).toBe("locked");
-    expect(getSource(system, SpeciesId.SHINX)).toBe("legacy");
+    const speciesIds = [SpeciesId.RIOLU, SpeciesId.PICHU, SpeciesId.MEWTWO];
+    const team = [SpeciesId.LUCARIO, SpeciesId.RAICHU, SpeciesId.MEWTWO];
+    expect(win(system, team)).toEqual([{ kind: "shiny", speciesIds }]);
+    expect(win(system, team)).toEqual([]);
+    expect(getWinners(system).sort((x, y) => x - y)).toEqual([
+      SpeciesId.PIKACHU,
+      SpeciesId.MEWTWO,
+      SpeciesId.PICHU,
+      SpeciesId.RIOLU,
+    ]);
+    // A win is not a catch.
+    expect(getSource(system, SpeciesId.RIOLU)).toBe("locked");
   });
 });
 
 describe("Pokelocke carry-over bonus", () => {
-  it("goes to every catch of the last run, unlocked or not, but never to a legendary", () => {
+  it("goes to every catch of the last run only, but never to a legendary", () => {
     const system = createSystem();
-    system.permanentStarterUnlocks.push(SpeciesId.VULPIX);
     recordFinishedRun(
       system,
       createSession("run", SpeciesId.CHARIZARD, SpeciesId.NINETALES, SpeciesId.PIDGEY, SpeciesId.MEWTWO),
     );
-    const carried = getStarterOptions(system).filter(({ isCarriedOver }) => isCarriedOver);
+    const carried = getStarterOptions(system).filter(option => option.isCarriedOver);
     expect(carried.map(({ speciesId }) => speciesId).sort((a, b) => a - b)).toEqual([
       SpeciesId.CHARMANDER,
       SpeciesId.PIDGEY,
@@ -233,7 +260,8 @@ describe("Pokelocke carry-over bonus", () => {
     ]);
 
     recordFinishedRun(system, createSession("next", SpeciesId.SHINX));
-    expect(getStarterOptions(system).filter(({ isCarriedOver }) => isCarriedOver)).toHaveLength(1);
+    expect(getStarterOptions(system).filter(option => option.isCarriedOver)).toHaveLength(1);
+    expect(isCarriedOver(system, SpeciesId.PIDGEY)).toBe(false);
   });
 });
 
@@ -250,7 +278,8 @@ describe("Pokelocke starter list", () => {
 
   it("filters by generation, type and name, with the last catches first", () => {
     const system = createSystem();
-    system.previousRunLegacyStarterOptions = [SpeciesId.VULPIX];
+    system.caughtStarters = [SpeciesId.VULPIX];
+    system.previousRunCaughtFamilies = [SpeciesId.VULPIX];
     const options = getStarterOptions(system);
     const names = (changes: Partial<StarterFilters>) =>
       filterStarters(options, { ...filters, ...changes }).map(option => getPokemonSpecies(option.speciesId).name);

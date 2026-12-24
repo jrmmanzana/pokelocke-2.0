@@ -1,7 +1,8 @@
 import { SpeciesId } from "#enums/species-id";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getLegendaryEncounter } from "#pokelocke/content/legendaries";
-import { recordFinishedRun } from "#pokelocke/rules/legacy-starters";
+import { recordCatches } from "#pokelocke/rules/unlocks";
+import { recordPokelockeRouteCatch } from "#pokelocke/run/route-catch-ledger";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
@@ -46,19 +47,16 @@ describe("Pokelocke legendaries", () => {
     expect(roaming.length / SEEDS.length).toBeLessThan(0.8);
   });
 
-  it("does not offer a caught legendary as the next starter", () => {
+  it("can be a starter once caught in the chamber behind the evil team", () => {
     const session = createInitialPokelockeSessionData("starter");
-    for (const [index, familyId] of [SpeciesId.ZAPDOS, SpeciesId.SHINX].entries()) {
-      session.routeCatchLedger.push({ routeNodeId: `route-${index}`, familyId, speciesId: familyId, caught: true });
-    }
+    session.currentNodeId = "legendary";
+    recordPokelockeRouteCatch(session, SpeciesId.ZAPDOS, SpeciesId.ZAPDOS);
     const system: PokelockeSystemData = {
       previousRunCaughtFamilies: [],
-      previousRunLegacyStarterOptions: [],
       permanentStarterUnlocks: [],
       townUpgradeUnlocks: [],
       achievementProgress: {},
     };
-    recordFinishedRun(system, session);
-    expect(system.previousRunLegacyStarterOptions).toEqual([SpeciesId.SHINX]);
+    expect(recordCatches(system, session)).toEqual([{ kind: "caught", speciesIds: [SpeciesId.ZAPDOS] }]);
   });
 });

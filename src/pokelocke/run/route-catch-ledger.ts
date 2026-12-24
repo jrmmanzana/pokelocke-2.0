@@ -10,7 +10,8 @@ import type { PokelockeRouteCatchLedgerEntry, PokelockeSessionData } from "#poke
 export function getCurrentPokelockeRouteNodeId(session: PokelockeSessionData | null | undefined): string | null {
   const currentNodeId = session?.currentNodeId;
 
-  return currentNodeId?.startsWith("route-") ? currentNodeId : null;
+  // The hidden chamber has a legendary Pokemon to catch.
+  return currentNodeId?.startsWith("route-") || currentNodeId === "legendary" ? currentNodeId : null;
 }
 
 export function getPokelockeRouteCatchEntry(
