@@ -4,6 +4,7 @@
   "installCommand": "pnpm install --frozen-lockfile --ignore-scripts",
   "buildCommand": "./scripts/deploy/fetch-submodules.sh && pnpm build:app",
   "outputDirectory": "dist",
+  "build": { "env": { "npm_config_ignore_scripts": "true" } },
   "headers": [
     {
       "source": "/(.*)",
