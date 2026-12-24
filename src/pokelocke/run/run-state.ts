@@ -177,6 +177,8 @@ export interface PokelockeSessionData {
 export interface PokelockeCoopData {
   /** The Pokemon of the friend, whose browser only shows the run. */
   partnerIds: number[];
+  /** Whether the friend is done in this town. */
+  isPartnerReady?: boolean;
 }
 
 export interface PokelockeSystemData {

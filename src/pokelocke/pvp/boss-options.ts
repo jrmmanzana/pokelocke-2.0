@@ -64,12 +64,17 @@ export function createSwitchAsk(id: string, slot: number): BossAsk | null {
 }
 
 /** Messages come from another computer, so never trust that a choice is one of those on offer. */
-export function isLegalChoice({ moves, switches, balls, starter, question }: BossAsk, choice: BossChoice): boolean {
+export function isLegalChoice(
+  { moves, switches, balls, starter, question, menu }: BossAsk,
+  choice: BossChoice,
+): boolean {
   switch (choice.kind) {
     case "switch":
       return switches.includes(choice.pokemonId);
     case "answer":
       return question?.options[choice.index] !== undefined;
+    case "entry":
+      return choice.index === null ? menu?.isRoot === false : !!menu?.tabs[choice.tab]?.entries[choice.index];
     case "ball":
       return !!balls?.some(({ ball }) => ball === choice.ball);
     case "starter":

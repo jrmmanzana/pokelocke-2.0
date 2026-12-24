@@ -14,7 +14,7 @@ import { commandPartnerTurn, createPartnerTurnAsk } from "#pokelocke/coop/partne
 import { createCoopView } from "#pokelocke/pvp/battle-view";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { isInPokelockeBattle, PvpHost } from "#pokelocke/pvp/host";
-import type { BattleView, HostMessage, Question, RoomMode } from "#pokelocke/pvp/protocol";
+import type { BattleView, BossChoice, HostMessage, Menu, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import type { PickedStarter } from "#pokelocke/ui/starter-screen";
 
 /** The browser that runs a game for two. The friend fights on the same side, with their own Pokemon. */
@@ -82,6 +82,15 @@ export class CoopHost extends PvpHost {
       const choice = entry && (await this.waitFor(entry));
       return choice?.kind === "answer" ? choice.index : null;
     };
+  }
+
+  /**
+   * Let the friend pick from a menu, while this player does something else.
+   * @returns Their choice, which is `null` if it was called off, and a way to do that
+   */
+  public openMenu(menu: Menu): { choice: Promise<BossChoice | null>; cancel: () => void } {
+    const entry = this.open(id => ({ id, slot: 1, moves: [], switches: [], menu }))!;
+    return { choice: entry.choice, cancel: () => this.settle(entry, null) };
   }
 
   /** @returns Whether the friend has given this Pokemon something to do */

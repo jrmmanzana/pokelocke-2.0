@@ -260,7 +260,8 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
               : getTypeName(challenge.type);
         const next = peekNextPokelockeBattle(session)?.node;
         const report = next && next.id === challenge?.id ? ` ${describeOpposition(next)}` : "";
-        return `Up ahead: ${challenge?.label ?? "the unknown"}${types && ` (${types})`}.${report}`;
+        const friend = session.coop?.isPartnerReady ? " Your friend is ready!" : "";
+        return `Up ahead: ${challenge?.label ?? "the unknown"}${types && ` (${types})`}.${report}${friend}`;
       }
     }
   }

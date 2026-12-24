@@ -10,6 +10,7 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { COOP_PARTY_SIZE, hasCoopRoom, isCoop, isPartners } from "#pokelocke/coop/owners";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { clearNewMoves, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canMakeUseOf } from "#pokelocke/rules/power-gifts";
 import { depositPokemon, getPartyLimit, hasEgg, loadBoxPokemon, withdrawPokemon } from "#pokelocke/run/living-box";
@@ -62,11 +63,15 @@ async function trainParty(session: PokelockeSessionData): Promise<TownVisitResul
 }
 
 /**
- * Queue up everything it takes to bring the whole party to the level cap.
+ * Queue up everything it takes to bring the party to the level cap.
+ * @param filter - Who should train. Everybody by default
  * @returns Whether anyone needed it. If so, the town has to make way
  */
-export function startTraining({ currentLevelCap }: PokelockeSessionData): boolean {
-  const trainees = globalScene.getPlayerParty().filter(pokemon => pokemon.level < currentLevelCap);
+export function startTraining(
+  { currentLevelCap }: PokelockeSessionData,
+  filter: (pokemon: PlayerPokemon) => boolean = () => true,
+): boolean {
+  const trainees = globalScene.getPlayerParty().filter(pokemon => pokemon.level < currentLevelCap && filter(pokemon));
   for (const pokemon of trainees) {
     levelUp(pokemon, currentLevelCap);
   }
@@ -103,6 +108,10 @@ async function managePartyMember(
   screen: BoxScreen,
 ): Promise<TownVisitResult> {
   const party = globalScene.getPlayerParty();
+  if (isUpToFriend(session, pokemon)) {
+    await showSummary(pokemon, party);
+    return "stay";
+  }
   const newMoves = getNewMoves(session, pokemon.id).length;
   // An evolution that was stopped before can be caught up on, even at the level cap.
   const evolution = pokemon.getEvolution();
@@ -159,18 +168,26 @@ async function managePartyMember(
 }
 
 /** Its item goes back to the bag, so that it is never stranded in the box. */
-function deposit(session: PokelockeSessionData, pokemon: PlayerPokemon): void {
+export function deposit(session: PokelockeSessionData, pokemon: PlayerPokemon): void {
   unequipPokelockeHeldItem(session, pokemon.id);
   depositPokemon(session, pokemon);
 }
 
 /** Trade places between a party member and a boxed Pokemon. */
-async function swapWithBox(session: PokelockeSessionData, partyIndex: number, boxIndex: number): Promise<void> {
+export async function swapWithBox(
+  session: PokelockeSessionData,
+  outgoing: PlayerPokemon,
+  boxIndex: number,
+): Promise<void> {
   const party = globalScene.getPlayerParty();
+  const entry = session.livingBox[boxIndex];
   const incoming = await loadBoxPokemon(session, boxIndex);
-  deposit(session, party[partyIndex]);
+  // A friend may have changed something in the meantime.
+  const partyIndex = party.indexOf(outgoing);
+  deposit(session, outgoing);
   // It was just added at the end of the box.
-  session.livingBox[boxIndex] = session.livingBox.pop()!;
+  const newest = session.livingBox.pop()!;
+  session.livingBox[session.livingBox.indexOf(entry)] = newest;
   party.splice(partyIndex, 0, incoming);
 }
 
@@ -182,6 +199,12 @@ export async function movePokemon(session: PokelockeSessionData, from: BoxPlace,
     return;
   }
 
+  const entrants = [from, to].map(({ kind, index }) => (kind === "party" ? party : session.livingBox)[index]);
+  if (entrants.some(entrant => entrant && isUpToFriend(session, entrant))) {
+    await say("That is up to your friend.");
+    return;
+  }
+
   const [partyIndex, boxIndex] = from.kind === "party" ? [from.index, to.index] : [to.index, from.index];
   const isSwap = partyIndex < party.length && boxIndex < session.livingBox.length;
   const problem = getCoopProblem(session, party[partyIndex], from.kind === "box" || isSwap ? boxIndex : null);
@@ -190,7 +213,7 @@ export async function movePokemon(session: PokelockeSessionData, from: BoxPlace,
     return;
   }
   if (isSwap) {
-    return swapWithBox(session, partyIndex, boxIndex);
+    return swapWithBox(session, party[partyIndex], boxIndex);
   }
   if (from.kind === "box" && party.length >= getPartyLimit(session)) {
     await say("The egg takes up the last place in your party.");
@@ -209,7 +232,7 @@ export async function movePokemon(session: PokelockeSessionData, from: BoxPlace,
  * @param boxIndex - Who comes out of the box, if anybody
  * @returns What speaks against it, or `null`
  */
-function getCoopProblem(
+export function getCoopProblem(
   session: PokelockeSessionData,
   outgoing: PlayerPokemon | undefined,
   boxIndex: number | null,
@@ -242,12 +265,24 @@ function reorder<T>(list: T[], from: number, to: number): void {
   }
 }
 
-async function manageBoxed(session: PokelockeSessionData, index: number, screen: BoxScreen): Promise<void> {
+/** Whether a friend looks after this Pokemon. While they are away, whoever runs the game does. */
+function isUpToFriend(session: PokelockeSessionData, pokemon: { id: number }): boolean {
+  return isPartners(pokemon, session) && !!getPvpHost()?.isGuestHere;
+}
+
+async function manageBoxed(session: PokelockeSessionData, boxIndex: number, screen: BoxScreen): Promise<void> {
+  const boxed = session.livingBox[boxIndex];
+  if (isUpToFriend(session, boxed)) {
+    const pokemon = await loadBoxPokemon(session, boxIndex);
+    await showSummary(pokemon);
+    pokemon.destroy();
+    return;
+  }
   const isPartyFull = isCoop(session)
-    ? !hasCoopRoom(session, isPartners(session.livingBox[index], session))
+    ? !hasCoopRoom(session, isPartners(boxed, session))
     : globalScene.getPlayerParty().length >= getPartyLimit(session);
   const action = await pickOption<"withdraw" | "move" | "summary" | "rename" | "back">(
-    `What about ${getSavedName(session.livingBox[index])}?`,
+    `What about ${getSavedName(boxed)}?`,
     [
       { label: isPartyFull ? "Swap into party" : "Add to party", value: "withdraw" },
       { label: "Swap place", value: "move" },
@@ -257,6 +292,8 @@ async function manageBoxed(session: PokelockeSessionData, index: number, screen:
     ],
   );
 
+  // A friend may have changed something in the meantime.
+  const index = session.livingBox.indexOf(boxed);
   if (action === "summary") {
     const pokemon = await loadBoxPokemon(session, index);
     await showSummary(pokemon);
@@ -271,11 +308,11 @@ async function manageBoxed(session: PokelockeSessionData, index: number, screen:
       if (!outgoing || outgoing === "nobody") {
         return;
       }
-      const problem = getCoopProblem(session, outgoing, index);
+      const problem = getCoopProblem(session, outgoing, session.livingBox.indexOf(boxed));
       if (problem) {
         return say(problem);
       }
-      return swapWithBox(session, globalScene.getPlayerParty().indexOf(outgoing), index);
+      return swapWithBox(session, outgoing, session.livingBox.indexOf(boxed));
     }
     await withdrawPokemon(session, index);
   }

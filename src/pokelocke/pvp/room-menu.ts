@@ -16,6 +16,7 @@ import { cleanRoomCode } from "#pokelocke/pvp/link";
 import type { BossAsk, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
+import { ListScreen } from "#pokelocke/ui/list-screen";
 import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
 import { StarterScreen } from "#pokelocke/ui/starter-screen";
 
@@ -128,20 +129,73 @@ export async function joinRoom(code: string): Promise<void> {
       await answerQuestion(guest, ask, ask.question);
       continue;
     }
+    if (ask?.menu) {
+      if ((await browseMenus(guest)) === "stay" || !(await confirmChoice(LEAVE_WARNING))) {
+        continue;
+      }
+      break;
+    }
     await screen.ask();
     if (guest.asks[0] && hasOwnScreen(guest.asks[0])) {
       continue;
     }
-    const warning =
-      guest.mode === "coop"
-        ? "Leave the room? Your friend can play for you."
-        : "Leave the room? The computer can take over.";
+    const warning = guest.mode === "coop" ? LEAVE_WARNING : "Leave the room? The computer can take over.";
     if (guest.problem || (await confirmChoice(warning))) {
       break;
     }
   }
   guest.close();
   window.location.assign(window.location.pathname);
+}
+
+const LEAVE_WARNING = "Leave the room? Your friend can play for you.";
+/** How long a menu stays on screen for the next one to take its place. */
+const NEXT_MENU_MS = 1500;
+
+/**
+ * Look after the own team in town, one menu after the other.
+ * @returns `"leave"` if the player backed out of the first menu
+ */
+async function browseMenus(guest: PvpGuest): Promise<"stay" | "leave"> {
+  let last: ListScreen<number> | null = null;
+  let result: "stay" | "leave" = "stay";
+  while (guest.asks[0]?.menu) {
+    const ask = guest.asks[0];
+    const { title, isRoot, tab, tabs, portrait } = guest.asks[0].menu;
+    const screen: ListScreen<number> = new ListScreen<number>({
+      name: "friend-town",
+      title,
+      color: 0x2c6888,
+      ...(portrait ? { portrait } : {}),
+      tabs: tabs.map(({ entries, ...rest }) => ({
+        ...rest,
+        entries: () => entries.map((entry, value) => ({ ...entry, value })),
+      })),
+    }).openTab(tab);
+    const watch = window.setInterval(() => {
+      if (!guest.asks.includes(ask)) {
+        screen.dismiss();
+      }
+    }, 200);
+    const answer = screen.ask();
+    last?.close();
+    last = screen;
+    const index = await answer;
+    window.clearInterval(watch);
+    if (guest.asks.includes(ask)) {
+      if (index === null && isRoot) {
+        result = "leave";
+        break;
+      }
+      guest.choose(ask, { kind: "entry", tab: screen.openedTab, index });
+    }
+    const end = Date.now() + NEXT_MENU_MS;
+    while (guest.asks.length === 0 && Date.now() < end) {
+      await new Promise(resolve => window.setTimeout(resolve, 30));
+    }
+  }
+  last?.close();
+  return result;
 }
 
 /** Somebody on the road wants to know something from both players. */

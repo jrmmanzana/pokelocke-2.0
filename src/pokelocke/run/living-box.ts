@@ -48,8 +48,10 @@ export function depositPokemon(session: PokelockeSessionData, pokemon: PlayerPok
 
 /** Move a boxed Pokemon into the party. */
 export async function withdrawPokemon(session: PokelockeSessionData, boxIndex: number): Promise<PlayerPokemon> {
+  const entry = session.livingBox[boxIndex];
   const pokemon = await loadBoxPokemon(session, boxIndex);
-  session.livingBox.splice(boxIndex, 1);
+  // A friend may have changed something in the meantime.
+  session.livingBox.splice(session.livingBox.indexOf(entry), 1);
   globalScene.getPlayerParty().push(pokemon);
   return pokemon;
 }

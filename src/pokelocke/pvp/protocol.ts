@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 6;
+export const PVP_VERSION = 7;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -123,6 +123,42 @@ export interface Answer {
   icon?: string;
 }
 
+/** Something to do in town, for a friend on the same side. */
+export interface Menu {
+  title: string;
+  /** Whether there is no menu to go back to from here. */
+  isRoot: boolean;
+  /** Which tab is open at first. */
+  tab: number;
+  tabs: MenuTab[];
+  /** Who all of this is about, if it is about somebody. */
+  portrait?: SpeciesView;
+}
+
+export interface MenuTab {
+  name: string;
+  /** Frame in the `items` atlas. */
+  icon: string;
+  /** Shown instead of a list without entries. */
+  empty: string;
+  entries: MenuEntry[];
+}
+
+export interface SpeciesView {
+  id: SpeciesId;
+  look: { female: boolean; formIndex: number; shiny: boolean; variant: number };
+}
+
+export interface MenuEntry {
+  label: string;
+  description: string;
+  detail?: string;
+  /** Frame in the `items` atlas. */
+  icon?: string;
+  species?: SpeciesView;
+  dimmed?: boolean;
+}
+
 /** A decision of the boss player. */
 export interface BossAsk {
   id: string;
@@ -138,6 +174,8 @@ export interface BossAsk {
   starter?: { taken: SpeciesId | null };
   /** Set if this is what somebody on the road wants to know. */
   question?: Question;
+  /** Set if this is about what to do in town. */
+  menu?: Menu;
 }
 
 export type BossChoice =
@@ -145,6 +183,8 @@ export type BossChoice =
   | { kind: "switch"; pokemonId: number }
   | { kind: "ball"; ball: PokeballType }
   | { kind: "answer"; index: number }
+  /** An entry of a menu, or `null` to go back. */
+  | { kind: "entry"; tab: number; index: number | null }
   | { kind: "starter"; speciesId: SpeciesId; abilityIndex: number };
 
 /** Somebody on a team that the boss player puts together. */

@@ -85,6 +85,12 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
   }
 
   /** Pick a Pokemon up, so that the next place chosen is where it goes. */
+  /** Places may have moved, so whoever was picked up is put down again. */
+  public override onTeamChange(): void {
+    this.held = null;
+    this.refresh();
+  }
+
   public pickUp(place: BoxPlace): void {
     this.held = place;
   }

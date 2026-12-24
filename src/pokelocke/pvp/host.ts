@@ -257,7 +257,7 @@ export class PvpHost {
     return entry;
   }
 
-  private settle(entry: OpenAsk, choice: BossChoice | null): void {
+  protected settle(entry: OpenAsk, choice: BossChoice | null): void {
     this.asks = this.asks.filter(other => other !== entry);
     this.send({ t: "taken", id: entry.ask.id });
     entry.resolve(choice);

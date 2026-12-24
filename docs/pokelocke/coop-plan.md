@@ -96,7 +96,10 @@ The rooms, the relay, the animations and the choices are the same code.
 2. A whole run of double battles: teams for trainers, wild Pokemon for both (**built** on 2026-12-24: a starter each, a wild
    Pokemon and a catch each, 3 places each, a second Pokemon for lone opponents. Legendary Pokemon come alone, and either
    player can catch them. Towns, items, level-ups and people on the road are still up to whoever runs the game)
-3. Party and box for two
-4. Towns for two: ready, bags, purses, trading, shop
+3. Party and box for two (**built** on 2026-12-24: while whoever runs the game is in town, the friend has menus of their own for
+   their team, box, held items and moves, and says when they are ready. Each looks after their own Pokemon only; while the friend
+   is away, the other player can do it. The friend's team trains to the level cap on arrival and before leaving, because
+   training interrupts the visit. The bag is still shared)
+4. Towns for two: bags, purses, trading, shop
 5. Rewards, joint and separate encounters
 6. Balance

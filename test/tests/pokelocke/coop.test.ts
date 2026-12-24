@@ -18,6 +18,7 @@ import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { pickFork } from "#pokelocke/coop/fork";
 import { addSecondOpponent } from "#pokelocke/coop/opponents";
 import { getBattleOrder, getReplacements, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
+import { closePartnerTown, isPartnerBusy, openPartnerTown } from "#pokelocke/coop/partner-town";
 import { createBattleOffer, createDuels, pickGreatPrizes } from "#pokelocke/encounters/battle-offers";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { isLegalChoice } from "#pokelocke/pvp/boss-options";
@@ -25,6 +26,7 @@ import { PvpGuest } from "#pokelocke/pvp/guest";
 import type { OpenLink, PvpListener } from "#pokelocke/pvp/link";
 import type { BossAsk, BossChoice, PvpMessage } from "#pokelocke/pvp/protocol";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
+import { addTaughtMove } from "#pokelocke/rules/move-pool";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
@@ -303,6 +305,82 @@ describe("Pokelocke co-op", () => {
     const options = [{ label: "Stick together" }, { label: "Split up" }];
     const getAnswer = getCoopHost()!.askQuestion({ speaker: "Hiker", sprites: ["hiker"], text: "Well?", options });
     expect(await getAnswer()).toBe(1);
+  });
+
+  /** The turn that the battle began with is still waiting as well. */
+  const getMenu = () => guest!.asks.find(({ menu }) => menu)?.menu;
+
+  /** Walk through the menus of the friend's town by the names of their entries. */
+  async function visitTown(...path: string[]) {
+    const steps = [...path];
+    const seen = new Set<string>();
+    await start(({ id, menu }) => {
+      if (!menu || seen.has(id) || steps.length === 0) {
+        return null;
+      }
+      seen.add(id);
+      const label = steps.shift()!;
+      for (const [tab, { entries }] of menu.tabs.entries()) {
+        const index = entries.findIndex(entry => entry.label === label);
+        if (index >= 0) {
+          return { kind: "entry", tab, index };
+        }
+      }
+      throw new Error(`No ${label} in ${JSON.stringify(menu.tabs.map(({ entries }) => entries.map(e => e.label)))}`);
+    });
+    const { scene } = game;
+    const session = scene.pokelocke!;
+    vi.spyOn(scene.phaseManager, "getCurrentPhase").mockReturnValue({ phaseName: "PokelockeTownPhase" } as never);
+    return {
+      session,
+      party: scene.getPlayerParty(),
+      go: async () => {
+        openPartnerTown(session);
+        await vi.waitFor(() => expect(steps).toEqual([]));
+        // The last step ends with the first menu coming back.
+        await vi.waitFor(() => expect(getMenu()?.isRoot).toBe(true));
+      },
+    };
+  }
+
+  it("lets the friend change their own team in town", async () => {
+    const { session, party, go } = await visitTown("Pikachu", "Make lead", "Gengar", "Send to box");
+    const [snorlax, gengar, lapras, pikachu] = party;
+    await go();
+    expect(party).toEqual([snorlax, pikachu, lapras]);
+    expect(session.livingBox.map(({ id }) => id)).toEqual([gengar.id]);
+    expect(isPartners(gengar, session)).toBe(true);
+    // Only their own Pokemon are on offer, and the last one stays.
+    const [team, box] = getMenu()!.tabs;
+    expect(team.entries.map(({ label }) => label)).toEqual(["Pikachu", "Ready to head out"]);
+    expect(box.entries.map(({ label }) => label)).toEqual(["Gengar"]);
+    closePartnerTown();
+  });
+
+  it("lets the friend hand out held items and swap moves", async () => {
+    const { session, party, go } = await visitTown("Leftovers", "Gengar", "Pikachu", "Moves", "Thunderbolt", "Splash");
+    const [, gengar, , pikachu] = party;
+    // The moves of tests are written anew whenever somebody reads them.
+    const setMove = vi.spyOn(pikachu, "setMove");
+    addTaughtMove(pikachu, MoveId.THUNDERBOLT);
+    addPokelockeBagItem(session, "leftovers", 1);
+    await go();
+    expect(session.heldItemSlots).toEqual([{ pokemonId: gengar.id, itemId: "leftovers" }]);
+    expect(session.bag.some(({ itemId }) => itemId === "leftovers")).toBe(false);
+    expect(setMove).toHaveBeenCalledWith(0, MoveId.THUNDERBOLT);
+    closePartnerTown();
+  });
+
+  it("knows whether the friend is ready to leave town", async () => {
+    const { session, go } = await visitTown("Ready to head out");
+    await go();
+    expect(session.coop!.isPartnerReady).toBe(true);
+    expect(isPartnerBusy()).toBe(false);
+    closePartnerTown();
+    await vi.waitFor(() => expect(getMenu()).toBeUndefined());
+    openPartnerTown(session);
+    expect(isPartnerBusy()).toBe(true);
+    closePartnerTown();
   });
 
   it("gives lone opponents a second Pokemon, the same one every time", () => {

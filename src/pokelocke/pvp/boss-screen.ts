@@ -319,8 +319,8 @@ export class BossScreen extends OfficeScreen {
 }
 
 /** Whether a decision is made on another screen than this one. */
-export function hasOwnScreen({ starter, question }: BossAsk): boolean {
-  return !!starter || !!question;
+export function hasOwnScreen({ starter, question, menu }: BossAsk): boolean {
+  return !!starter || !!question || !!menu;
 }
 
 function getHint(type: PokemonType, foe: FoeView): string {
