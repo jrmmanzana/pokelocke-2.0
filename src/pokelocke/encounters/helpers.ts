@@ -6,8 +6,15 @@
 
 import { globalScene } from "#app/global-scene";
 import { allAbilities } from "#data/data-lists";
-import { SpeciesId } from "#enums/species-id";
-import { evolveTo, getTeamLevel, joinTeam, pickGiftPokemon } from "#pokelocke/encounters/gift-pokemon";
+import { findFirstPokemon, getImpression } from "#pokelocke/encounters/first-pokemon";
+import {
+  draftGiftPokemon,
+  evolveTo,
+  getTeamLevel,
+  joinTeam,
+  pickGiftPokemon,
+} from "#pokelocke/encounters/gift-pokemon";
+import { CONDOLENCES, OFFERS, PROFESSOR_NAME, pickLine, SECOND_LOOKS } from "#pokelocke/encounters/lines";
 import { countLiving } from "#pokelocke/run/living-box";
 import { PokelockeNodeKind, type PokelockeNodePlan, type PokelockeStepPlan } from "#pokelocke/run/run-node";
 import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -21,16 +28,13 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 /** With this many living Pokemon or fewer, the player gets one more. */
 const FEW_POKEMON = 3;
-/** They cannot attack before level 15, so nobody has to face the first routes with just one of them. */
-const HELPLESS_STARTERS: readonly SpeciesId[] = [SpeciesId.MAGIKARP, SpeciesId.FEEBAS];
-
 export const PROFESSOR_SPRITE = "scientist_m";
 
-export function isHelpless(speciesId: SpeciesId): boolean {
-  return HELPLESS_STARTERS.includes(speciesId);
-}
-
-/** Let the player pick one of three Pokemon, one of which is good against the next gym. */
+/**
+ * Let the player pick one of three Pokemon.
+ * @param isEvolved - Whether they come from somebody who trains them. One of those is good against the next gym.
+ *   Otherwise they are a draft that depends on how strong the first Pokemon of the player is.
+ */
 export async function offerPokemon(
   session: PokelockeSessionData,
   screen: EncounterScreen,
@@ -41,9 +45,10 @@ export async function offerPokemon(
   const gym = getNextChallenge(session)!;
   const level = getTeamLevel();
   const picker = new SeededPicker(`${session.runSeed}-${gym.id}-gift`);
-  const candidates = pickGiftPokemon(picker, session.caughtFamilies, gym.type!, gym.levelCap, speciesId =>
-    isEvolved ? evolveTo(speciesId, level) : speciesId,
-  );
+  const owned = session.caughtFamilies;
+  const candidates = isEvolved
+    ? pickGiftPokemon(picker, owned, gym.type!, gym.levelCap, speciesId => evolveTo(speciesId, level))
+    : draftGiftPokemon(picker, owned, owned[0], gym.levelCap);
   const speciesId = await screen.pick(
     "Which one would you like?",
     candidates.map(candidate => {
@@ -66,16 +71,21 @@ export async function offerPokemon(
 
 /** The professor catches up before gym 1. */
 export async function meetProfessor(session: PokelockeSessionData): Promise<void> {
-  const type = getTypeName(getNextChallenge(session)!.type!);
+  const { speciesId, name, where } = findFirstPokemon(session);
+  const comments = {
+    party: SECOND_LOOKS[getImpression(speciesId)],
+    away: SECOND_LOOKS[getImpression(speciesId)],
+    dead: CONDOLENCES,
+    gone: SECOND_LOOKS.ordinary,
+  }[where];
+  const comment = pickLine("second-look", comments, where === "gone" ? {} : { S: name });
+  const offer = pickLine("offer", OFFERS, { T: getTypeName(getNextChallenge(session)!.type!) });
   await withScreen(
-    () => EncounterScreen.open("Professor", PROFESSOR_SPRITE),
-    screen =>
-      offerPokemon(
-        session,
-        screen,
-        `Phew, caught you! The gym ahead uses ${type} types. Take one of these along!`,
-        false,
-      ),
+    () => EncounterScreen.open(PROFESSOR_NAME, PROFESSOR_SPRITE),
+    async screen => {
+      await screen.talk(comment);
+      await offerPokemon(session, screen, offer, false);
+    },
   );
 }
 

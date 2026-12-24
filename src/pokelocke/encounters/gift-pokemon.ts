@@ -14,6 +14,7 @@ import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
+import { getFinalForm } from "#pokelocke/content/species-pools";
 import { getAllStarterSpecies, isLegendaryStarter } from "#pokelocke/rules/unlocks";
 import { hasPartyRoom } from "#pokelocke/run/living-box";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -23,6 +24,16 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 const MAX_MOVES = 4;
 const GIFTS = 3;
+
+/** A species this far from the average, in base stat total, is clearly weak or strong. */
+const TOTAL_SPREAD = 45;
+const MAX_STRENGTH = 1.6;
+/** How much a first Pokemon matters for what the professor has left. Strong ones go much further from the average. */
+const LEAN_IF_WEAK = 0.8;
+const LEAN_IF_STRONG = 0.35;
+const MAX_LEAN = 1.2;
+const ROLLS = 1_000_000;
+let averageTotal: number | undefined;
 
 /** Every species in its first form that somebody could give away: nothing legendary, no Ultra Beasts, no Paradox Pokemon. */
 export function getGiftPool(owned: readonly SpeciesId[]): SpeciesId[] {
@@ -82,6 +93,50 @@ export function pickGiftPokemon(
     }
   }
   return picker.pickUnique(gifts, gifts.length);
+}
+
+/**
+ * How far a species, fully evolved, is from an ordinary one that nobody would call legendary.
+ * @returns 0 for an average one, about -1 for a weak and 1 for a strong one
+ */
+export function rateStrength(speciesId: SpeciesId): number {
+  averageTotal ??= getAverage(getGiftPool([]).map(id => getFinalForm(id).baseTotal));
+  return (getFinalForm(speciesId).baseTotal - averageTotal) / TOTAL_SPREAD;
+}
+
+/**
+ * Three Pokemon to choose one from, at random. The weaker the player's first Pokemon is once it has evolved,
+ * the likelier are strong ones, and the other way around. Nobody is ever out of the question.
+ * @param level - They all have an attack by this level
+ */
+export function draftGiftPokemon(
+  picker: SeededPicker,
+  owned: readonly SpeciesId[],
+  starter: SpeciesId,
+  level: number,
+): SpeciesId[] {
+  const strength = rateStrength(starter);
+  const lean = Math.max(-strength * (strength < 0 ? LEAN_IF_WEAK : LEAN_IF_STRONG), -MAX_LEAN);
+  const pool = getGiftPool(owned)
+    .filter(speciesId => getAttackTypes(speciesId, level).length > 0)
+    .map(speciesId => ({ speciesId, weight: Math.exp(lean * clampStrength(speciesId)) }));
+  const gifts: SpeciesId[] = [];
+  while (gifts.length < GIFTS && pool.length > 0) {
+    const total = pool.reduce((sum, { weight }) => sum + weight, 0);
+    let roll = (picker.nextInt(ROLLS) / ROLLS) * total;
+    const index = pool.findIndex(({ weight }) => (roll -= weight) < 0);
+    gifts.push(pool.splice(index, 1)[0].speciesId);
+  }
+  return gifts;
+}
+
+/** The weakest and the strongest count no more than others like them, so that the same few do not keep coming up. */
+function clampStrength(speciesId: SpeciesId): number {
+  return Math.min(Math.max(rateStrength(speciesId), -MAX_STRENGTH), MAX_STRENGTH);
+}
+
+function getAverage(values: readonly number[]): number {
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 /** What a species has become by a level, if nobody stops it from evolving. */

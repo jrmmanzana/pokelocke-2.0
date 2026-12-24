@@ -133,10 +133,18 @@ Finn or Ivy shows up three times (`addRival` in `run-generator.ts`), and always 
 2. On the last route between gyms 3 and 4, in place of a trainer: four Pokemon, a playstyle and the AI of a boss.
 3. At the end of Victory Road, with a town right after: six Pokemon, three of them from the second battle and three new ones.
 
-The rival heals the party before the second and third battle (`encounters/rival.ts`), and gives an item after them. The lines are
-Pokelocke's own; the ones of classic mode tell a different story. Runs from before have no rival.
+The rival heals the party before the second and third battle (`encounters/rival.ts`), and gives an item after them. Runs from
+before have no rival.
 
-A new run opens with the professor (`welcome` in `encounters/intro.ts`), who explains the rules to those who want to hear them.
+### Dialogue
+
+A new run opens with Professor Sean (`welcome` in `encounters/intro.ts`), who explains the rules to those who want to hear them,
+and has something to say about the first Pokemon right after it is picked and again before gym 1.
+
+Everything that the professor, the rival and the Champion say is in `encounters/lines.ts`. `pickLine` picks at random, but never
+what was said at that moment of the last run (`lastLines`). `{S}` and `{R}` stand for the first Pokemon of the player and the
+rival, and a line is left out if that Pokemon is not there. Lines that are only true under some condition have a list or a
+constant of their own. The lines of classic mode are not used for the rival and before the Champion's battle.
 
 ### Double battles
 
@@ -229,9 +237,12 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - About 60% of encounters are trainers who show the size of their team, the exact prize and the money, and can be turned
   down. The rest are people (`encounters/encounter-plan.ts`). Nobody shows up twice in a row, or when they would be of no
   use. Practice has none.
-- The end of route 2 is always the professor, with three Pokemon to pick one from. One of them has a super effective attack of its
-  own type against gym 1 by the level cap. With Magikarp or Feebas as the starter, this happens at the start of the run.
-- With three or fewer living Pokemon before gym 2 or later, a breeder makes the same offer against that gym, once per run.
+- The end of route 2 is always Professor Sean, with three Pokemon to pick one from. It is a random draft from about 440
+  species (`draftGiftPokemon`). The first Pokemon of the player only changes the odds, by its base stat total once fully
+  evolved: a weak one makes strong gifts likelier, a strong or legendary one the opposite. No type is guaranteed. With
+  Magikarp or Feebas as the starter, this happens at the start of the run.
+- With three or fewer living Pokemon before gym 2 or later, a breeder offers three as well, one of them good against that gym,
+  once per run.
   The box and a Pokemon that is lent out count as living, an egg does not.
 - One or two people per run ask for a favor, one at a time (`encounters/favors.ts`): lending a Pokemon until after the gym for
   a strong move, keeping an egg in the party until then, Super Potions for a rare held item, or money for an evolution

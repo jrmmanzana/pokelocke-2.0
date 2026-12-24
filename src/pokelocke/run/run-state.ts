@@ -193,6 +193,10 @@ export interface PokelockeSystemData {
   achievementProgress: Record<string, number>;
   /** Starters that won a run, and can begin the next with their hidden ability. */
   hiddenAbilityUnlocks?: SpeciesId[];
+  /** The first Pokemon of the last run. */
+  lastStarter?: SpeciesId;
+  /** What people said last at each moment, so that they say something else the next time. */
+  lastLines?: Record<string, string>;
   /** Whether the professor has explained the rules in full, which happens on the first run only. */
   knowsRules?: boolean;
   /** Whether towns heal the party on arrival. On unless the player turned it off. */

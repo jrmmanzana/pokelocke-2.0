@@ -146,6 +146,7 @@ describe("Pokelocke road encounters in the game", () => {
 
   it("gives a starter at the level of the team, or puts it in the box", async () => {
     addMember(SpeciesId.PIDGEY, 9);
+    session.caughtFamilies.push(SpeciesId.PIDGEY);
     await meet("professor", 1);
     const party = game.scene.getPlayerParty();
     expect(party).toHaveLength(2);

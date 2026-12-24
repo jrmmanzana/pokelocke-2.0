@@ -1,12 +1,18 @@
 import { defaultStarterSpecies } from "#app/constants";
+import { globalScene } from "#app/global-scene";
 import { PokemonType } from "#enums/pokemon-type";
 import { SpeciesId } from "#enums/species-id";
 import { TrainerSlot } from "#enums/trainer-slot";
 import { TrainerType } from "#enums/trainer-type";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
-import { getRivalParting, meetRival } from "#pokelocke/encounters/rival";
+import { getRivalCheer, getRivalParting, meetRival } from "#pokelocke/encounters/rival";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
-import { createPlannedEnemy, createPlannedTrainer, hasCompetitiveSet } from "#pokelocke/run/battle-setup";
+import {
+  createPlannedEnemy,
+  createPlannedTrainer,
+  getPlannedSpecies,
+  hasCompetitiveSet,
+} from "#pokelocke/run/battle-setup";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
@@ -90,6 +96,27 @@ describe("Pokelocke rival", () => {
     expect(sets.map(({ length }) => length)).toEqual([0, 1, 6]);
   });
 
+  it("calls the ace by the name that it has in the battle", async () => {
+    const game = new GameManager(phaserGame);
+    await game.classicMode.startBattle(SpeciesId.SNORLAX);
+    game.scene.gameMode.isNuzlockeRoguelite = true;
+    for (const seed of SEEDS) {
+      game.scene.pokelocke = createInitialPokelockeSessionData(seed);
+      for (const battle of getRivals(seed)) {
+        const ace = battle.step.opponent!.team.length - 1;
+        expect(getPlannedSpecies(battle, ace).name).toBe(createPlannedEnemy(battle, ace).species.name);
+      }
+    }
+  });
+
+  it("cheers after winning the first battle only", () => {
+    new GameManager(phaserGame).scene.pokelocke = createInitialPokelockeSessionData("alpha");
+    globalScene.pokelocke!.caughtFamilies.push(SpeciesId.BULBASAUR);
+    const [first, second, last] = getRivals("alpha").map(getRivalCheer);
+    expect(first).toMatch(/^(Finn|Ivy): .+/);
+    expect([second, last]).toEqual([null, null]);
+  });
+
   it("gives an item, except in the first battle", () => {
     const session = createInitialPokelockeSessionData("alpha");
     const finds = getPokelockeBattleSequence(session.generatedPlan)
@@ -104,14 +131,17 @@ describe("Pokelocke rival", () => {
     vi.spyOn(EncounterScreen, "open").mockResolvedValue(screen as unknown as EncounterScreen);
     await game.classicMode.startBattle(SpeciesId.BULBASAUR);
     game.scene.gameMode.isNuzlockeRoguelite = true;
-    for (const { step } of getRivals("alpha")) {
-      await meetRival(step);
+    game.scene.pokelocke = createInitialPokelockeSessionData("alpha");
+    game.scene.pokelocke.caughtFamilies.push(SpeciesId.BULBASAUR);
+    for (const battle of getRivals("alpha")) {
+      const { step } = battle;
+      await meetRival(battle);
       const trainer = createPlannedTrainer(step.opponent!);
       const [name, sprite] = vi.mocked(EncounterScreen.open).mock.lastCall!;
       expect(["Finn", "Ivy"]).toContain(name);
       expect(sprite).toBe(name === "Ivy" ? "rival_f" : "rival_m");
       expect(trainer.getName(TrainerSlot.NONE)).toBe(name);
-      expect(getRivalParting(step)).toMatch(new RegExp(`^${name}: .+`));
+      expect(getRivalParting(battle)).toMatch(new RegExp(`^${name}: .+`));
       expect([trainer.getEncounterMessages(), trainer.getVictoryMessages()]).toEqual([[], []]);
       expect(TrainerType[step.opponent!.trainerType]).toMatch(/^RIVAL/);
     }

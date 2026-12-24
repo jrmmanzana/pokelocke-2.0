@@ -78,7 +78,10 @@ export class PokelockeStarterPhase extends Phase {
     globalScene.pokelocke = session;
     globalScene.money = globalScene.gameMode.getStartingMoney();
 
-    const isFromLastRun = isCarriedOver(globalScene.gameData.pokelocke, picked.speciesId);
+    const system = globalScene.gameData.pokelocke;
+    const isFromLastRun = isCarriedOver(system, picked.speciesId);
+    const isSameAgain = system.lastStarter === picked.speciesId;
+    system.lastStarter = picked.speciesId;
     const starter = await this.addStarter(session, picked, isFromLastRun);
     if (partners) {
       const { id } = await this.addStarter(session, partners, false);
@@ -90,7 +93,7 @@ export class PokelockeStarterPhase extends Phase {
     globalScene.sessionPlayTime = 0;
     globalScene.lastSavePlayTime = 0;
     globalScene.playBgm();
-    await seeOff(session, starter, isFromLastRun);
+    await seeOff(session, starter, isFromLastRun, isSameAgain);
     globalScene.phaseManager.pushNew("PokelockeTransitionPhase");
     this.end();
   }

@@ -28,8 +28,9 @@ import { PokemonMove } from "#moves/pokemon-move";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
 import { getFinalForm } from "#pokelocke/content/species-pools";
+import { isHelpless } from "#pokelocke/encounters/first-pokemon";
 import { isCounter } from "#pokelocke/encounters/gift-pokemon";
-import { isHelpless, needsBreeder, offerPokemon } from "#pokelocke/encounters/helpers";
+import { needsBreeder, offerPokemon } from "#pokelocke/encounters/helpers";
 import {
   addPokelockeBagItem,
   equipPokelockeHeldItem,

@@ -6,6 +6,7 @@ import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
 import { getBattleOrder, isCoop } from "#pokelocke/coop/owners";
 import { getParting, meetAmbush } from "#pokelocke/encounters/ambush";
+import { meetChampion } from "#pokelocke/encounters/champion";
 import { settleFavor } from "#pokelocke/encounters/favors";
 import { meetHealer } from "#pokelocke/encounters/helpers";
 import { getRivalParting, meetRival } from "#pokelocke/encounters/rival";
@@ -133,7 +134,7 @@ export class PokelockeTransitionPhase extends Phase {
       await meetAmbush(session, next.step);
     }
     if (next.step.isRival) {
-      await meetRival(next.step);
+      await meetRival(next);
     }
 
     await getPvpHost()?.finishWork();
@@ -160,7 +161,7 @@ export class PokelockeTransitionPhase extends Phase {
       await say(getParting(session));
     }
     if (battle.step.isRival) {
-      await say(getRivalParting(battle.step));
+      await say(getRivalParting(battle));
     }
     for (const find of getBattleFinds(
       session,
@@ -244,6 +245,7 @@ export class PokelockeTransitionPhase extends Phase {
 
     if (node.kind === PokelockeNodeKind.CHAMPION) {
       await say("Only the Champion remains.");
+      await meetChampion(session, node);
     } else if (node.kind === PokelockeNodeKind.LEGENDARY) {
       await say(
         "Something stirs in a chamber behind the hideout...$A legendary Pokemon! You have one chance to catch it.",

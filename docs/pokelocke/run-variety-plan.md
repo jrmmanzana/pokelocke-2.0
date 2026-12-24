@@ -82,8 +82,8 @@ that folds it out, which only exists in battle today, is added to both screens.
 
 The encounter at the end of route 2 is always the professor, who offers three random Pokemon to pick one from.
 
-- One of them is super effective against gym 1. It must know a damaging move of the right type by the gym's level cap; having
-  the type is not enough. It does not have to be a good Pokemon.
+- They are a random draft (changed on 24 December 2026; one used to be super effective against gym 1). The weaker the player's
+  first Pokemon, the likelier are strong ones, and the other way around.
 - No legendaries, mythicals, Ultra Beasts or Paradox Pokemon. Pseudo-legendaries are fine, in their first form.
 - The player reaches gym 1 with up to four Pokemon.
 - If the starter is Magikarp or Feebas, this happens at the start of the run instead. They cannot attack before level 15, and

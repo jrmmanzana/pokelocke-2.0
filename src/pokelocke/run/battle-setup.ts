@@ -5,6 +5,7 @@
  */
 
 import { globalScene } from "#app/global-scene";
+import type { PokemonSpecies } from "#data/pokemon-species";
 import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
 import { Nature } from "#enums/nature";
@@ -62,6 +63,20 @@ export function getPlannedEnemyLevels(battle: PokelockeBattlePlan): number[] {
 /** The badges that the player has in a battle, which may still be far ahead. Everything besides gyms and routes is late. */
 export function getBadgesByThen({ badgeNumber, badges }: PokelockeNodePlan): number {
   return badgeNumber === undefined ? (badges ?? 8) : badgeNumber - 1;
+}
+
+/** What a planned opponent has evolved into by the time of its battle. */
+export function getPlannedSpecies(battle: PokelockeBattlePlan, index: number): PokemonSpecies {
+  const { speciesId, level } = battle.step.opponent!.team[index];
+  let species = getPokemonSpecies(speciesId);
+  // This has to be the first thing that is rolled with this seed, as it is when the opponent is created.
+  globalScene.executeWithSeedOffset(
+    () => {
+      species = getPokemonSpecies(species.getTrainerSpeciesForLevel(level, true));
+    },
+    (battle.waveIndex << 4) + index,
+  );
+  return species;
 }
 
 export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): EnemyPokemon {
