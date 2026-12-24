@@ -31,7 +31,8 @@ A regular test run skips all of this. Real runs take 2 seconds each, those with 
   strongest six with an eye on the type of the next gym, and buys potions, evolution items and held items.
 - Between other battles it uses medicine, and puts whoever is healthiest in front.
 - Routes are picked at random. Wild battles are skipped: 80% end with a catch, and cost nothing but Poke Balls.
-- It never meets people on the road, and never uses battle powers, TMs or Choice items. It has no town upgrades from
+- It takes the Pokemon that the professor and the breeder offer, whichever is best against the next gym.
+- It meets nobody else on the road, and never uses battle powers, TMs or Choice items. It has no town upgrades from
   earlier runs. All of that makes it weaker than a good player.
 - It knows the real stats of the opponents, which makes it a little stronger.
 
@@ -40,43 +41,42 @@ game before and after a change.
 
 ## Results of 2026-12-24
 
-With corrected competitive sets, bosses that misjudge damage and fall for bait, and no hazards before gym 5.
-
 Real, 100 runs:
 
 ```text
-100 runs, 1241 fights, 0 stuck
+100 runs, 1732 fights, 0 stuck
 
 Fight                    Fights  Won %  Lost Pokemon  Turns  Party
 Rival 1                     100    100          0.00    3.5    1.0
 Routes with 0 badges        199     97          0.16    4.6    2.2
-Gym 1 trainers              187     99          0.04    3.4    2.5
-Gym 1 leader                 92     73          1.01    7.5    2.5
-Routes with 1 badges        102     95          0.14    5.2    3.0
-Gym 2 trainers              124     98          0.07    3.3    3.1
-Gym 2 leader                 60     78          1.12    8.8    3.1
-Routes with 2 badges         98     94          0.37    5.9    3.7
-Gym 3 trainers               79     94          0.25    5.1    3.9
-Gym 3 leader                 36     75          1.36   10.1    3.8
-Routes with 3 badges         24     92          0.42    6.0    4.4
-Rival 2                      25     84          1.20   10.6    4.5
-Gym 4 trainers               41     93          0.39    5.1    4.1
-Gym 4 leader                 18     61          1.78    9.5    3.9
-Routes with 4 badges          7     86          0.57    8.0    5.1
-Hideout, others              29     86          0.76    6.0    3.4
-Hideout boss                  7     43          1.29    8.0    2.9
-Gym 5 trainers                4    100          0.25    5.5    5.8
-Gym 5 leader                  2    100          3.00   10.5    5.5
-Routes with 5 badges          5    100          1.80   10.0    3.8
-Gym 6 trainers                2      0          1.00    3.0    1.0
+Gym 1 trainers              188    100          0.01    2.9    3.5
+Gym 1 leader                 94     91          0.67    6.5    3.5
+Routes with 1 badges        137     98          0.11    4.8    3.9
+Gym 2 trainers              166    100          0.04    3.2    4.4
+Gym 2 leader                 83     99          0.86    9.4    4.4
+Routes with 2 badges        171     96          0.21    5.2    4.6
+Gym 3 trainers              152     99          0.16    5.0    4.7
+Gym 3 leader                 75     73          1.52   10.3    4.5
+Routes with 3 badges         46     96          0.24    5.3    4.9
+Rival 2                      53     87          1.49   11.5    5.1
+Gym 4 trainers               90     97          0.34    5.0    4.8
+Gym 4 leader                 43     58          2.14    9.7    4.4
+Routes with 4 badges         18     83          0.78    6.6    4.5
+Hideout, others              70     93          0.44    6.3    4.1
+Hideout boss                 20     45          2.40   10.8    3.8
+Gym 5 trainers               12    100          0.33    5.7    5.3
+Gym 5 leader                  6     67          3.67   12.2    4.8
+Routes with 5 badges          6     50          1.83    8.2    3.7
+Gym 6 trainers                2    100          0.00    6.5    4.0
+Gym 6 leader                  1      0          4.00    4.0    4.0
 
 Runs that got at least this many badges:
   0: 100
-  1: 67
-  2: 47
-  3: 27
-  4: 11
-  5: 2
+  1: 86
+  2: 82
+  3: 55
+  4: 25
+  5: 4
   6: 0
   7: 0
   8: 0
@@ -90,56 +90,60 @@ With mercy, 40 runs:
 Fight                    Fights  Won %  Lost Pokemon  Turns  Party
 Rival 1                      40    100          0.00    3.2    1.0
 Routes with 0 badges         80     98          0.14    4.5    2.2
-Gym 1 trainers               80     99          0.03    3.5    2.6
-Gym 1 leader                 40     72          1.10    7.5    2.6
-Routes with 1 badges         66     97          0.11    5.2    3.4
-Gym 2 trainers               80    100          0.06    3.6    3.7
-Gym 2 leader                 40     82          1.27    9.6    3.7
-Routes with 2 badges         83    100          0.14    5.4    4.8
-Gym 3 trainers               80    100          0.09    5.0    5.0
-Gym 3 leader                 40     78          2.23   12.8    5.0
-Routes with 3 badges         45     98          0.27    5.3    5.3
-Rival 2                      40     88          1.50   11.4    5.6
-Gym 4 trainers               80    100          0.23    4.7    5.6
-Gym 4 leader                 40     92          1.65    9.2    5.6
-Routes with 4 badges         98    100          0.46    7.5    5.9
-Hideout, others             120     99          0.42    6.3    5.6
-Hideout boss                 40     90          2.45   14.8    5.6
-Gym 5 trainers               80    100          0.19    4.8    6.0
-Gym 5 leader                 40     92          2.33   13.0    6.0
-Routes with 5 badges         74    100          0.84    8.1    6.0
-Gym 6 trainers               80    100          0.39    6.4    6.0
-Gym 6 leader                 40     90          2.55   10.6    6.0
-Routes with 6 badges         80    100          0.95    8.9    6.0
-Gym 7 trainers               80    100          0.47    6.3    6.0
-Gym 7 leader                 40     68          3.67   17.0    6.0
-Routes with 7 badges         77    100          1.13    8.0    6.0
-Gym 8 trainers               80    100          0.59    6.0    6.0
-Gym 8 leader                 40     68          3.67   16.0    6.0
-Victory Road trainers       120     99          1.54   11.2    6.0
-Rival 3                      40     20          5.53   16.6    6.0
-Elite Four 1                 40     95          2.35   11.0    6.0
-Elite Four 2                 40     78          3.05   11.3    6.0
-Elite Four 3                 40     68          4.00   14.3    6.0
-Elite Four 4                 40     82          3.90   16.2    6.0
-Champion                     40     32          5.12   17.9    6.0
+Gym 1 trainers               80    100          0.03    3.0    3.6
+Gym 1 leader                 40     95          0.78    7.0    3.6
+Routes with 1 badges         66    100          0.08    4.9    4.4
+Gym 2 trainers               80    100          0.06    3.7    4.8
+Gym 2 leader                 40    100          0.75    9.4    4.8
+Routes with 2 badges         83    100          0.11    5.0    5.6
+Gym 3 trainers               80    100          0.09    5.0    5.7
+Gym 3 leader                 40     88          1.93   13.4    5.7
+Routes with 3 badges         45    100          0.20    5.5    5.7
+Rival 2                      40     92          1.23   10.6    5.9
+Gym 4 trainers               80    100          0.19    4.7    5.9
+Gym 4 leader                 40     98          1.75    9.3    5.9
+Routes with 4 badges         98    100          0.34    7.0    6.0
+Hideout, others             120     99          0.41    6.5    5.9
+Hideout boss                 40     92          2.30   14.9    5.9
+Gym 5 trainers               80    100          0.16    4.8    6.0
+Gym 5 leader                 40     90          2.77   12.7    6.0
+Routes with 5 badges         74    100          0.86    8.3    6.0
+Gym 6 trainers               80    100          0.34    6.1    6.0
+Gym 6 leader                 40     88          2.55   10.8    6.0
+Routes with 6 badges         80    100          0.85    8.7    6.0
+Gym 7 trainers               80    100          0.46    6.3    6.0
+Gym 7 leader                 40     72          3.42   17.2    6.0
+Routes with 7 badges         77    100          1.03    7.9    6.0
+Gym 8 trainers               80    100          0.60    6.1    6.0
+Gym 8 leader                 40     70          3.60   15.5    6.0
+Victory Road trainers       120    100          1.48   11.5    6.0
+Rival 3                      40     35          5.17   16.9    6.0
+Elite Four 1                 40     95          2.05   10.7    6.0
+Elite Four 2                 40     75          2.85   10.9    6.0
+Elite Four 3                 40     78          3.73   15.1    6.0
+Elite Four 4                 40     68          4.33   16.4    6.0
+Champion                     40     32          5.12   17.6    6.0
 ```
 
 What stands out:
 
-- **Nobody finishes.** 33 of 100 runs end before the first badge, 47 get two, 11 get four, and none gets six.
-- **Leaders decide it, not the trainers before them.** With a full team, trainers on routes and in gyms are beaten almost
-  every time.
-- **The first leader is a wall.** It ends 25 runs, against 2 or 3 Pokemon.
-- **The end is steep.** Even with a full team of six, the eighth leader is beaten 68% of the time, the last rival 20% and
-  the Champion 32%.
+- **Nobody finishes**, but the start is fine. 86 of 100 runs get a badge, 55 get three, 25 get four, 4 get five and none gets six.
+- **The middle wears the team down.** The leaders of gyms 3 and 4 end 20 and 18 runs, and the boss of the hideout 11. With a full
+  team, the bot beats the same three 88%, 98% and 92% of the time, so it is the losses on the way that count.
+- **Leaders decide it, not the trainers before them.** With a full team, those are beaten almost every time.
+- **The end is steep.** Even with a full team of six, the last rival is beaten 35% of the time and the Champion 32%.
 
-### Compared with the version before
+### Compared with earlier versions
 
-The same seeds were also run before those changes, with sets that had some wrong moves. Overall, nothing changed that is
-clearly more than chance: 67 instead of 64 runs got a badge, 11 instead of 9 got four. With 40 runs, a single battle can be off by 15
-points either way. The last rival went from 40% to 20% and the seventh leader from 80% to 68%, the fifth leader from 80% to 92%
-and the last of the Elite Four from 68% to 82%.
+The same seeds were run three times. With 40 runs, a single battle can be off by 15 points either way.
 
-The changes came together, so this does not tell what each of them did. It also cannot tell what they do for a person: the
-simulated player never sends in bait, never uses Choice items and does not read the hints.
+| | Badge 1 | Badge 2 | Badge 3 | Badge 4 |
+| --- | --- | --- | --- | --- |
+| Before bosses misjudged damage, with some wrong moves in their sets | 64 | 50 | 24 | 9 |
+| After both were changed, along with hazards and bait | 67 | 47 | 27 | 11 |
+| The bot also takes the Pokemon that it is offered | 86 | 82 | 55 | 25 |
+
+The first two rows made the first gym look like a wall, because the bot got there with 2.5 Pokemon instead of 3.5. The Champion's
+whole team also holds items since the last row, up from four of them.
+
+The bot never sends in bait and does not read the hints, so it cannot tell what those do for a person.
