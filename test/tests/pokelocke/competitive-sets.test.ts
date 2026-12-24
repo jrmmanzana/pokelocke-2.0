@@ -47,6 +47,9 @@ describe("Pokelocke competitive sets", () => {
     const { sets } = getSpeciesSets(SpeciesId.TOXAPEX)!;
     expect(sets[0].moves).toEqual([MoveId.HAZE, MoveId.LIQUIDATION, MoveId.RECOVER, MoveId.TOXIC, MoveId.TOXIC_SPIKES]);
     expect(getSpeciesSets(SpeciesId.ALOLA_NINETALES)).toBeDefined();
+    // The newest moves come after some that are commented out in the enum.
+    expect(getSpeciesSets(SpeciesId.GHOLDENGO)!.sets[0].moves).toContain(MoveId.MAKE_IT_RAIN);
+    expect(getSpeciesSets(SpeciesId.WALKING_WAKE)!.sets[1].moves).toContain(MoveId.HYDRO_STEAM);
   });
 
   it("builds the same set for the same seed", () => {

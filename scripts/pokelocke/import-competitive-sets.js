@@ -46,7 +46,8 @@ const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** @returns {Map<string, number>} The members of an enum in the source code, by name */
 function readEnum(file) {
-  const source = readFileSync(`src/enums/${file}.ts`, "utf8");
+  // Members can be commented out, and do not count then.
+  const source = readFileSync(`src/enums/${file}.ts`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const members = new Map();
   let next = 0;
   for (const [, name, value] of source.matchAll(/^ {2}([A-Z][A-Z0-9_]*)(?: = (\d+))?,/gm)) {
