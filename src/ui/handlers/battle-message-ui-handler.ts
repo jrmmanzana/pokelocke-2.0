@@ -3,6 +3,7 @@ import { Button } from "#enums/buttons";
 import { getStatKey, PERMANENT_STATS } from "#enums/stat";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
+import { isPokelockeScreenOpen } from "#pokelocke/ui/screen";
 import { MessageUiHandler } from "#ui/message-ui-handler";
 import { addBBCodeTextObject, addTextObject, getTextColor } from "#ui/text";
 import { addWindow } from "#ui/ui-theme";
@@ -11,6 +12,8 @@ import type BBCodeText from "phaser3-rex-plugins/plugins/bbcodetext";
 
 /** Right above the message bar, measured from the bottom of the screen. */
 const LEVEL_UP_WINDOW = { x: 196, y: -49, width: 122, rowHeight: 10, padding: 7 };
+/** The battle can be seen through the message bar. Over a menu, which has text of its own, it is close to solid. */
+const BAR_ALPHA = { battle: 0.76, menu: 0.95 };
 
 export class BattleMessageUiHandler extends MessageUiHandler {
   private levelUpStatsContainer: Phaser.GameObjects.Container;
@@ -151,8 +154,16 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     this.commandWindow.setVisible(false);
     this.movesWindowContainer.setVisible(false);
     this.message.setWordWrapWidth(this.wordWrapWidth);
+    this.updateBar();
 
     return true;
+  }
+
+  private updateBar(): void {
+    // The title screen hides the bar.
+    if (this.bg.alpha > 0) {
+      this.bg.setAlpha(isPokelockeScreenOpen() ? BAR_ALPHA.menu : BAR_ALPHA.battle);
+    }
   }
 
   /** Make room for the question of what to do, up to where the buttons start. */
@@ -192,6 +203,7 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     promptDelay?: number | null,
   ) {
     this.hideNameText();
+    this.updateBar();
     super.showText(text, delay, callback, callbackDelay, prompt, promptDelay);
   }
 
@@ -204,6 +216,7 @@ export class BattleMessageUiHandler extends MessageUiHandler {
     prompt?: boolean,
     promptDelay?: number,
   ) {
+    this.updateBar();
     if (name) {
       this.showNameText(name);
     }
@@ -232,8 +245,8 @@ export class BattleMessageUiHandler extends MessageUiHandler {
         addColumn(width - 32, `${stats[stat]}`).setOrigin(1, 0.5);
         addColumn(width - 8, `+${stats[stat] - prevStats[stat]}`)
           .setOrigin(1, 0.5)
-          .setColor("#187848")
-          .setShadowColor("#b8e0c0");
+          .setColor("#88f0a8")
+          .setShadowColor("#185838");
       });
       this.getUi().add(window);
       this.awaitingActionInput = true;

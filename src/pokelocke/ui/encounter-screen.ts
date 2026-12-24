@@ -14,7 +14,7 @@ import { healParty } from "#pokelocke/town/pokemon-center";
 import { formatPrice } from "#pokelocke/ui/format";
 import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
-import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { DARK, PokelockeScreen } from "#pokelocke/ui/screen";
 import { TeamColumn } from "#pokelocke/ui/team-column";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
@@ -204,7 +204,7 @@ export class EncounterScreen extends PokelockeScreen<number> {
     const middle = top + ROW_HEIGHT / 2;
     const alpha = dimmed ? 0.5 : 1;
     if (index === this.cursor) {
-      this.add(globalScene.add.rectangle(x + 5, top, width - 10, ROW_HEIGHT, 0xd8e8f8).setOrigin(0));
+      this.add(globalScene.add.rectangle(x + 5, top, width - 10, ROW_HEIGHT, DARK.rowSelected).setOrigin(0));
       this.image(x + 10, middle, "cursor");
     }
     if (species !== undefined) {

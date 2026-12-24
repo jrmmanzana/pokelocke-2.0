@@ -17,7 +17,7 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { getSpareMoves } from "#pokelocke/rules/move-pool";
 import { describePokemon } from "#pokelocke/ui/format";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
-import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { DARK, PokelockeScreen } from "#pokelocke/ui/screen";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
 import { getLocalizedSpriteKey } from "#utils/common";
@@ -50,10 +50,7 @@ export class MovesScreen extends PokelockeScreen<void> {
     private readonly newMoves: readonly MoveId[],
   ) {
     super("moves");
-    this.root.add(globalScene.add.rectangle(0, 0, 320, 180, 0x584890).setOrigin(0));
-    for (let y = 0; y < 180; y += 12) {
-      this.root.add(globalScene.add.rectangle(0, y, 320, 6, 0x605098).setOrigin(0));
-    }
+    this.root.add(globalScene.add.image(0, 0, "party_bg").setOrigin(0));
     this.updateSpare();
     if (newMoves.length > 0) {
       this.cursor = { side: "spare", index: 0 };
@@ -75,15 +72,15 @@ export class MovesScreen extends PokelockeScreen<void> {
       this.scroll = Phaser.Math.Clamp(this.scroll, Math.max(cursor.index - ROWS + 1, 0), cursor.index);
     }
 
-    this.panel(0, 0, 320, 21, 0x302858, 0x181828);
+    this.panel(0, 0, 320, 21, DARK.title, DARK.outline);
     this.image(9, 11, "cursor_reverse");
     const { speciesId } = pokemon.species;
     this.add(addSpeciesIcon(32, 9, speciesId, { formIndex: pokemon.formIndex }).setScale(0.8));
     this.text(50, 5, describePokemon(pokemon), 66, TextStyle.SUMMARY_GOLD);
     this.text(SPARE.x, 6, `Can switch in (${this.spare.length})`, 60, TextStyle.MESSAGE);
 
-    this.panel(KNOWN.x - 2, KNOWN.y - 2, KNOWN.width + 4, ROWS * ROW_HEIGHT + 3, 0x403070, 0x181828);
-    this.panel(SPARE.x - 2, SPARE.y - 2, SPARE.width + 4, ROWS * ROW_HEIGHT + 3, 0x403070, 0x181828);
+    this.panel(KNOWN.x - 2, KNOWN.y - 2, KNOWN.width + 4, ROWS * ROW_HEIGHT + 3, DARK.well, DARK.wellLine);
+    this.panel(SPARE.x - 2, SPARE.y - 2, SPARE.width + 4, ROWS * ROW_HEIGHT + 3, DARK.well, DARK.wellLine);
     for (let index = 0; index < MOVE_SLOTS; index++) {
       this.drawMove({ side: "known", index }, KNOWN, index);
     }
@@ -120,8 +117,8 @@ export class MovesScreen extends PokelockeScreen<void> {
     const y = area.y + row * ROW_HEIGHT;
     const isSelected = isSame(position, this.cursor);
     const isHeld = isSame(position, this.held);
-    const fill = isHeld ? 0xd87830 : isSelected ? 0x7868c8 : 0x504080;
-    this.panel(area.x, y, area.width, ROW_HEIGHT - 2, fill, isSelected ? 0xf8d858 : 0x302858);
+    const fill = isHeld ? 0x806428 : isSelected ? DARK.rowSelected : DARK.row;
+    this.panel(area.x, y, area.width, ROW_HEIGHT - 2, fill, isSelected ? 0xf8d858 : DARK.outline);
 
     const moveId = this.getMove(position);
     if (moveId === null) {

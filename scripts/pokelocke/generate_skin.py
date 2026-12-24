@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Draws the skin that replaces the engine's windows, HP boxes and battle buttons.
 
-It takes after the handheld games: white windows with dark text, and HP boxes that come out of the edge of the screen.
+It takes after the handheld games: dark windows with light text, and HP boxes that come out of the edge of the screen.
 
 Every piece keeps the frame layout of the texture it stands in for, and all but the HP boxes also its size.
 The pieces are stacked in one image, and `ui-skin.json` lists where each of them is.
@@ -20,8 +20,11 @@ from PIL import Image, ImageDraw
 ENGINE = Path("assets/images/ui")
 OUT = Path("src/pokelocke/assets")
 INK = (40, 48, 72, 255)
-PAPER = (248, 248, 248, 255)
-PAPER_SHADE = (216, 220, 232, 255)
+# The inside of windows, and the shadow that their frame casts on it.
+PAPER = (30, 32, 46, 255)
+PAPER_SHADE = (18, 20, 30, 255)
+# The message bar, which the game draws see-through.
+BAR = (8, 9, 14, 255)
 TEAL = (40, 88, 112, 255)
 TEAL_DARK = (32, 68, 92, 255)
 TEAL_LIGHT = (72, 128, 152, 255)
@@ -65,26 +68,22 @@ def window(accent, thickness):
     img = Image.new("RGBA", (24, 24), CLEAR)
     d = ImageDraw.Draw(img)
     d.rounded_rectangle([0, 0, 23, 23], 5, fill=INK)
-    d.rounded_rectangle([1, 1, 22, 22], 4, fill=accent)
+    d.rounded_rectangle([1, 1, 22, 22], 4, fill=shade(accent, 0.8))
     inner = 1 + thickness
-    d.line([4, 1, 19, 1], fill=shade(accent, 1.35))
-    d.line([1, 4, 1, 19], fill=shade(accent, 1.35))
-    d.rounded_rectangle([inner, inner, 23 - inner, 23 - inner], 3, fill=shade(accent, 0.62))
+    d.line([4, 1, 19, 1], fill=shade(accent, 1.15))
+    d.line([1, 4, 1, 19], fill=shade(accent, 1.15))
+    d.rounded_rectangle([inner, inner, 23 - inner, 23 - inner], 3, fill=shade(accent, 0.45))
     d.rounded_rectangle([inner + 1, inner + 1, 22 - inner, 22 - inner], 2, fill=PAPER_SHADE)
     d.rounded_rectangle([inner + 2, inner + 2, 22 - inner, 22 - inner], 2, fill=PAPER)
     return img
 
 
 def message_bar(size, accent):
-    """White, in a rounded frame, like the text box of the handheld games."""
-    img = Image.new("RGBA", size, SLATE)
+    """Black from edge to edge, with a line on top, like the text box of the fifth generation."""
+    img = Image.new("RGBA", size, BAR)
     d = ImageDraw.Draw(img)
-    right, bottom = size[0] - 1, size[1] - 1
-    d.rounded_rectangle([1, 1, right - 1, bottom - 1], 5, fill=accent)
-    d.line([6, 1, right - 6, 1], fill=shade(accent, 1.3))
-    d.rounded_rectangle([3, 3, right - 3, bottom - 3], 4, fill=shade(accent, 0.62))
-    d.rounded_rectangle([4, 4, right - 4, bottom - 4], 3, fill=PAPER_SHADE)
-    d.rounded_rectangle([5, 5, right - 4, bottom - 4], 3, fill=PAPER)
+    d.line([0, 0, size[0], 0], fill=INK)
+    d.line([0, 1, size[0], 1], fill=shade(accent, 0.9))
     return img
 
 

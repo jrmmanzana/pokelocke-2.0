@@ -21,9 +21,15 @@ export const DARK = {
   well: 0x1a1832,
   wellLine: 0x50547c,
   row: 0x262a48,
+  /** The row that the cursor is on. */
+  rowSelected: 0x3c4678,
   title: 0x32375a,
   outline: 0x101018,
 } as const;
+
+export function isPokelockeScreenOpen(): boolean {
+  return globalScene.ui.list.some(object => object.name?.startsWith(NAME_PREFIX));
+}
 
 /**
  * A full-screen Pokelocke menu.
@@ -137,24 +143,19 @@ export abstract class PokelockeScreen<T> {
     return this.add(addTextObject(x, y, content, style, { fontSize: `${size}px` }));
   }
 
-  /** The title of a light window. */
+  /** The title of a window or a plate. */
   protected heading(x: number, y: number, content: string, size = 66) {
-    return this.text(x, y, content, size).setColor("#2060b0").setShadowColor("#b8d0f0");
+    return this.text(x, y, content, size).setColor("#78e8e8").setShadowColor("#185868");
   }
 
-  /** Something good to know, in a light window. */
+  /** Something good to know. */
   protected highlight(x: number, y: number, content: string, size = 60) {
-    return this.text(x, y, content, size).setColor("#187848").setShadowColor("#b8e0c0");
+    return this.text(x, y, content, size).setColor("#88f0a8").setShadowColor("#185838");
   }
 
   /** Text on a dark plate. */
   protected lightText(x: number, y: number, content: string, size = 60) {
     return this.text(x, y, content, size, TextStyle.MESSAGE);
-  }
-
-  /** The title of something on a dark plate. */
-  protected darkHeading(x: number, y: number, content: string, size = 66) {
-    return this.lightText(x, y, content, size).setColor("#78e8e8").setShadowColor("#185868");
   }
 
   protected image(x: number, y: number, key: string, frame?: string) {

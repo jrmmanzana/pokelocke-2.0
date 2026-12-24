@@ -241,11 +241,11 @@ export class BoxScreen extends PokelockeScreen<BoxChoice> {
     const middle = HEADER.y + HEADER.height / 2;
     this.panel(x + arrowWidth, HEADER.y + 1, width - arrowWidth * 2, HEADER.height - 1, 0x94dee7, 0x39394a);
     const title = `Box ${this.page + 1}`;
-    this.text(x + width / 2, middle - 0.5, title, 72)
+    this.text(x + width / 2, middle - 0.5, title, 72, TextStyle.WINDOW_ALT)
       .setOrigin(0.5)
       .setShadowColor("#d8f8ff");
     const count = `${this.session.livingBox.length} in all`;
-    this.text(x + width - arrowWidth - 4, middle, count, 44)
+    this.text(x + width - arrowWidth - 4, middle, count, 44, TextStyle.WINDOW_ALT)
       .setOrigin(1, 0.5)
       .setShadowColor("#d8f8ff");
     for (const [arrowX, isFlipped] of [

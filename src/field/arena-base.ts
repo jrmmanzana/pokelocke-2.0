@@ -3,6 +3,9 @@ import type { BiomeId } from "#enums/biome-id";
 import { getBiomeHasProps, getBiomeKey } from "#field/arena";
 import { randSeedInt } from "#utils/common";
 
+/** The bottom of the platform art. */
+const PLATFORM_END = 132;
+
 // TODO: this needs documentation
 export class ArenaBase extends Phaser.GameObjects.Container {
   public player: boolean;
@@ -10,6 +13,8 @@ export class ArenaBase extends Phaser.GameObjects.Container {
   public propValue: number;
   public base: Phaser.GameObjects.Sprite;
   public props: Phaser.GameObjects.Sprite[];
+  /** The art of the player's platform stops where the message bar starts, so a mirror image goes on below it. */
+  private readonly foot: Phaser.GameObjects.Sprite | null = null;
 
   constructor(player: boolean) {
     super(globalScene, 0, 0);
@@ -20,7 +25,9 @@ export class ArenaBase extends Phaser.GameObjects.Container {
     this.base.setOrigin(0, 0);
 
     this.props = [];
-    if (!player) {
+    if (player) {
+      this.foot = globalScene.addFieldSprite(0, PLATFORM_END, "plains_a", undefined, 1).setOrigin(0).setFlipY(true);
+    } else {
       for (let i = 0; i < 3; i++) {
         const ret = globalScene.addFieldSprite(0, 0, "plains_b", undefined, 1);
         ret.setOrigin(0, 0);
@@ -37,6 +44,7 @@ export class ArenaBase extends Phaser.GameObjects.Container {
 
     if (biome !== this.biome) {
       this.base.setTexture(baseKey);
+      this.foot?.setTexture(baseKey);
 
       if (this.base.texture.frameTotal > 1) {
         const baseFrameNames = globalScene.anims.generateFrameNames(baseKey, {
@@ -54,11 +62,16 @@ export class ArenaBase extends Phaser.GameObjects.Container {
           });
         }
         this.base.play(baseKey);
+        this.foot?.play(baseKey);
       } else {
         this.base.stop();
+        this.foot?.stop();
       }
 
       this.add(this.base);
+      if (this.foot) {
+        this.add(this.foot);
+      }
     }
 
     if (!this.player) {

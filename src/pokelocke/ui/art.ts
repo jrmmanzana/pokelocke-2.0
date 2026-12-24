@@ -107,10 +107,10 @@ export function applySkin(textures: Phaser.Textures.TextureManager): void {
 
 /** Pieces of which the engine also has a version that looks like the handheld games. */
 const CLASSIC_PIECES =
-  /^(numbers|numbers_red|party_(slot|slot_main|slot_main_short|cancel|pb)|cursor|prompt|overlay_hp|overlay_hp_boss|pbinfo_stat_numbers|(overlay_lv|overlay_hp_label|overlay_hp_label_boss|overlay_exp_label|pbinfo_stat)(_[a-zA-Z-]+)?)$/;
+  /^(numbers|numbers_red|party_(slot|slot_main|slot_main_short|cancel|pb)|prompt|overlay_hp|overlay_hp_boss|pbinfo_stat_numbers|(overlay_lv|overlay_hp_label|overlay_hp_label_boss|overlay_exp_label|pbinfo_stat)(_[a-zA-Z-]+)?)$/;
 const CLASSIC_SUFFIX = "_legacy";
 
-/** Our windows and HP boxes are light, so digits, labels and cursors have to be dark whatever theme is set. */
+/** Our HP boxes are light, so their digits and labels have to be dark whatever theme is set. */
 export function applyClassicPieces(textures: Phaser.Textures.TextureManager): void {
   for (const key of textures.getTextureKeys()) {
     const classicKey = `${key}${CLASSIC_SUFFIX}`;

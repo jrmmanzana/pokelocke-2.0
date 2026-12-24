@@ -529,13 +529,13 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
     case TextStyle.FILTER_BAR_MAIN:
     case TextStyle.STARTER_VALUE_LIMIT:
     case TextStyle.SETTINGS_VALUE:
-      return shadow ? "#d0d0c8" : "#484848";
+      return shadow ? "#6b5a73" : "#f8f8f8";
     case TextStyle.MOVE_PP_HALF_FULL:
-      return shadow ? "#ebd773" : "#a68e17";
+      return shadow ? "#6e672c" : "#ccbe00";
     case TextStyle.MOVE_PP_NEAR_EMPTY:
-      return shadow ? "#f7b18b" : "#d64b00";
+      return shadow ? "#69402a" : "#f07830";
     case TextStyle.MOVE_PP_EMPTY:
-      return shadow ? "#fca2a2" : "#e13d3d";
+      return shadow ? "#632929" : "#f06058";
     case TextStyle.WINDOW_ALT:
       return shadow ? "#d0d0c8" : "#484848";
     case TextStyle.BATTLE_INFO:
@@ -573,14 +573,14 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
     case TextStyle.MONEY:
       return shadow ? "#a0a060" : "#e8e8a8"; // Pale Gold/Yellow
     case TextStyle.MONEY_WINDOW:
-      return shadow ? "#c07800" : "#f8b050"; // Gold
+      return shadow ? "#805008" : "#f8b050"; // Gold
     case TextStyle.SETTINGS_LOCKED:
     case TextStyle.SUMMARY_GRAY:
       return shadow ? "#636363" : "#a0a0a0";
     case TextStyle.STATS_LABEL:
       return shadow ? "#c07800" : "#f8b050";
     case TextStyle.STATS_VALUE:
-      return shadow ? "#d0d0c8" : "#484848";
+      return shadow ? "#6b5a73" : "#f8f8f8";
     case TextStyle.SUMMARY_GREEN:
       return shadow ? "#306850" : "#78c850";
     case TextStyle.SETTINGS_LABEL:
@@ -600,7 +600,7 @@ export function getTextColor(textStyle: TextStyle, shadow?: boolean): string {
       return shadow ? "#c07800" : "#f8b050"; // Gold
     // Leaving the logic in place, in case someone wants to pick an even darker hue for the shadow down the line
     case TextStyle.SHADOW_TEXT:
-      return shadow ? "#d0d0c8" : "#d0d0c8";
+      return shadow ? "#6b5a73" : "#6b5a73";
   }
 }
 

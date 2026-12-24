@@ -18,7 +18,7 @@ import { JourneyStrip } from "#pokelocke/ui/journey-strip";
 import { OptionMenu } from "#pokelocke/ui/option-menu";
 import { createDarkButton, createPartyCard, getSmallCardArea } from "#pokelocke/ui/party-card";
 import { renamePokemon } from "#pokelocke/ui/rename";
-import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { DARK, PokelockeScreen } from "#pokelocke/ui/screen";
 import { showSummary } from "#pokelocke/ui/summary-screen";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
@@ -158,7 +158,7 @@ export class FieldKitScreen extends PokelockeScreen<void> {
     const y = TOP + row * ROW_HEIGHT;
     const isPicked = this.pickedItem === itemId;
     if (isPicked || this.isAt(side, this.scroll[side] + row)) {
-      this.panel(x + 1, y + 0.5, width - 3, ROW_HEIGHT - 2, isPicked ? 0xf8d880 : 0xf8f8f8, 0xe03028);
+      this.panel(x + 1, y + 0.5, width - 3, ROW_HEIGHT - 2, isPicked ? 0x806428 : DARK.rowSelected, 0xf8d858);
     }
     const candidates = this.pickedPokemon ? [this.pickedPokemon] : globalScene.getPlayerParty();
     const alpha = candidates.some(pokemon => this.canUse(itemId, pokemon)) ? 1 : 0.45;

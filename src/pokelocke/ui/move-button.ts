@@ -92,7 +92,7 @@ export class MoveButton extends Phaser.GameObjects.Container {
   }
 
   private addText(x: number, y: number, content: string, size: number): Phaser.GameObjects.Text {
-    const text = addTextObject(x, y, content, this.isDark ? TextStyle.MESSAGE : TextStyle.WINDOW, {
+    const text = addTextObject(x, y, content, this.isDark ? TextStyle.MESSAGE : TextStyle.WINDOW_ALT, {
       fontSize: `${size}px`,
     });
     this.add(text);

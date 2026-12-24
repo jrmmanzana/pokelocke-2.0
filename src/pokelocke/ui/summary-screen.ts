@@ -141,7 +141,7 @@ export class SummaryScreen extends PokelockeScreen<void> {
       this.drawAbilityAndItem(pokemon, left, right);
     }
 
-    this.darkHeading(left, 98, "Moves", 48);
+    this.heading(left, 98, "Moves", 48);
     this.lightText(right, 98, move ? "" : "Point at a move for its power", 42)
       .setOrigin(1, 0)
       .setAlpha(0.6);
@@ -161,14 +161,14 @@ export class SummaryScreen extends PokelockeScreen<void> {
 
   private drawAbilityAndItem(pokemon: PlayerPokemon, left: number, right: number): void {
     const ability = pokemon.getAbility();
-    this.darkHeading(left, 49, "Ability", 48);
+    this.heading(left, 49, "Ability", 48);
     this.lightText(left + 30, 48, ability.name, 60)
       .setColor("#88f0a8")
       .setShadowColor("#185838");
     this.lightText(left, 59, ability.description, 48).setWordWrapWidth((right - left) * 6);
 
     const heldItem = getHeldItem(pokemon);
-    this.darkHeading(left, 87, "Item", 48);
+    this.heading(left, 87, "Item", 48);
     if (heldItem) {
       this.image(left + 36, 91, "items", getItemFrame(heldItem)).setScale(0.45);
     }
@@ -176,7 +176,7 @@ export class SummaryScreen extends PokelockeScreen<void> {
     if (globalScene.pokelocke?.battlePowers?.includes("tera")) {
       const type = PokemonType[pokemon.getTeraType()].toLowerCase();
       this.image(right - 14, 91, getLocalizedSpriteKey("types"), type).setScale(0.8);
-      this.darkHeading(right - 48, 87, "Tera", 48);
+      this.heading(right - 48, 87, "Tera", 48);
     }
   }
 
@@ -185,7 +185,7 @@ export class SummaryScreen extends PokelockeScreen<void> {
     const type = PokemonType[pokemon.getMoveType(move)].toLowerCase();
     this.image(right - 46, 53, getLocalizedSpriteKey("types"), type).setScale(0.8);
     this.image(right - 14, 53, "categories", MoveCategory[move.category].toLowerCase()).setScale(0.8);
-    shrinkToFit(this.darkHeading(left, 48, move.name, 66), right - left - 64);
+    shrinkToFit(this.heading(left, 48, move.name, 66), right - left - 64);
 
     // Moves without power or that never miss have -1 here.
     const show = (value: number, unit = "") => (value > 0 ? `${value}${unit}` : "---");
