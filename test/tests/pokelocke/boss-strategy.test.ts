@@ -11,6 +11,7 @@ import { WeatherType } from "#enums/weather-type";
 import type { EnemyPokemon, PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
 import { pickSwitch } from "#pokelocke/run/boss-moves";
+import { TYPICAL_ERROR } from "#pokelocke/run/judgement";
 import type { PlaystyleId } from "#pokelocke/run/playstyles";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
@@ -18,15 +19,20 @@ import { withVisibleInfo } from "#pokelocke/run/visible-info";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 describe("Pokelocke bosses with a plan", () => {
+  // These are about what bosses make of their estimates, not about how good those are.
+  const typicalError = { ...TYPICAL_ERROR };
+  afterAll(() => void Object.assign(TYPICAL_ERROR, typicalError));
+
   let phaserGame: Phaser.Game;
   let game: GameManager;
   let enemy: EnemyPokemon;
   let player: PlayerPokemon;
 
   beforeAll(() => {
+    Object.assign(TYPICAL_ERROR, { worst: 0, best: 0 });
     phaserGame = new Phaser.Game({ type: Phaser.HEADLESS });
   });
 

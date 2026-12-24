@@ -36,6 +36,7 @@ import type { Move, MoveAttr } from "#moves/move";
 import { isFieldTargeted } from "#moves/move-utils";
 import { PokemonPhase } from "#phases/pokemon-phase";
 import { applyHeldItemsAfterHit, applyLifeOrbRecoil } from "#pokelocke/items/held-item-effects";
+import { watchHit } from "#pokelocke/run/judgement";
 import { DamageAchv } from "#system/achv";
 import type { nil } from "#types/common";
 import type { DamageResult } from "#types/damage-result";
@@ -638,6 +639,7 @@ export class MoveEffectPhase extends PokemonPhase {
      */
     applyMoveAttrs("StatChangeBeforeDmgCalcAttr", user, target, this.move);
 
+    const onDamage = globalScene.gameMode.isNuzlockeRoguelite ? watchHit(user, target, this.move, isCritical) : null;
     const { result, damage: initialDmg } = target.getAttackDamage({
       source: user,
       move: this.move,
@@ -701,6 +703,7 @@ export class MoveEffectPhase extends PokemonPhase {
       }
     }
 
+    onDamage?.(finalDmg);
     user.turnData.totalDamageDealt += finalDmg;
     user.turnData.singleHitDamageDealt = finalDmg;
     target.battleData.hitCount++;

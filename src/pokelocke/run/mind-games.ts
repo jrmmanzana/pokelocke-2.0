@@ -17,16 +17,18 @@ export interface Reader {
   nerve: number;
   /** How far they spare the Pokemon that does best against the rest of the player's team. */
   lookahead: number;
+  /** How hard it is to pass up a knockout on a weakened Pokemon, even if it may be bait. */
+  greed: number;
 }
 
 export const READERS = {
   /** Always goes for the obvious move. */
-  straightforward: { name: "straightforward", trust: 0, nerve: 0, lookahead: 0 },
+  straightforward: { name: "straightforward", trust: 0, nerve: 0, lookahead: 0, greed: 1 },
   /** Only acts on a guess that is close to certain. */
-  careful: { name: "careful", trust: 1, nerve: -1.1, lookahead: 1 },
-  even: { name: "even", trust: 1, nerve: 0, lookahead: 0.7 },
+  careful: { name: "careful", trust: 1, nerve: -1.1, lookahead: 1, greed: 0.9 },
+  even: { name: "even", trust: 1, nerve: 0, lookahead: 0.7, greed: 0.7 },
   /** Loves to call a switch, and can be punished for it by staying in. */
-  hard: { name: "hard", trust: 1, nerve: 0.8, lookahead: 0.7 },
+  hard: { name: "hard", trust: 1, nerve: 0.8, lookahead: 0.7, greed: 0.25 },
 } as const satisfies Record<string, Reader>;
 
 export interface PlayerSituation {
@@ -65,6 +67,14 @@ export function getBelief(chance: number, { trust, nerve }: Reader, mood: number
   }
   const odds = Math.log(chance / (1 - Math.min(0.99, chance)));
   return trust * toChance(odds + nerve + 0.6 * mood);
+}
+
+/**
+ * What is left of a guess when there is an easy knockout to be had. The weaker the Pokemon in front, the more tempting,
+ * so the player can send it in as bait and bring in somebody else for the hit.
+ */
+export function getResistance({ greed }: Reader, koChance: number, hpRatio: number): number {
+  return 1 - greed * koChance * (1 - hpRatio);
 }
 
 /** How often each of the replacements comes in: the better they take the hit, the more often. */

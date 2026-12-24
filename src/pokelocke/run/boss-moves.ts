@@ -24,7 +24,8 @@ import type { PokemonMove } from "#moves/pokemon-move";
 import { getFirstStrikeChance, getKnockoutChance, getPressure } from "#pokelocke/run/battle-odds";
 import { getOwnParty, getResidualDamage, getSide, getStrategicValue, isProtection } from "#pokelocke/run/boss-strategy";
 import { getBossTemper, getPlaystyle, getReader } from "#pokelocke/run/enemy-tactics";
-import { getBelief, getEntryChances, getSwitchChance } from "#pokelocke/run/mind-games";
+import { getJudgement } from "#pokelocke/run/judgement";
+import { getBelief, getEntryChances, getResistance, getSwitchChance } from "#pokelocke/run/mind-games";
 import { WEATHER_USES } from "#pokelocke/run/playstyles";
 import { getKnownPlayerParty } from "#pokelocke/run/visible-info";
 import type { TurnMove } from "#types/turn-move";
@@ -161,7 +162,9 @@ function readSwitch(boss: EnemyPokemon, { opponents, threat, firstChance }: Outl
     relief: Math.max(...reliefs),
     boosts: BATTLE_STATS.reduce((total, stat) => total + opponent.getStatStage(stat), 0),
   });
-  const belief = getBelief(chance, reader, (globalScene.randBattleSeedInt(101) - 50) / 50);
+  const belief =
+    getBelief(chance, reader, (globalScene.randBattleSeedInt(101) - 50) / 50)
+    * getResistance(reader, attack.koChance, opponent.getHpRatio());
   console.log(`Boss read (${reader.name}): switch ${Math.round(100 * chance)}%, acts on ${Math.round(100 * belief)}%`);
 
   const entryChances = getEntryChances(reliefs);
@@ -315,7 +318,7 @@ function getHitChance(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   return accuracy < 0 ? 1 : Math.min(1, (accuracy * boss.getAccuracyMultiplier(target, move)) / 100);
 }
 
-/** The damage of a full use of the move with the best roll, against average stats. */
+/** What the boss takes for the damage of a full use of the move with the best roll, against average stats. */
 function getHighestDamage(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   const { damage } = target.getAttackDamage({
     source: boss,
@@ -323,7 +326,7 @@ function getHighestDamage(boss: EnemyPokemon, target: Pokemon, move: Move): numb
     isCritical: move.hasAttr("CritOnlyAttr") || !!boss.getTag(BattlerTagType.ALWAYS_CRIT),
     simulated: true,
   });
-  return damage * getHitCount(boss, move);
+  return damage * getHitCount(boss, move) * getJudgement(boss, target, true, move);
 }
 
 function getAttackValue(boss: EnemyPokemon, target: Pokemon, move: Move, hp = target.hp): number {
