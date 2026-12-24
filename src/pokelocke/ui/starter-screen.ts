@@ -11,17 +11,13 @@ import { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
-import {
-  getStarterForm,
-  getStarterOptions,
-  type PokelockeStarterOption,
-  type StarterSource,
-} from "#pokelocke/rules/legacy-starters";
-import { hasHiddenAbility, isLegendaryStarter } from "#pokelocke/rules/unlocks";
+import { getStarterOptions, type PokelockeStarterOption, type StarterSource } from "#pokelocke/rules/legacy-starters";
+import { getFirstStage, hasHiddenAbility, isLegendaryStarter } from "#pokelocke/rules/unlocks";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { choose, getTypeName, type MenuOption } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { getVariantTint } from "#sprites/variant";
 import { FilterTextRow } from "#ui/filter-text";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
@@ -31,6 +27,7 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 export interface PickedStarter {
   speciesId: SpeciesId;
   abilityIndex: number;
+  isShiny: boolean;
 }
 
 const HIDDEN_ABILITY_INDEX = 2;
@@ -39,18 +36,19 @@ const ROWS = 7;
 const CELL = 19;
 const GRID = { x: 109, y: 20 };
 const STARTING_LEVEL = 5;
+const STAR_TINT = getVariantTint(0);
 const STAT_LABELS = ["HP", "Atk", "Def", "SpA", "SpD", "Spe"];
 
 const SOURCE_COLORS: Readonly<Record<StarterSource, number>> = {
   base: 0x6898c8,
-  legacy: 0xe89838,
-  unlocked: 0x58a868,
+  caught: 0x58a868,
+  earned: 0xe89838,
   locked: 0x4c7898,
 };
 const SOURCE_NAMES: Readonly<Record<StarterSource, string>> = {
   base: "Regular starter",
-  legacy: "Temporarily unlocked",
-  unlocked: "Unlocked",
+  caught: "Caught",
+  earned: "Unlocked",
   locked: "Locked",
 };
 
@@ -80,7 +78,7 @@ const FILTERS: readonly FilterId[] = ["generation", "type", "show", "sort", "nam
 const FILTER_WIDTH = 42;
 
 function isFromLastRun({ source, isCarriedOver }: PokelockeStarterOption): boolean {
-  return source !== "locked" && (source === "legacy" || isCarriedOver);
+  return source !== "locked" && isCarriedOver;
 }
 
 export function filterStarters(
@@ -105,7 +103,7 @@ export function filterStarters(
   } else if (sort === "stats") {
     matches.sort((a, b) => getPokemonSpecies(b.speciesId).baseTotal - getPokemonSpecies(a.speciesId).baseTotal);
   }
-  // Whatever the last run brought for a while should be hard to miss.
+  // Perfect IVs only last for one run, so they should be hard to miss.
   return [...matches.filter(o => isFromLastRun(o)), ...matches.filter(o => !isFromLastRun(o))];
 }
 
@@ -149,10 +147,11 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
         await this.changeFilter(choice.id);
         continue;
       }
-      const { speciesId } = choice.option;
+      const { speciesId, hasWon } = choice.option;
       const abilityIndex = await this.chooseAbility(speciesId);
-      if (abilityIndex !== null) {
-        return { speciesId, abilityIndex };
+      const isShiny = abilityIndex === null ? null : hasWon ? await this.chooseColors(speciesId) : false;
+      if (abilityIndex !== null && isShiny !== null) {
+        return { speciesId, abilityIndex, isShiny };
       }
     }
   }
@@ -168,6 +167,18 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
       { label: `${allAbilities[species.abilityHidden].name} (hidden)`, value: HIDDEN_ABILITY_INDEX },
       { label: "Back", value: null },
     ]);
+  }
+
+  /** @returns Whether it should be shiny, or `null` to go back */
+  private chooseColors(speciesId: SpeciesId): Promise<boolean | null> {
+    return choose<boolean | null>(
+      `You have won with ${getPokemonSpecies(speciesId).name}! Which colors should it have?`,
+      [
+        { label: "Shiny", value: true },
+        { label: "Regular", value: false },
+        { label: "Back", value: null },
+      ],
+    );
   }
 
   public override close(): void {
@@ -269,8 +280,14 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
       if (source === "locked") {
         icon.setTint(0x506070).setAlpha(isSelected ? 1 : 0.8);
       }
-      if (isFromLastRun(option) && option.isCarriedOver) {
-        this.add(globalScene.add.star(x + 14.5, y + 3.5, 5, 1.5, 3.2, 0xf8d858)).setStrokeStyle(0.6, 0x705010);
+      if (option.hasWon) {
+        this.image(x + 14, y + 4, "shiny_star_small")
+          .setScale(0.8)
+          .setTint(STAR_TINT);
+      }
+      if (isFromLastRun(option)) {
+        this.add(globalScene.add.rectangle(x + 12.5, y + 12.5, 5, 5, 0x203048).setOrigin(0));
+        this.text(x + 13, y + 11.5, "IV", 30, TextStyle.SUMMARY_GOLD);
       }
     });
     if (this.shown.length === 0) {
@@ -295,14 +312,17 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
       return;
     }
 
-    const { speciesId, source, note } = option;
+    const { speciesId, source, note, hasWon } = option;
     const species = getPokemonSpecies(speciesId);
-    const bonus = isFromLastRun(option) && option.isCarriedOver ? ". Perfect IVs, and you pick its nature" : "";
+    const bonus = isFromLastRun(option) ? ". Perfect IVs from your last run, and you pick its nature" : "";
     this.text(113, 155, `${SOURCE_NAMES[source]}${bonus}`, 48, TextStyle.SUMMARY_GOLD);
     // Up to two lines
     this.text(113, 162, note, 48, TextStyle.MESSAGE).setWordWrapWidth(1220).setLineSpacing(-6);
     this.text(9, 7, `No. ${`${speciesId % 2000}`.padStart(4, "0")}`, 54, TextStyle.MESSAGE);
-    this.text(54, 90, species.name, 72).setOrigin(0.5, 0);
+    const name = this.text(54, 90, species.name, 72).setOrigin(0.5, 0);
+    if (hasWon) {
+      this.image(54 + name.displayWidth / 2 + 6, 97, "shiny_star_small").setTint(STAR_TINT);
+    }
     [species.type1, species.type2]
       .filter(type => type !== null)
       .forEach((type, index) => {
@@ -320,33 +340,40 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
     this.text(9, 134, [...new Set(moves)].slice(-4).join(", "), 48).setWordWrapWidth(560);
     if (hasHiddenAbility(speciesId)) {
       const isUnlocked = this.system.hiddenAbilityUnlocks?.includes(speciesId);
-      const hidden = isUnlocked ? allAbilities[species.abilityHidden].name : "win a run with it";
+      const hidden = isUnlocked ? allAbilities[species.abilityHidden].name : "start with it and win";
       if (isUnlocked) {
         this.highlight(9, 152, `Hidden: ${hidden}`, 48);
       } else {
         this.text(9, 152, `Hidden: ${hidden}`, 48).setAlpha(0.7);
       }
     }
-    void this.showSprite(speciesId, source === "locked");
+    void this.showSprite(speciesId, source === "locked", hasWon);
   }
 
-  private async showSprite(speciesId: SpeciesId, isLocked: boolean): Promise<void> {
+  private async showSprite(speciesId: SpeciesId, isLocked: boolean, isShiny: boolean): Promise<void> {
     if (this.previewed === speciesId) {
       return;
     }
     this.clearSprite();
     this.previewed = speciesId;
     const species = getPokemonSpecies(speciesId);
-    await species.loadAssets(false, 0, false, 0, true);
+    await species.loadAssets(false, 0, isShiny, 0, true);
     // The player may have moved on, or left, while it was loading.
     if (this.previewed !== speciesId) {
       return;
     }
-    const key = species.getSpriteKey(false, 0, false, 0);
+    const key = species.getSpriteKey(false, 0, isShiny, 0);
     this.sprite = globalScene.add.sprite(54, 88, key).setOrigin(0.5, 1);
     this.sprite.setScale(Math.min(1, 68 / this.sprite.height));
     if (isLocked) {
       this.sprite.setTint(0x101820);
+    } else if (isShiny) {
+      // The colors of many shiny Pokemon are not in the picture itself.
+      this.sprite
+        .setPipeline(globalScene.spritePipeline, { tone: [0, 0, 0, 0], ignoreTimeTint: true })
+        .setPipelineData("spriteKey", key)
+        .setPipelineData("shiny", true)
+        .setPipelineData("variant", 0);
     }
     this.root.add(this.sprite);
     this.sprite.play(key);
@@ -489,7 +516,7 @@ function askForName(): Promise<string> {
   return new Promise(resolve => {
     const close = (name: string) => {
       const species = allSpecies.find(candidate => candidate.name === name);
-      ui.revertMode().then(() => resolve(species ? getPokemonSpecies(getStarterForm(species.speciesId)).name : ""));
+      ui.revertMode().then(() => resolve(species ? getPokemonSpecies(getFirstStage(species.speciesId)).name : ""));
     };
     const buttonActions = [(encoded: string) => close(decodeURIComponent(escape(atob(encoded)))), () => close("")];
     ui.setOverlayMode(UiMode.POKEDEX_SCAN, { buttonActions }, "", FilterTextRow.NAME);

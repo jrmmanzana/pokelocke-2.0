@@ -22,7 +22,6 @@ import { describe, expect, it, vi } from "vitest";
 function createSystem(): PokelockeSystemData {
   return {
     previousRunCaughtFamilies: [],
-    previousRunLegacyStarterOptions: [],
     permanentStarterUnlocks: [],
     townUpgradeUnlocks: [],
     achievementProgress: {},

@@ -33,6 +33,7 @@ import { isSoldOut } from "#pokelocke/coop/shared-stock";
 import { carryOutTrade, getTradeProblem } from "#pokelocke/coop/trade";
 import { createBattleOffer, createDuels, pickGreatPrizes } from "#pokelocke/encounters/battle-offers";
 import { getTutorMoves } from "#pokelocke/encounters/encounter-gifts";
+import * as giftPokemon from "#pokelocke/encounters/gift-pokemon";
 import { meetAtEndOf, meetOnTheRoad } from "#pokelocke/encounters/road-encounter";
 import { meetTrader } from "#pokelocke/encounters/trader";
 import {
@@ -571,7 +572,11 @@ describe("Pokelocke co-op", () => {
   it("has a Pokemon for each of them", async () => {
     const { session, node, party } = await meetTogether([1], [2]);
     node.encounter = "professor";
+    session.caughtFamilies.push(SpeciesId.MEWTWO, SpeciesId.SUNKERN);
+    const draft = vi.spyOn(giftPokemon, "draftGiftPokemon");
     await meetAtEndOf(session, node);
+    // What each of them gets to pick from depends on their own first Pokemon.
+    expect(draft.mock.calls.map(([, , starter]) => starter)).toEqual([SpeciesId.MEWTWO, SpeciesId.SUNKERN]);
     expect(party).toHaveLength(6);
     expect(party.slice(4).map(pokemon => isPartners(pokemon, session))).toEqual([false, true]);
     expect(party[4].species.speciesId).not.toBe(party[5].species.speciesId);

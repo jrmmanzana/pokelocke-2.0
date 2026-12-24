@@ -15,9 +15,11 @@ import { Unlockables } from "#enums/unlockables";
 import type { Pokemon } from "#field/pokemon";
 import { BattlePhase } from "#phases/battle-phase";
 import type { EndCardPhase } from "#phases/end-card-phase";
+import { getRivalCheer } from "#pokelocke/encounters/rival";
 import { finishPractice, isPractice } from "#pokelocke/practice";
-import { recordFinishedRun } from "#pokelocke/rules/legacy-starters";
+import { getStarterOptions, recordFinishedRun } from "#pokelocke/rules/legacy-starters";
 import { recordCatches } from "#pokelocke/rules/unlocks";
+import { getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { announceUnlocks } from "#pokelocke/ui/unlocks";
 import { achvs, ChallengeAchv } from "#system/achv";
@@ -191,13 +193,19 @@ export class GameOverPhase extends BattlePhase {
 
     const show = (text: string) => globalScene.ui.showTextPromise(text, 0, true);
     if (!this.isVictory) {
+      const battle = getCurrentPokelockeBattle();
+      const cheer = battle && getRivalCheer(battle);
+      if (cheer) {
+        await show(cheer);
+      }
       await show(`Your party has fallen. The run ends with ${session.badges} of 8 badges.`);
     }
     await announceUnlocks(events);
-    const candidates = system.previousRunLegacyStarterOptions.map(speciesId => getPokemonSpecies(speciesId).getName());
-    if (candidates.length > 0) {
-      const names = candidates.join(", ");
-      await show(`Temporarily unlocked as starters for your next run: ${names}.`);
+    const names = getStarterOptions(system)
+      .filter(({ isCarriedOver }) => isCarriedOver)
+      .map(({ speciesId }) => getPokemonSpecies(speciesId).getName());
+    if (names.length > 0) {
+      await show(`Start your next run with one of these, and it has perfect IVs: ${names.join(", ")}.`);
     }
     this.finishGameOver();
   }

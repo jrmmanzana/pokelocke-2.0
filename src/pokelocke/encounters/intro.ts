@@ -9,7 +9,17 @@ import { getNatureName, getNatureStatMultiplier } from "#data/nature";
 import { Nature } from "#enums/nature";
 import { EFFECTIVE_STATS, type EffectiveStat, Stat } from "#enums/stat";
 import type { PlayerPokemon } from "#field/pokemon";
-import { isHelpless, offerPokemon, PROFESSOR_SPRITE } from "#pokelocke/encounters/helpers";
+import { getImpression, isHelpless } from "#pokelocke/encounters/first-pokemon";
+import { offerPokemon, PROFESSOR_SPRITE } from "#pokelocke/encounters/helpers";
+import {
+  FAREWELLS,
+  FIRST_IMPRESSIONS,
+  PROFESSOR_NAME,
+  pickLine,
+  SAME_AGAIN,
+  SPARKLES,
+  WELCOMES,
+} from "#pokelocke/encounters/lines";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { waitForFade } from "#pokelocke/ui/menu";
@@ -46,7 +56,7 @@ export function getNatureFor(best: EffectiveStat, worst: EffectiveStat): Nature 
 async function askForNature(screen: EncounterScreen, name: string): Promise<Nature> {
   const toOption = (stat: EffectiveStat) => ({ label: STAT_NAMES[stat], value: stat });
   const best = await screen.pick<EffectiveStat | null>(
-    `Is that ${name}, from your last journey? It is in top shape! What is it best at?`,
+    `You know ${name} from your last journey, so it is in top shape! What is it best at?`,
     [...EFFECTIVE_STATS.map(toOption), { label: "A bit of everything", value: null }],
   );
   if (best === null) {
@@ -65,17 +75,14 @@ export async function welcome(): Promise<void> {
   const { ui } = globalScene;
   await waitForFade();
   await ui.fadeOut(FADE);
-  const screen = await EncounterScreen.open("Professor", PROFESSOR_SPRITE);
+  const screen = await EncounterScreen.open(PROFESSOR_NAME, PROFESSOR_SPRITE);
   await ui.fadeIn(FADE);
 
   // The cancel button picks the last option, which has to be the way out.
-  const wantsRules = await screen.pick(
-    "Hi there! Welcome to the world of Pokemon! I am the professor. Your very own journey is about to begin.",
-    [
-      { label: "How does it work?", value: true },
-      { label: system.knowsRules ? "Pick my Pokemon" : "Skip", value: false },
-    ],
-  );
+  const wantsRules = await screen.pick(pickLine("welcome", system.knowsRules ? WELCOMES.again : WELCOMES.first), [
+    { label: "How does it work?", value: true },
+    { label: system.knowsRules ? "Pick my Pokemon" : "Skip", value: false },
+  ]);
   if (wantsRules) {
     await screen.talk(...RULES);
   }
@@ -88,20 +95,29 @@ export async function welcome(): Promise<void> {
 /**
  * The professor sees the player off. The scene stays faded out, because the rival comes next.
  * @param isCarriedOver - Whether the starter was caught in the last run
+ * @param isSameAgain - Whether the last run began with the same one
  */
 export async function seeOff(
   session: PokelockeSessionData,
   starter: PlayerPokemon,
   isCarriedOver: boolean,
+  isSameAgain = false,
 ): Promise<void> {
   const { ui } = globalScene;
   await waitForFade();
   await ui.fadeOut(FADE);
-  const screen = await EncounterScreen.open("Professor", PROFESSOR_SPRITE);
+  const screen = await EncounterScreen.open(PROFESSOR_NAME, PROFESSOR_SPRITE);
   await ui.fadeIn(FADE);
 
   const name = starter.getNameToRender();
-  let farewell = `${name}? A fine choice! Take good care of each other. Good luck!`;
+  const { speciesId } = starter.species;
+  const comments = [
+    ...FIRST_IMPRESSIONS[getImpression(speciesId)],
+    ...(isSameAgain ? SAME_AGAIN : []),
+    ...(starter.isShiny() ? SPARKLES : []),
+  ];
+  await screen.talk(pickLine("first-impression", comments, { S: name }));
+  let farewell = pickLine("farewell", FAREWELLS, { S: name });
   if (isCarriedOver) {
     const nature = await askForNature(screen, name);
     starter.setNature(nature);
@@ -109,7 +125,7 @@ export async function seeOff(
     screen.syncTeam();
     farewell = `${getNatureName(nature)}, then. I can see it! Good luck, you two!`;
   }
-  if (isHelpless(starter.species.speciesId)) {
+  if (isHelpless(speciesId)) {
     await offerPokemon(session, screen, `${name} cannot fight yet! You had better take one of these along.`, false);
     // That was the professor's one gift, so somebody else is at the end of the second route.
     const node = session.generatedPlan.nodes.find(({ encounter }) => encounter === "professor");

@@ -13,6 +13,7 @@ import { TrainerType } from "#enums/trainer-type";
 import { TrainerVariant } from "#enums/trainer-variant";
 import type { EnemyPokemon } from "#field/pokemon";
 import type { PersistentModifier } from "#modifiers/modifier";
+import { CHAMPIONS } from "#pokelocke/content/trainer-plan";
 import { rateMember } from "#pokelocke/run/boss-moves";
 import { getPlannedTeraType, isBossBattle } from "#pokelocke/run/enemy-tactics";
 import { withVisibleInfo } from "#pokelocke/run/visible-info";
@@ -234,6 +235,11 @@ export class Trainer extends Phaser.GameObjects.Container {
       : this.config.encounterBgm;
   }
 
+  /** The Champion of Pokelocke has already said something before the battle. */
+  private isPokelockeChampion(): boolean {
+    return globalScene.gameMode.isNuzlockeRoguelite && CHAMPIONS.includes(this.config.trainerType);
+  }
+
   /** The rival of Pokelocke has lines of its own, because those of classic mode tell a different story. */
   private isPokelockeRival(): boolean {
     const { trainerType } = this.config;
@@ -243,7 +249,7 @@ export class Trainer extends Phaser.GameObjects.Container {
   }
 
   getEncounterMessages(): string[] {
-    if (this.isPokelockeRival()) {
+    if (this.isPokelockeRival() || this.isPokelockeChampion()) {
       return [];
     }
     return this.variant

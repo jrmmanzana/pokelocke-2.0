@@ -86,6 +86,7 @@ export function isLegalChoice(
         && choice.speciesId !== starter.taken
         && Object.hasOwn(speciesStarterCosts, choice.speciesId)
         && [0, 1, 2].includes(choice.abilityIndex)
+        && [true, false, undefined].includes(choice.isShiny)
       );
   }
   const option = moves.find(({ index }) => index === choice.index);

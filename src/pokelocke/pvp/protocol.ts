@@ -207,7 +207,7 @@ export type BossChoice =
   | { kind: "answer"; index: number }
   /** An entry of a menu, or `null` to go back. When sharing, something on the pile, or `null` to confirm. */
   | { kind: "entry"; tab: number; index: number | null }
-  | { kind: "starter"; speciesId: SpeciesId; abilityIndex: number };
+  | { kind: "starter"; speciesId: SpeciesId; abilityIndex: number; isShiny?: boolean };
 
 /** Somebody on a team that the boss player puts together. */
 export interface MemberView {

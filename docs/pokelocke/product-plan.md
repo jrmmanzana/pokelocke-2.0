@@ -176,21 +176,15 @@ Town upgrades are milestone-based. They must not be tied to raw run count becaus
 
 ## Progression Layers
 
-### Legacy Starter System
+### Starters
 
-At the start of a run, the starter pool is:
+The starter pool is the base starters plus everything that the player has ever caught, legendaries included. There is
+nothing else to unlock and nothing to grind: whoever wants to play the same Pokemon every time can.
 
-```text
-base starter pool
-+
-eligible Pokemon caught in the immediately previous run
-+
-permanent achievement starter unlocks
-```
+What was caught in the last run starts with perfect IVs, to encourage trying something new. A Pokemon counts even if it
+later dies. Evolved catches regress to the first stage of their line, such as Salamence to Bagon.
 
-The player chooses one starter. Only the immediately previous run contributes temporary starter options. A caught Pokemon
-counts even if it later dies. Evolved catches regress to a configured starter-legal form, such as Salamence to Bagon or
-Gyarados to Magikarp.
+Winning with a Pokemon makes its shiny version available. That is for looks, and the mark of a win.
 
 ### Town Upgrade System
 
@@ -205,20 +199,9 @@ Suggested milestones:
 - first Elite Four entry: final prep and draft UI polish
 - first Champion win: challenge modes and cosmetics
 
-### Achievement Starter Unlocks
+### Achievements
 
-Achievement unlocks permanently expand the base starter pool. Thresholds should remain reasonable because family dupes
-reduces repeated catch opportunities.
-
-Examples:
-
-- catch 3 Water families: unlock Poliwag
-- catch 3 Steel families: unlock Aron
-- beat gym 3: unlock Riolu
-- beat evil team boss: unlock Larvitar
-- enter Elite Four: unlock Dratini
-- win a run: unlock Beldum
-- catch a legendary and win that run under a condition: unlock a legendary, each with its own condition
+Only for species that never appear in the wild, most of them mythical. Everything else just has to be caught.
 
 ## Seeded Run Generation
 

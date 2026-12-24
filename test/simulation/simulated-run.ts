@@ -19,6 +19,7 @@ import { MoveId } from "#enums/move-id";
 import { MoveUseMode } from "#enums/move-use-mode";
 import { PokeballType } from "#enums/pokeball";
 import { PokemonType } from "#enums/pokemon-type";
+import type { SpeciesId } from "#enums/species-id";
 import { Stat } from "#enums/stat";
 import type { SwitchType } from "#enums/switch-type";
 import type { EnemyPokemon, PlayerPokemon, Pokemon } from "#field/pokemon";
@@ -26,6 +27,10 @@ import type { Move } from "#moves/move";
 import { PokemonMove } from "#moves/pokemon-move";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
+import { getFinalForm } from "#pokelocke/content/species-pools";
+import { isHelpless } from "#pokelocke/encounters/first-pokemon";
+import { isCounter } from "#pokelocke/encounters/gift-pokemon";
+import { needsBreeder, offerPokemon } from "#pokelocke/encounters/helpers";
 import {
   addPokelockeBagItem,
   equipPokelockeHeldItem,
@@ -47,6 +52,8 @@ import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator"
 import { PokelockeNodeKind, type PokelockeNodePlan } from "#pokelocke/run/run-node";
 import {
   consumeNextPokelockeBattle,
+  getDueEncounterNode,
+  getNextChallenge,
   isTownDue,
   isWildStep,
   type PokelockeBattlePlan,
@@ -59,6 +66,7 @@ import { healParty } from "#pokelocke/town/pokemon-center";
 import { buyPokelockeItem, getMartStock } from "#pokelocke/town/shop-inventory";
 import { getTownShop } from "#pokelocke/town/town-shop";
 import { unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
+import type { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { PokemonData } from "#system/pokemon-data";
 import type { PhaseString } from "#types/phase-types";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -66,8 +74,8 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 /**
  * Plays a whole run without anybody at the controls, to see how hard it is.
  * Every trainer battle is fought for real, by the AI of the gym leaders on both sides.
- * Everything in between follows simple rules. What the simulated player never does: meet people on the road,
- * use battle powers, buy TMs, or hold Choice items. Wild Pokemon are not fought, but caught with a fixed chance.
+ * Everything in between follows simple rules. It takes the Pokemon that the professor and the breeder offer, but meets
+ * nobody else on the road. It never uses battle powers, buys TMs, or holds Choice items. Wild Pokemon are not fought, but caught with a fixed chance.
  *
  * A regular run ends with the first loss, which shows how far one gets. With mercy, everybody who falls comes back,
  * which shows how hard each battle is for a team that is up to it.
@@ -148,6 +156,8 @@ export class SimulatedRun {
     };
   }
 
+  private starterId!: SpeciesId;
+
   /** @param onFight - Called after every battle, so that nothing is lost if the simulation is cut short */
   public async play(onFight: (result: FightResult) => void, maxBattles = Number.POSITIVE_INFINITY): Promise<void> {
     const { scene, session } = this;
@@ -180,6 +190,7 @@ export class SimulatedRun {
         }
       }
       this.settle();
+      await this.meetHelpers();
     }
   }
 
@@ -189,15 +200,48 @@ export class SimulatedRun {
 
   private async addStarter(): Promise<void> {
     const speciesId = this.picker.pick(defaultStarterSpecies);
+    this.starterId = speciesId;
     this.session.caughtFamilies.push(speciesId);
     const starter = this.scene.addPlayerPokemon(getPokemonSpecies(speciesId), this.scene.gameMode.getStartingLevel());
     const moves = [...new Set(starter.getLevelMoves(1, true).map(([, moveId]) => moveId))].slice(-MAX_MOVES);
     starter.moveset = moves.map(moveId => new PokemonMove(moveId));
     this.party.push(starter);
     await starter.loadAssets(false);
+    if (isHelpless(speciesId)) {
+      await this.takeGift(false);
+    }
   }
 
   //#region Between battles
+
+  /** The professor and the breeder each give away a Pokemon, under the same conditions as in the game. */
+  private async meetHelpers(): Promise<void> {
+    const { session } = this;
+    const node = getDueEncounterNode(session);
+    if (!node) {
+      return;
+    }
+    if (needsBreeder(session)) {
+      session.progress.metBreeder = true;
+      await this.takeGift(true);
+    } else if (node.encounter === "professor" && !isHelpless(this.starterId)) {
+      await this.takeGift(false);
+    }
+  }
+
+  /** The game makes the offer, and gets an answer without a screen: whoever is best against the next gym. */
+  private async takeGift(isEvolved: boolean): Promise<void> {
+    const { type, levelCap } = getNextChallenge(this.session)!;
+    const rate = (speciesId: SpeciesId) =>
+      (isCounter(speciesId, type!, levelCap) ? 1000 : 0) + getFinalForm(speciesId).baseTotal;
+    const screen = {
+      talk: async () => {},
+      syncTeam: () => {},
+      pick: async (_: string, options: { value: SpeciesId }[]) =>
+        options.map(({ value }) => value).reduce((best, id) => (rate(id) > rate(best) ? id : best)),
+    };
+    await offerPokemon(this.session, screen as unknown as EncounterScreen, "", isEvolved);
+  }
 
   private async catchWild(): Promise<void> {
     const { scene, session } = this;

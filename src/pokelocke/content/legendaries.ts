@@ -44,13 +44,19 @@ export function getLegendaryEncounter(
     return null;
   }
   const maxTotal = isGuaranteed ? MAX_TOTAL : MAX_ROAMING_TOTAL;
-  const pool = allSpecies.filter(
+  const pool = getLegendaryPool(maxTotal).filter(
+    species => !session.caughtFamilies.includes(species.getRootSpeciesId(true)),
+  );
+  return picker.pick(pool);
+}
+
+/** The legendaries that can be met in the wild, up to a base stat total. */
+export function getLegendaryPool(maxTotal: number): PokemonSpecies[] {
+  return allSpecies.filter(
     species =>
       (species.legendary || species.subLegendary)
       && !species.mythical
       && species.baseTotal >= MIN_TOTAL
-      && species.baseTotal <= maxTotal
-      && !session.caughtFamilies.includes(species.getRootSpeciesId(true)),
+      && species.baseTotal <= maxTotal,
   );
-  return picker.pick(pool);
 }

@@ -41,6 +41,7 @@ import * as Modifier from "#modifiers/modifier";
 import { MysteryEncounterSaveData } from "#mystery-encounters/mystery-encounter-save-data";
 import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
 import { isPractice } from "#pokelocke/practice";
+import { importCaughtStarters } from "#pokelocke/rules/unlocks";
 import { upgradePokelockeSession } from "#pokelocke/run/run-generator";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import type { Variant } from "#sprites/variant";
@@ -194,7 +195,7 @@ export class GameData {
   private getDefaultPokelockeSystemData(): PokelockeSystemData {
     return {
       previousRunCaughtFamilies: [],
-      previousRunLegacyStarterOptions: [],
+      caughtStarters: [],
       permanentStarterUnlocks: [],
       townUpgradeUnlocks: [],
       achievementProgress: {},
@@ -406,6 +407,7 @@ export class GameData {
     this.dexData = Object.assign(this.dexData, systemData.dexData);
     this.consolidateDexData(this.dexData);
     this.defaultDexData = null;
+    importCaughtStarters(this.pokelocke, this.dexData);
   }
 
   public async initSystem(systemDataStr: string, cachedSystemDataStr?: string): Promise<boolean> {

@@ -9,10 +9,21 @@ import { SpeciesId } from "#enums/species-id";
 import { EFFECTIVE_STATS } from "#enums/stat";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getItemRarity } from "#pokelocke/content/item-odds";
+import { getFinalForm } from "#pokelocke/content/species-pools";
 import { askFavor, meetReturning, pickFavor, settleFavor } from "#pokelocke/encounters/favors";
-import { evolveTo, getGiftPool, isCounter, pickGiftPokemon } from "#pokelocke/encounters/gift-pokemon";
-import { meetHealer, needsBreeder } from "#pokelocke/encounters/helpers";
+import { getImpression } from "#pokelocke/encounters/first-pokemon";
+import {
+  draftGiftPokemon,
+  evolveTo,
+  getAttackTypes,
+  getGiftPool,
+  isCounter,
+  pickGiftPokemon,
+} from "#pokelocke/encounters/gift-pokemon";
+import { meetHealer, meetProfessor, needsBreeder } from "#pokelocke/encounters/helpers";
 import { getNatureFor, seeOff, welcome } from "#pokelocke/encounters/intro";
+import * as lines from "#pokelocke/encounters/lines";
+import { FIRST_IMPRESSIONS, fillIn } from "#pokelocke/encounters/lines";
 import { meetAtEndOf } from "#pokelocke/encounters/road-encounter";
 import { meetTrader } from "#pokelocke/encounters/trader";
 import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
@@ -119,6 +130,40 @@ describe("Pokelocke helpers and favors", () => {
     for (const speciesId of [SpeciesId.MEWTWO, SpeciesId.MEW, SpeciesId.NIHILEGO, SpeciesId.GREAT_TUSK]) {
       expect(getGiftPool([])).not.toContain(speciesId);
     }
+  });
+
+  it("drafts from a wide pool, which leans the other way from the player's first Pokemon", () => {
+    const draft = (starter: SpeciesId) =>
+      Array.from({ length: 400 }, (_, index) =>
+        draftGiftPokemon(new SeededPicker(`${starter}-${index}`), [starter], starter, 12),
+      );
+    const getStrength = (drafts: SpeciesId[][]) => {
+      const totals = drafts.flat().map(speciesId => getFinalForm(speciesId).baseTotal);
+      return totals.reduce((sum, total) => sum + total, 0) / totals.length;
+    };
+    const starters = [SpeciesId.SUNKERN, SpeciesId.PIDGEY, SpeciesId.CHARMANDER, SpeciesId.MEWTWO];
+    const drafts = starters.map(draft);
+    const strengths = drafts.map(getStrength);
+    expect(strengths).toEqual([...strengths].sort((a, b) => b - a));
+    expect(strengths[0] - strengths[3]).toBeGreaterThan(50);
+
+    for (const gifts of drafts) {
+      const counts = new Map<SpeciesId, number>();
+      for (const three of gifts) {
+        expect(new Set(three).size).toBe(3);
+        for (const speciesId of three) {
+          expect(isLegendaryStarter(speciesId)).toBe(false);
+          expect(getAttackTypes(speciesId, 12)).not.toEqual([]);
+          counts.set(speciesId, (counts.get(speciesId) ?? 0) + 1);
+        }
+      }
+      // The same first Pokemon must not lead to the same few others.
+      expect(counts.size).toBeGreaterThan(200);
+      expect(Math.max(...counts.values())).toBeLessThan(400 * 0.08);
+    }
+    // Weak and strong ones can always turn up.
+    const mewtwos = drafts[3].flat().map(speciesId => getFinalForm(speciesId).baseTotal);
+    expect(Math.max(...mewtwos)).toBeGreaterThanOrEqual(530);
   });
 
   it("sends a breeder before a gym when hardly anybody is left, once", async () => {
@@ -341,13 +386,43 @@ describe("Pokelocke helpers and favors", () => {
     // Speed, then Special Attack out of what is left
     answers = [4, 2];
     await seeOff(session, starter, true);
-    expect(pages).toHaveLength(1);
+    // What the professor makes of it, and a farewell
+    expect(pages).toHaveLength(2);
     expect(starter.nature).toBe(Nature.JOLLY);
     expect(starter.hp).toBe(starter.getMaxHp());
   });
 
+  it("has Professor Sean talk about the starter, whatever has become of it", async () => {
+    const starter = addMember(SpeciesId.SUNKERN, 5);
+    session.caughtFamilies.push(SpeciesId.SUNKERN);
+    await seeOff(session, starter, false);
+    expect(FIRST_IMPRESSIONS.weak.map(line => fillIn(line, { S: "Sunkern" }))).toContain(pages[0]);
+
+    const lookAgain = async () => {
+      pages = [];
+      answers = [0];
+      await meetProfessor(session);
+      return pages[0];
+    };
+    const { SECOND_LOOKS: looks } = lines;
+    expect(looks.weak.map(line => fillIn(line, { S: "Sunkern" }))).toContain(await lookAgain());
+    party().splice(0);
+    // Traded away
+    expect(looks.ordinary).toContain(await lookAgain());
+    session.deathBox.push({ pokemon: new PokemonData(starter), levelDied: 5, battleNodeId: "route-1" });
+    expect(await lookAgain()).toContain("Sunkern");
+    expect(vi.mocked(EncounterScreen.open).mock.calls.every(([name]) => name === "Professor Sean")).toBe(true);
+  });
+
+  it("knows a weak first Pokemon from a strong one", () => {
+    const impressions = [SpeciesId.SUNKERN, SpeciesId.RIOLU, SpeciesId.CHARMANDER, SpeciesId.DRATINI, SpeciesId.MEWTWO];
+    expect(impressions.map(getImpression)).toEqual(["weak", "ordinary", "ordinary", "strong", "legendary"]);
+    expect(getImpression(SpeciesId.MAGIKARP)).toBe("weak");
+  });
+
   it("gives a helpless starter some company right away", async () => {
     const starter = addMember(SpeciesId.MAGIKARP, 5);
+    session.caughtFamilies.push(SpeciesId.MAGIKARP);
     answers = [0];
     await seeOff(session, starter, false);
     expect(party()).toHaveLength(2);

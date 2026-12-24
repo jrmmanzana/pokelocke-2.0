@@ -31,8 +31,8 @@ Every way a battle can end leads to `NewBattlePhase`. In Pokelocke it hands over
 | `src/pokelocke/encounters/` | Whoever waits at the end of a route: people (`encounter-plan.ts` for who and when, `encounter-gifts.ts` for what they offer, `road-encounter.ts` for how it goes, `trader.ts`), battles that can be turned down (`battle-offers.ts`, `battle-offer-encounter.ts`), favors that pay off later (`favors.ts`), the professor, breeder and champion (`helpers.ts`), the grunt (`ambush.ts`) and the start of a run (`intro.ts`) |
 | `src/pokelocke/items/evolution-items.ts` | Who can use which evolution item |
 | `src/pokelocke/rules/legacy-starters.ts` | The starter list and what carries over from the last run |
-| `src/pokelocke/rules/achievements.ts` | Every achievement and the starter it unlocks |
-| `src/pokelocke/rules/unlocks.ts` | Counting catches and wins, granting achievements and eggs |
+| `src/pokelocke/rules/achievements.ts` | The goals for starters that are never in the wild |
+| `src/pokelocke/rules/unlocks.ts` | What catches and wins bring: starters, shinies, hidden abilities and achievements |
 | `src/pokelocke/rules/move-pool.ts` | Which moves can be swapped in |
 | `src/pokelocke/ui/` | The screens: town, region map (`route-screen.ts`, with the island drawn by `region-map.ts`), bag and mart (`list-screen.ts`), box, moves, starters, and the party (`team-screen.ts`, for switching in battle), a Pokemon's summary (`summary-screen.ts`) and the bag between battles (`field-kit-screen.ts`) |
 | `src/pokelocke/assets/` | Logo and town art and the pictures on the region map, drawn by `scripts/pokelocke/generate_art.py` |
@@ -133,10 +133,18 @@ Finn or Ivy shows up three times (`addRival` in `run-generator.ts`), and always 
 2. On the last route between gyms 3 and 4, in place of a trainer: four Pokemon, a playstyle and the AI of a boss.
 3. At the end of Victory Road, with a town right after: six Pokemon, three of them from the second battle and three new ones.
 
-The rival heals the party before the second and third battle (`encounters/rival.ts`), and gives an item after them. The lines are
-Pokelocke's own; the ones of classic mode tell a different story. Runs from before have no rival.
+The rival heals the party before the second and third battle (`encounters/rival.ts`), and gives an item after them. Runs from
+before have no rival.
 
-A new run opens with the professor (`welcome` in `encounters/intro.ts`), who explains the rules to those who want to hear them.
+### Dialogue
+
+A new run opens with Professor Sean (`welcome` in `encounters/intro.ts`), who explains the rules to those who want to hear them,
+and has something to say about the first Pokemon right after it is picked and again before gym 1.
+
+Everything that the professor, the rival and the Champion say is in `encounters/lines.ts`. `pickLine` picks at random, but never
+what was said at that moment of the last run (`lastLines`). `{S}` and `{R}` stand for the first Pokemon of the player and the
+rival, and a line is left out if that Pokemon is not there. Lines that are only true under some condition have a list or a
+constant of their own. The lines of classic mode are not used for the rival and before the Champion's battle.
 
 ### Double battles
 
@@ -202,17 +210,17 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 
 ## Unlocks
 
-- Everything caught in the last run is temporarily unlocked as a starter, in its first form. The starter list shows these
-  first, in orange. The catches of the next finished run replace them.
-- A starter from a family that was caught in the last run, unlocked or not, has perfect IVs and a nature that the player
-  picks by telling the professor what it is good and bad at. The starter list marks these with a star.
+- Everything ever caught can be a starter from then on, legendaries included. Evolved catches bring the first stage of their
+  line (`caughtStarters`, `getStartersOf`). Saves from before get the list from the Pokedex, once (`importCaughtStarters`).
+- A starter from a family that was caught in the last run has perfect IVs and a nature that the player picks by telling
+  Professor Sean what it is good and bad at. The starter list shows these first, marked "IV". Legendaries never get this.
+- Everybody in the party when the Champion is beaten can be shiny when a run starts with it, along with the rest of its
+  evolution line (`winners`). The shiny star in the starter list is the mark of a win. It is for looks only.
 - A starter that wins a run can use its hidden ability from then on (`hiddenAbilityUnlocks`).
-- Achievements unlock starters for good. Every legendary has one, and each takes a win in a run where the player caught
-  a legendary, under a condition of its own: the starter's type, the types on the winning team, few losses or several
-  wins. The stronger the legendary, the harder the condition.
+- Achievements are only for the 33 species that never appear in the wild, most of them mythical. Each takes a win in a run
+  where the player caught a legendary, under a condition of its own. A test compares the list with the wild Pokemon.
 - Opponents' held items are not shown. The town only says how many of a boss's Pokemon hold one.
-- Every fifth catch (`CATCHES_PER_EGG`) is an egg that unlocks a random other starter for good.
-- Progress adds up across runs. A route's catch counts once, even if the save is reloaded.
+- Starters that came from eggs or achievements in earlier versions stay available.
 
 ## Rules Worth Knowing
 
@@ -229,9 +237,12 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - About 60% of encounters are trainers who show the size of their team, the exact prize and the money, and can be turned
   down. The rest are people (`encounters/encounter-plan.ts`). Nobody shows up twice in a row, or when they would be of no
   use. Practice has none.
-- The end of route 2 is always the professor, with three Pokemon to pick one from. One of them has a super effective attack of its
-  own type against gym 1 by the level cap. With Magikarp or Feebas as the starter, this happens at the start of the run.
-- With three or fewer living Pokemon before gym 2 or later, a breeder makes the same offer against that gym, once per run.
+- The end of route 2 is always Professor Sean, with three Pokemon to pick one from. It is a random draft from about 440
+  species (`draftGiftPokemon`). The first Pokemon of the player only changes the odds, by its base stat total once fully
+  evolved: a weak one makes strong gifts likelier, a strong or legendary one the opposite. No type is guaranteed. With
+  Magikarp or Feebas as the starter, this happens at the start of the run.
+- With three or fewer living Pokemon before gym 2 or later, a breeder offers three as well, one of them good against that gym,
+  once per run.
   The box and a Pokemon that is lent out count as living, an egg does not.
 - One or two people per run ask for a favor, one at a time (`encounters/favors.ts`): lending a Pokemon until after the gym for
   a strong move, keeping an egg in the party until then, Super Potions for a rare held item, or money for an evolution
@@ -241,8 +252,8 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   returns after gym 4 with something against that team.
 - The hideout is a grunt, an admin, a grunt and the boss. A champion heals the party after the admin and the boss.
 - The evil team's boss gives up a Master Ball, and a legendary waits right behind them. From badge 5 on, each wild
-  Pokemon has a 10% chance of being a lesser legendary (`content/legendaries.ts`). Caught legendaries never carry over as
-  a starter.
+  Pokemon has a 10% chance of being a lesser legendary (`content/legendaries.ts`). Once caught, they can be
+  starters.
 - Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, or a held item the player does
   not have yet. Leaders and bosses always give an item.
 - Items are common, uncommon, rare or epic (`content/item-odds.ts`). The odds of each depend on the badges and on the

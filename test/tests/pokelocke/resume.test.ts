@@ -46,7 +46,6 @@ function createOldRun(seed: string, nodeId: string, step = 0): PokelockeSessionD
     nextBattleIndex: battles,
     settledBattleIndex: battles,
     visitedTownNodeIds: plan.nodes.slice(0, index + 1).map(({ id }) => id),
-    countedCatchRouteIds: ["route-1"],
   };
   return session;
 }

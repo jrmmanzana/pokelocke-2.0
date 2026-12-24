@@ -69,7 +69,11 @@ export class CoopHost extends PvpHost {
    */
   public async pickStarter(taken: SpeciesId): Promise<PickedStarter | null> {
     const choice = await this.askNow(id => ({ id, slot: 1, moves: [], switches: [], starter: { taken } }));
-    return choice?.kind === "starter" ? { speciesId: choice.speciesId, abilityIndex: choice.abilityIndex } : null;
+    if (choice?.kind !== "starter") {
+      return null;
+    }
+    const { speciesId, abilityIndex, isShiny = false } = choice;
+    return { speciesId, abilityIndex, isShiny };
   }
 
   /**
