@@ -14,7 +14,7 @@ import { commandPartnerTurn, createPartnerTurnAsk } from "#pokelocke/coop/partne
 import { createCoopView } from "#pokelocke/pvp/battle-view";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { isInPokelockeBattle, PvpHost } from "#pokelocke/pvp/host";
-import type { BattleView, BossChoice, HostMessage, Menu, Question, RoomMode } from "#pokelocke/pvp/protocol";
+import type { BattleView, BossChoice, HostMessage, LootView, Menu, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import type { PickedStarter } from "#pokelocke/ui/starter-screen";
 
 /** The browser that runs a game for two. The friend fights on the same side, with their own Pokemon. */
@@ -90,6 +90,12 @@ export class CoopHost extends PvpHost {
    */
   public openMenu(menu: Menu): { choice: Promise<BossChoice | null>; cancel: () => void } {
     const entry = this.open(id => ({ id, slot: 1, moves: [], switches: [], menu }))!;
+    return { choice: entry.choice, cancel: () => this.settle(entry, null) };
+  }
+
+  /** Show the friend what there is to share. Works like {@linkcode openMenu}. */
+  public openLoot(loot: LootView): { choice: Promise<BossChoice | null>; cancel: () => void } {
+    const entry = this.open(id => ({ id, slot: 1, moves: [], switches: [], loot }))!;
     return { choice: entry.choice, cancel: () => this.settle(entry, null) };
   }
 

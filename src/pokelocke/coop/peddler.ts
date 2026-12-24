@@ -7,7 +7,7 @@
 import { globalScene } from "#app/global-scene";
 import { askBoth, decideAsOwner } from "#pokelocke/coop/deciding";
 import { getPartnerMoney, payAsPartner } from "#pokelocke/coop/purse";
-import { addPokelockeBagItem } from "#pokelocke/items/bag";
+import { addPokelockeBagItem, asPartner } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import type { Answer } from "#pokelocke/pvp/protocol";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -71,16 +71,19 @@ export async function haggleTogether(
     }
     const [wanted, partnersWanted] = [stock[mine], stock[theirs]];
     const sold: string[] = [];
+    const hand = (buyer: PokelockeSessionData, itemId: string) => {
+      addPokelockeBagItem(buyer, itemId, 1);
+      sold.push(itemId);
+    };
     if (wanted && globalScene.money >= wanted.price) {
       globalScene.money -= wanted.price;
       globalScene.updateMoneyText();
-      sold.push(wanted.itemId);
+      hand(session, wanted.itemId);
     }
     if (partnersWanted && payAsPartner(session, partnersWanted.price)) {
-      sold.push(partnersWanted.itemId);
+      hand(asPartner(session), partnersWanted.itemId);
     }
     for (const itemId of sold) {
-      addPokelockeBagItem(session, itemId, 1);
       stock.splice(
         stock.findIndex(offer => offer.itemId === itemId),
         1,

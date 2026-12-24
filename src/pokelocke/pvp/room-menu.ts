@@ -13,6 +13,7 @@ import { BossScreen, hasOwnScreen } from "#pokelocke/pvp/boss-screen";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import { cleanRoomCode } from "#pokelocke/pvp/link";
+import { pickLoot } from "#pokelocke/pvp/loot-menu";
 import type { BossAsk, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
@@ -127,6 +128,10 @@ export async function joinRoom(code: string): Promise<void> {
     }
     if (ask?.question) {
       await answerQuestion(guest, ask, ask.question);
+      continue;
+    }
+    if (ask?.loot) {
+      await pickLoot(guest);
       continue;
     }
     if (ask?.menu) {

@@ -7,10 +7,11 @@
 import { globalScene } from "#app/global-scene";
 import { pickSupplies } from "#pokelocke/content/battle-finds";
 import { agree, askBoth, toPicks } from "#pokelocke/coop/deciding";
+import { addFind } from "#pokelocke/coop/loot";
 import { isPartners } from "#pokelocke/coop/owners";
 import { introduce } from "#pokelocke/encounters/battle-offer-encounter";
 import { createBattleOffer, createDuels, pickGreatPrizes, pickLesserPrize } from "#pokelocke/encounters/battle-offers";
-import { addPokelockeBagItem } from "#pokelocke/items/bag";
+import { addPokelockeBagItem, asPartner } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import type { Answer } from "#pokelocke/pvp/protocol";
 import type { PokelockeNodePlan, PokelockeStepPlan } from "#pokelocke/run/run-node";
@@ -139,9 +140,9 @@ async function meetTreasureHunter(session: PokelockeSessionData, node: Pokelocke
       );
       if (isTogether) {
         const prize = await pickTogether(screen, "Heave! It is open! Which one do you two take?", great);
-        addPokelockeBagItem(session, prize.itemId, prize.quantity);
+        addFind(session, prize.itemId, prize.quantity);
         globalScene.playSound("item_fanfare");
-        await screen.talk(`You two got the ${describe(prize)}! Now decide who gets it.`);
+        await screen.talk(`You two got the ${describe(prize)}! You can decide who gets it before you move on.`);
         return;
       }
       const [own, partners] = chests.map(chest => ({
@@ -153,9 +154,8 @@ async function meetTreasureHunter(session: PokelockeSessionData, node: Pokelocke
         chests[0][mine],
         chests[1][theirs ?? (await screen.pick("And what about your friend's chest?", toPicks(partners.options)))],
       ];
-      for (const { itemId, quantity } of picked) {
-        addPokelockeBagItem(session, itemId, quantity);
-      }
+      addPokelockeBagItem(session, picked[0].itemId, picked[0].quantity);
+      addPokelockeBagItem(asPartner(session), picked[1].itemId, picked[1].quantity);
       globalScene.playSound("item_fanfare");
       await screen.talk(`You took the ${describe(picked[0])}. Your friend took the ${describe(picked[1])}.`);
     },

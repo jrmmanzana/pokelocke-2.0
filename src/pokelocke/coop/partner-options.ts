@@ -14,6 +14,7 @@ import { MoveId } from "#enums/move-id";
 import { MoveUseMode } from "#enums/move-use-mode";
 import { PokeballType } from "#enums/pokeball";
 import { getReplacements, isPartnersThrow } from "#pokelocke/coop/owners";
+import { asPartner } from "#pokelocke/items/bag";
 import { getPokelockePokeballQuantity } from "#pokelocke/items/pokeball-bag";
 import { getTargetOptions } from "#pokelocke/pvp/boss-options";
 import type { BallOption, BossAsk, BossChoice, MoveOption } from "#pokelocke/pvp/protocol";
@@ -69,7 +70,8 @@ function getBallOptions(slot: number): BallOption[] {
   ) {
     return [];
   }
-  return BALLS.map(ball => ({ ball, count: getPokelockePokeballQuantity(pokelocke, ball) })).filter(
+  const partners = pokelocke && asPartner(pokelocke);
+  return BALLS.map(ball => ({ ball, count: getPokelockePokeballQuantity(partners, ball) })).filter(
     ({ count }) => count > 0,
   );
 }

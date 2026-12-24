@@ -8,7 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { EvolutionItem, pokemonEvolutions, type SpeciesFormEvolution } from "#balance/pokemon-evolutions";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
-import { getPokelockeBagQuantity, removePokelockeBagItem } from "#pokelocke/items/bag";
+import { countInAllBags, removePokelockeBagItem } from "#pokelocke/items/bag";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
@@ -50,7 +50,7 @@ export function getUsefulEvolutionItems({ livingBox }: PokelockeSessionData): st
 
 /** The same, without those that are in the bag already. */
 export function getMissingEvolutionItems(session: PokelockeSessionData): string[] {
-  return getUsefulEvolutionItems(session).filter(itemId => getPokelockeBagQuantity(session, itemId) === 0);
+  return getUsefulEvolutionItems(session).filter(itemId => countInAllBags(session, itemId) === 0);
 }
 
 /** For example "Poliwhirl into Poliwrath", for everyone in the party who can use the item. */

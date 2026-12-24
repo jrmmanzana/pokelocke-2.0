@@ -17,9 +17,16 @@ import { getItemRarity } from "#pokelocke/content/item-odds";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { decide } from "#pokelocke/coop/deciding";
 import { pickFork } from "#pokelocke/coop/fork";
+import { addFind, isLootDue, LootShare, MAX_LOOT } from "#pokelocke/coop/loot";
 import { addSecondOpponent } from "#pokelocke/coop/opponents";
 import { getBattleOrder, getReplacements, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
-import { closePartnerTown, isPartnerBusy, openPartnerTown, startPartnerEvolutions } from "#pokelocke/coop/partner-town";
+import {
+  closePartnerTown,
+  isPartnerBusy,
+  openPartnerKit,
+  openPartnerTown,
+  startPartnerEvolutions,
+} from "#pokelocke/coop/partner-town";
 import { haggleTogether } from "#pokelocke/coop/peddler";
 import { getAmounts, payTogether, sendMoney } from "#pokelocke/coop/purse";
 import { isSoldOut } from "#pokelocke/coop/shared-stock";
@@ -28,8 +35,15 @@ import { createBattleOffer, createDuels, pickGreatPrizes } from "#pokelocke/enco
 import { getTutorMoves } from "#pokelocke/encounters/encounter-gifts";
 import { meetAtEndOf, meetOnTheRoad } from "#pokelocke/encounters/road-encounter";
 import { meetTrader } from "#pokelocke/encounters/trader";
-import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
-import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
+import {
+  addPokelockeBagItem,
+  asPartner,
+  countInAllBags,
+  getAllBagItems,
+  getPokelockeBagQuantity,
+  giveUpTogether,
+} from "#pokelocke/items/bag";
+import { getPokelockeItemDefinition, TYPE_BOOSTER_ITEM_IDS } from "#pokelocke/items/item-catalog";
 import { isLegalChoice } from "#pokelocke/pvp/boss-options";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import type { OpenLink, PvpListener } from "#pokelocke/pvp/link";
@@ -39,7 +53,9 @@ import { addTaughtMove, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
+import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
+import { getSellPrice } from "#pokelocke/town/shop-inventory";
 import * as townShop from "#pokelocke/town/town-shop";
 import { getTownShop } from "#pokelocke/town/town-shop";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
@@ -118,9 +134,11 @@ describe("Pokelocke co-op", () => {
     if (balls > 0) {
       session.currentNodeId = "route-1";
       addPokelockeBagItem(session, "master-ball", balls);
+      // Each has balls of their own.
+      session.coop = { partnerIds: [], partnerBag: [{ itemId: "master-ball", quantity: balls }] };
     }
     const party = scene.getPlayerParty();
-    session.coop = { partnerIds: [party[1].id, party[3].id] };
+    session.coop = { ...session.coop, partnerIds: [party[1].id, party[3].id] };
     const host = startHosting("ABC234", room.openLink, "coop");
     const answer = () => {
       for (const ask of guest?.asks ?? []) {
@@ -377,10 +395,10 @@ describe("Pokelocke co-op", () => {
     // The moves of tests are written anew whenever somebody reads them.
     const setMove = vi.spyOn(pikachu, "setMove");
     addTaughtMove(pikachu, MoveId.THUNDERBOLT);
-    addPokelockeBagItem(session, "leftovers", 1);
+    addPokelockeBagItem(asPartner(session), "leftovers", 1);
     await go();
     expect(session.heldItemSlots).toEqual([{ pokemonId: gengar.id, itemId: "leftovers" }]);
-    expect(session.bag.some(({ itemId }) => itemId === "leftovers")).toBe(false);
+    expect(countInAllBags(session, "leftovers")).toBe(0);
     expect(setMove).toHaveBeenCalledWith(0, MoveId.THUNDERBOLT);
     closePartnerTown();
   });
@@ -407,10 +425,10 @@ describe("Pokelocke co-op", () => {
     const shop = getTownShop(session, game.scene.gameData.pokelocke);
     vi.spyOn(townShop, "getTownShop").mockReturnValue({ ...shop, heldItems: ["leftovers"] });
     session.coop!.partnerMoney = 100_000;
-    const potions = getPokelockeBagQuantity(session, "potion");
+    const potions = getPokelockeBagQuantity(asPartner(session), "potion");
     await go();
-    expect(getPokelockeBagQuantity(session, "leftovers")).toBe(1);
-    expect(getPokelockeBagQuantity(session, "potion")).toBe(potions + 3);
+    expect(getPokelockeBagQuantity(asPartner(session), "leftovers")).toBe(1);
+    expect(getPokelockeBagQuantity(asPartner(session), "potion")).toBe(potions + 3);
     const { price } = getPokelockeItemDefinition("leftovers")!;
     expect(session.coop!.partnerMoney).toBe(100_000 - price - 3 * getPokelockeItemDefinition("potion")!.price);
     expect(isSoldOut(session, "leftovers")).toBe(true);
@@ -461,13 +479,13 @@ describe("Pokelocke co-op", () => {
   it("evolves the friend's Pokemon once both leave", async () => {
     const { session, party, go } = await visitTown("Thunder Stone", "Pikachu");
     const pikachu = party[3];
-    addPokelockeBagItem(session, "thunder-stone", 1);
+    addPokelockeBagItem(asPartner(session), "thunder-stone", 1);
     await go();
     expect(session.coop!.evolutions).toEqual([{ pokemonId: pikachu.id, itemId: "thunder-stone" }]);
     const unshift = vi.spyOn(game.scene.phaseManager, "unshiftNew").mockImplementation(() => {});
     startPartnerEvolutions(session);
     expect(unshift).toHaveBeenCalledWith("EvolutionPhase", pikachu, expect.anything(), pikachu.level, false);
-    expect(session.bag.some(({ itemId }) => itemId === "thunder-stone")).toBe(false);
+    expect(countInAllBags(session, "thunder-stone")).toBe(0);
     closePartnerTown();
   });
 
@@ -509,9 +527,9 @@ describe("Pokelocke co-op", () => {
 
   it("lets both have a say in what they take, and tells the friend how it ends", async () => {
     const { session, node, asked, pages } = await meetTogether([0, 1], [1, 1]);
-    const before = session.bag.length;
     await meetOnTheRoad(session, node, "veteran");
-    expect(session.bag).toHaveLength(before + 1);
+    // Who gets it is settled later.
+    expect(session.coop!.loot).toHaveLength(1);
     expect(asked[1]).toContain("Your friend says");
     await vi.waitFor(() => expect(asked.at(-1)).toBe(pages.at(-1)));
   });
@@ -593,6 +611,124 @@ describe("Pokelocke co-op", () => {
     expect(payTogether(session, 2300)).toBe(false);
     expect(payTogether(session, 2000)).toBe(true);
     expect([game.scene.money, session.coop!.partnerMoney]).toEqual([200, 0]);
+  });
+
+  it("shares out what they found once both have confirmed", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    addFind(session, "potion", 3);
+    addFind(session, "leftovers", 1);
+    addFind(session, "muscle-band", 1);
+    expect(session.bag.some(({ itemId }) => itemId === "leftovers")).toBe(false);
+    const share = new LootShare(session);
+    // A stack comes in two halves: two potions, one potion, and the held items.
+    expect(share.getView("own").items.map(({ quantity }) => quantity)).toEqual([2, 1, 1, 1]);
+
+    share.act("own", 2);
+    share.act("partner", 2);
+    expect(share.getView("partner").items[2]).toMatchObject({ isMine: true, isTheirs: true });
+    share.act("own", null);
+    share.act("partner", null);
+    expect(share.isSettled(false)).toBe(false);
+    share.act("own", 2);
+    share.act("own", 3);
+    share.act("own", null);
+    expect(share.isSettled(false)).toBe(false);
+    expect(share.isSettled(true)).toBe(true);
+    // Any change calls for both to confirm again.
+    share.act("partner", 0);
+    expect(share.isSettled(true)).toBe(false);
+    share.act("own", null);
+    share.act("partner", null);
+    expect(share.isSettled(false)).toBe(true);
+
+    const [own, partners] = [session, asPartner(session)].map(side => getPokelockeBagQuantity(side, "potion"));
+    share.dealOut();
+    expect(getPokelockeBagQuantity(session, "muscle-band")).toBe(1);
+    expect(getPokelockeBagQuantity(asPartner(session), "leftovers")).toBe(1);
+    // Nobody asked for the single potion, and the friend already had more.
+    expect(getPokelockeBagQuantity(session, "potion")).toBe(own + 1);
+    expect(getPokelockeBagQuantity(asPartner(session), "potion")).toBe(partners + 2);
+    expect(session.coop!.loot).toEqual([]);
+  });
+
+  it("only shares things out where a new stretch of road begins", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    const battles = getPokelockeBattleSequence(session.generatedPlan);
+    const place = battles.findIndex(({ node }) => node.kind === PokelockeNodeKind.ROUTE);
+    session.progress.nextBattleIndex = place;
+    expect(isLootDue(session)).toBe(false);
+    addFind(session, "potion", 1);
+    expect(isLootDue(session)).toBe(true);
+    session.progress.nextBattleIndex = place + 1;
+    expect(isLootDue(session)).toBe(false);
+  });
+
+  it("never loses anything, however much there is", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    session.bag = [];
+    const ids = TYPE_BOOSTER_ITEM_IDS.filter(itemId => itemId && getPokelockeItemDefinition(itemId)).slice(0, 18);
+    for (const itemId of ids) {
+      addFind(session, itemId!, 1);
+    }
+    new LootShare(session).dealOut();
+    expect(session.coop!.loot).toHaveLength(ids.length - MAX_LOOT);
+    expect(getAllBagItems(session)).toHaveLength(ids.length);
+    expect(session.bag.length).toBe(session.coop!.partnerBag!.length);
+  });
+
+  it("puts items back into the bag of whoever they belong to", async () => {
+    const { session, party, go } = await visitTown("Leftovers", "Gengar", "Give an item", "Muscle Band");
+    const gengar = party[1];
+    session.heldItemSlots = [{ pokemonId: gengar.id, itemId: "muscle-band" }];
+    addPokelockeBagItem(asPartner(session), "leftovers", 1);
+    await go();
+    expect(session.heldItemSlots).toEqual([{ pokemonId: gengar.id, itemId: "leftovers" }]);
+    expect(getPokelockeBagQuantity(asPartner(session), "muscle-band")).toBe(0);
+    expect(getPokelockeBagQuantity(session, "muscle-band")).toBe(1);
+    closePartnerTown();
+  });
+
+  it("lets the friend sell things for themselves", async () => {
+    const { session, go } = await visitTown("Sell something", "Leftovers");
+    addPokelockeBagItem(asPartner(session), "leftovers", 1);
+    const { money } = game.scene;
+    await go();
+    expect(session.coop!.partnerMoney).toBe(getSellPrice("leftovers"));
+    expect(game.scene.money).toBe(money);
+    closePartnerTown();
+  });
+
+  it("lets the friend patch up both teams between battles", async () => {
+    const { session, party } = await visitTown("Potion", "Snorlax", "Ready to head out");
+    const [snorlax] = party;
+    vi.spyOn(game.scene.phaseManager, "getCurrentPhase").mockReturnValue({
+      phaseName: "PokelockeTransitionPhase",
+    } as never);
+    openPartnerKit(session);
+    // There is nothing to do without anything in the bag.
+    expect(isPartnerBusy()).toBe(false);
+    addPokelockeBagItem(asPartner(session), "potion", 1);
+    snorlax.hp = 1;
+    openPartnerKit(session);
+    expect(isPartnerBusy()).toBe(true);
+    await vi.waitFor(() => expect(isPartnerBusy()).toBe(false));
+    expect(snorlax.hp).toBeGreaterThan(1);
+    expect(getPokelockeBagQuantity(asPartner(session), "potion")).toBe(0);
+    closePartnerTown();
+  });
+
+  it("gives up potions from both bags for a favor", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    session.bag = [{ itemId: "super-potion", quantity: 1 }];
+    session.coop!.partnerBag = [{ itemId: "super-potion", quantity: 1 }];
+    expect(giveUpTogether(session, "super-potion", 3)).toBe(false);
+    expect(countInAllBags(session, "super-potion")).toBe(2);
+    expect(giveUpTogether(session, "super-potion", 2)).toBe(true);
+    expect(countInAllBags(session, "super-potion")).toBe(0);
   });
 
   it("knows whether the friend is ready to leave town", async () => {

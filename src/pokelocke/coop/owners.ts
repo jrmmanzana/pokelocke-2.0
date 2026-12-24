@@ -6,6 +6,8 @@
 
 import { globalScene } from "#app/global-scene";
 import type { PlayerPokemon } from "#field/pokemon";
+import { addPokelockeBagItem, asPartner, removePokelockeBagItem } from "#pokelocke/items/bag";
+import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 
@@ -87,4 +89,21 @@ export function getBattleOrder(session: PokelockeSessionData, duel?: "own" | "pa
  */
 export function isPartnersThrow(slot: number): boolean {
   return isCoop() && slot % 2 === 1;
+}
+
+/** Let the friend begin with as many balls as the other player, and with half of everything else. */
+export function shareStartingBag(session: PokelockeSessionData): void {
+  if (!session.coop) {
+    return;
+  }
+  const partners = asPartner(session);
+  for (const { itemId, quantity } of [...session.bag]) {
+    if (getPokelockeItemDefinition(itemId)?.category === "pokeball") {
+      addPokelockeBagItem(partners, itemId, quantity);
+    } else if (quantity > 1) {
+      const half = Math.floor(quantity / 2);
+      removePokelockeBagItem(session, itemId, half);
+      addPokelockeBagItem(partners, itemId, half);
+    }
+  }
 }

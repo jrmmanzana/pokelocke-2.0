@@ -4,13 +4,16 @@ import { BattleType } from "#enums/battle-type";
 import type { BiomeId } from "#enums/biome-id";
 import { getBattleFinds } from "#pokelocke/content/battle-finds";
 import { getPokelockeRouteItemReward } from "#pokelocke/content/route-item-rewards";
+import { addFind, isLootDue } from "#pokelocke/coop/loot";
 import { getBattleOrder, isCoop } from "#pokelocke/coop/owners";
+import { closePartnerTown, openPartnerKit, waitForPartner } from "#pokelocke/coop/partner-town";
+import { shareLoot } from "#pokelocke/coop/share-loot";
 import { getParting, meetAmbush } from "#pokelocke/encounters/ambush";
 import { settleFavor } from "#pokelocke/encounters/favors";
 import { meetHealer } from "#pokelocke/encounters/helpers";
 import { getRivalParting, meetRival } from "#pokelocke/encounters/rival";
 import { meetAtEndOf } from "#pokelocke/encounters/road-encounter";
-import { addPokelockeBagItem } from "#pokelocke/items/bag";
+import { addPokelockeBagItem, asPartner } from "#pokelocke/items/bag";
 import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
 import { syncPokelockeHeldItemSlots } from "#pokelocke/items/held-item-bridge";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
@@ -95,6 +98,10 @@ export class PokelockeTransitionPhase extends Phase {
       return this.end();
     }
 
+    if (isLootDue(session)) {
+      await shareLoot(session);
+    }
+
     if (isTownDue(session)) {
       await settleFavor(session);
       this.recallParty();
@@ -123,8 +130,11 @@ export class PokelockeTransitionPhase extends Phase {
     if (!(startsNode && next.node.townBefore) && !isFirstBattle) {
       // Items cannot be used in battle, so this is the chance to patch up when there is no town in between.
       const kit = new FieldKitScreen(session, `Next: ${describeBattle(next)}`);
+      openPartnerKit(session);
       await kit.ask();
       kit.close();
+      await waitForPartner();
+      closePartnerTown();
     }
     if (startsNode) {
       await this.enterNode(session, next.node);
@@ -168,7 +178,13 @@ export class PokelockeTransitionPhase extends Phase {
       getMissingEvolutionItems(session),
       getMissingPowerItems(session),
     )) {
-      addPokelockeBagItem(session, find.itemId, find.quantity);
+      const { duel } = battle.step;
+      if (duel) {
+        // Whoever fought alone keeps the prize.
+        addPokelockeBagItem(duel === "partner" ? asPartner(session) : session, find.itemId, find.quantity);
+      } else {
+        addFind(session, find.itemId, find.quantity);
+      }
       const label = getPokelockeItemLabel(find.itemId);
       globalScene.playSound("item_fanfare");
       await say(`Prize for winning: ${label}${find.quantity > 1 ? ` x${find.quantity}` : ""}!`);
@@ -221,7 +237,7 @@ export class PokelockeTransitionPhase extends Phase {
       return;
     }
     claimedRouteItemRewardIds.push(reward.id);
-    addPokelockeBagItem(session, reward.itemId, reward.quantity);
+    addFind(session, reward.itemId, reward.quantity);
     await say(`Found ${reward.label} on the route.`);
   }
 

@@ -172,7 +172,7 @@ export async function presentPowerGift(session: PokelockeSessionData, gift: Powe
   const user = globalScene
     .getPlayerParty()
     .find(pokemon => canMakeUseOf(session, itemId, pokemon) && !isUpToFriend(pokemon));
-  if (!isStoneOrCrystal(itemId) || !user) {
+  if (session.coop || !isStoneOrCrystal(itemId) || !user) {
     return;
   }
   const held = getPokelockeHeldItemSlot(session, user.id);

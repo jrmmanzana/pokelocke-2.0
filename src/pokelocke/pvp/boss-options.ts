@@ -65,7 +65,7 @@ export function createSwitchAsk(id: string, slot: number): BossAsk | null {
 
 /** Messages come from another computer, so never trust that a choice is one of those on offer. */
 export function isLegalChoice(
-  { moves, switches, balls, starter, question, menu }: BossAsk,
+  { moves, switches, balls, starter, question, menu, loot }: BossAsk,
   choice: BossChoice,
 ): boolean {
   switch (choice.kind) {
@@ -74,6 +74,9 @@ export function isLegalChoice(
     case "answer":
       return question?.options[choice.index] !== undefined;
     case "entry":
+      if (loot) {
+        return choice.index === null || !!loot.items[choice.index];
+      }
       return choice.index === null ? menu?.isRoot === false : !!menu?.tabs[choice.tab]?.entries[choice.index];
     case "ball":
       return !!balls?.some(({ ball }) => ball === choice.ball);

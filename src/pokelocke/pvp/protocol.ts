@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 9;
+export const PVP_VERSION = 10;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -130,6 +130,15 @@ export interface Answer {
   dimmed?: boolean;
 }
 
+/** What two friends have found, and who wants what. */
+export interface LootView {
+  items: { itemId: string; quantity: number; isMine: boolean; isTheirs: boolean }[];
+  /** Whether whoever sees this has confirmed. */
+  isReady: boolean;
+  isFriendReady: boolean;
+  isFriendHere: boolean;
+}
+
 /** Something to do in town, for a friend on the same side. */
 export interface Menu {
   title: string;
@@ -187,6 +196,8 @@ export interface BossAsk {
   question?: Question;
   /** Set if this is about what to do in town. */
   menu?: Menu;
+  /** Set if this is about sharing what the two have found. */
+  loot?: LootView;
 }
 
 export type BossChoice =
@@ -194,7 +205,7 @@ export type BossChoice =
   | { kind: "switch"; pokemonId: number }
   | { kind: "ball"; ball: PokeballType }
   | { kind: "answer"; index: number }
-  /** An entry of a menu, or `null` to go back. */
+  /** An entry of a menu, or `null` to go back. When sharing, something on the pile, or `null` to confirm. */
   | { kind: "entry"; tab: number; index: number | null }
   | { kind: "starter"; speciesId: SpeciesId; abilityIndex: number };
 

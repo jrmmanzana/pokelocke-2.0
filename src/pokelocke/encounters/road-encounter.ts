@@ -9,6 +9,7 @@ import { allAbilities, allMoves } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
 import { decide, decideAsOwner, letFriendMakeRoom, tellFriend } from "#pokelocke/coop/deciding";
 import { meetFork, pickFork } from "#pokelocke/coop/fork";
+import { addFind } from "#pokelocke/coop/loot";
 import { isCoop, isPartners, isUpToFriend } from "#pokelocke/coop/owners";
 import { haggleTogether } from "#pokelocke/coop/peddler";
 import { getJointMoney } from "#pokelocke/coop/purse";
@@ -210,16 +211,19 @@ async function meetStoneCollector({ session, screen, picker }: Meeting): Promise
       description: describeEvolutions(candidate),
     })),
   );
-  addPokelockeBagItem(session, itemId, 1);
+  addFind(session, itemId, 1);
   receive();
   const label = getPokelockeItemLabel(itemId);
   await screen.talk(`You received the ${label}!`);
 
-  const candidates = globalScene.getPlayerParty().filter(pokemon => getItemEvolution(pokemon, itemId));
+  // Two friends have to settle first who gets it.
+  const candidates = session.coop
+    ? []
+    : globalScene.getPlayerParty().filter(pokemon => getItemEvolution(pokemon, itemId));
   if (candidates.length === 0) {
     return "stay";
   }
-  const pokemon = await decide<PlayerPokemon | null>(screen, `Go on, use the ${label}! I want to see this.`, [
+  const pokemon = await screen.pick<PlayerPokemon | null>(`Go on, use the ${label}! I want to see this.`, [
     ...candidates.map(toOption),
     { label: "Keep it for later", value: null },
   ]);
@@ -250,7 +254,7 @@ async function meetVeteran({ session, screen, picker }: Meeting): Promise<TownVi
       description: describeItem(candidate),
     })),
   );
-  addPokelockeBagItem(session, itemId, 1);
+  addFind(session, itemId, 1);
   receive();
   await screen.talk(`You received the ${getPokelockeItemLabel(itemId)}!`, "Do not let it gather dust.");
   return "stay";
@@ -260,7 +264,7 @@ async function meetNurse({ session, screen }: Meeting): Promise<TownVisitResult>
   await screen.talk("Your Pokemon look exhausted! Hold still, this will only take a moment.");
   healParty();
   const potion = session.badges < 2 ? "super-potion" : session.badges < 5 ? "hyper-potion" : "max-potion";
-  addPokelockeBagItem(session, potion, 2);
+  addFind(session, potion, 2);
   globalScene.playSound("se/restore");
   await screen.talk("Your party is back in perfect shape!", `And take these: ${getPokelockeItemLabel(potion)} x2.`);
   return "stay";

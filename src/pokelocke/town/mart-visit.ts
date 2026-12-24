@@ -10,6 +10,7 @@ import type { MoveId } from "#enums/move-id";
 import { PokemonType } from "#enums/pokemon-type";
 import type { PlayerPokemon } from "#field/pokemon";
 import { isCoop, isUpToFriend } from "#pokelocke/coop/owners";
+import { earnAlone } from "#pokelocke/coop/purse";
 import { getTmKey, isSoldOut, takeOffShelf } from "#pokelocke/coop/shared-stock";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { describeEvolutions, getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
@@ -198,7 +199,7 @@ function createSellTab(session: PokelockeSessionData): ListTab<Purchase> {
         .filter(({ itemId }) => getPokelockeItemDefinition(itemId))
         .map(({ itemId, quantity }) => ({ itemId, quantity, holder: undefined }));
       const held = globalScene.getPlayerParty().flatMap(holder => {
-        const slot = getPokelockeHeldItemSlot(session, holder.id);
+        const slot = isUpToFriend(holder) ? null : getPokelockeHeldItemSlot(session, holder.id);
         return slot ? [{ itemId: slot.itemId, quantity: 1, holder }] : [];
       });
       return [...inBag, ...held]
@@ -227,7 +228,7 @@ async function sellItem(
     if (holder) {
       unequipPokelockeHeldItem(session, holder.id);
     }
-    globalScene.addMoney(sellPokelockeItem(session, itemId, quantity));
+    earnAlone(sellPokelockeItem(session, itemId, quantity));
     globalScene.playSound("se/buy");
   }
   return "stay";

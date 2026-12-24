@@ -5,6 +5,7 @@
  */
 
 import { globalScene } from "#app/global-scene";
+import { isCoop } from "#pokelocke/coop/owners";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 
 /**
@@ -76,4 +77,14 @@ export function sendMoney(session: PokelockeSessionData, by: "own" | "partner", 
 /** Amounts to choose from, ending with everything there is. */
 export function getAmounts(money: number): number[] {
   return [...[100, 500, 1000, 2500, 5000, 10_000].filter(amount => amount < money), ...(money > 0 ? [money] : [])];
+}
+
+/** Money that only whoever runs the game gets, such as for what they sell. */
+export function earnAlone(amount: number): void {
+  if (isCoop()) {
+    globalScene.money += amount;
+    globalScene.updateMoneyText();
+  } else {
+    globalScene.addMoney(amount);
+  }
 }

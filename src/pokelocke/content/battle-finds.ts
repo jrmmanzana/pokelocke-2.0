@@ -5,6 +5,7 @@
  */
 
 import { rollItem } from "#pokelocke/content/item-odds";
+import { getAllBagItems } from "#pokelocke/items/bag";
 import { PokelockeNodeKind, PokelockeStepKind } from "#pokelocke/run/run-node";
 import type { PokelockeBattlePlan } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -109,7 +110,7 @@ function getBattleFind(
     return { itemId: powerPicker.pick(powerItems), quantity: 1 };
   }
   if (isBoss || (isRoute && picker.nextInt(100) < HELD_ITEM_CHANCE)) {
-    const owned = new Set([...session.bag, ...session.heldItemSlots].map(({ itemId }) => itemId));
+    const owned = new Set([...getAllBagItems(session), ...session.heldItemSlots].map(({ itemId }) => itemId));
     const fresh = getHeldItemStock(true).filter(itemId => !owned.has(itemId));
     const itemId = rollItem(picker, fresh, isBoss ? "boss" : "trainer", session.badges);
     if (itemId) {

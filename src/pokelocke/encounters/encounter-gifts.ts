@@ -10,6 +10,7 @@ import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
 import type { PlayerPokemon } from "#field/pokemon";
 import { rollItem } from "#pokelocke/content/item-odds";
+import { getAllBagItems } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { getUsualMoveLevel } from "#pokelocke/rules/move-levels";
 import { getSpareMoves } from "#pokelocke/rules/move-pool";
@@ -30,7 +31,7 @@ export function getRichGift(badges: number): number {
 }
 
 function pickNewItems(picker: SeededPicker, session: PokelockeSessionData, count: number): string[] {
-  const taken = new Set([...session.bag, ...session.heldItemSlots].map(({ itemId }) => itemId));
+  const taken = new Set([...getAllBagItems(session), ...session.heldItemSlots].map(({ itemId }) => itemId));
   const items: string[] = [];
   while (items.length < count) {
     const itemId = rollItem(

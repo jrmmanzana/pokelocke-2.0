@@ -10,7 +10,7 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import { getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
-import { dealParty } from "#pokelocke/coop/owners";
+import { dealParty, shareStartingBag } from "#pokelocke/coop/owners";
 import { shareEarnings } from "#pokelocke/coop/purse";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { syncPokelockeHeldItemModifiers } from "#pokelocke/items/held-item-bridge";
@@ -198,6 +198,7 @@ export async function setUpPractice(goal: PracticeGoal, seed: string): Promise<P
   for (const [itemId, quantity] of setup.bag) {
     addPokelockeBagItem(session, itemId, quantity);
   }
+  shareStartingBag(session);
   syncPokelockeHeldItemModifiers(globalScene);
   return gifts;
 }

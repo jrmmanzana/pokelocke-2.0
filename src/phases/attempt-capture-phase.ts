@@ -21,6 +21,7 @@ import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonHeldItemModifier } from "#modifiers/modifier";
 import { PokemonPhase } from "#phases/pokemon-phase";
 import { hasCoopRoom, isCoop } from "#pokelocke/coop/owners";
+import { asPartner } from "#pokelocke/items/bag";
 import { getPokelockePokeballQuantity, spendPokelockePokeball } from "#pokelocke/items/pokeball-bag";
 import { getPartyLimit } from "#pokelocke/run/living-box";
 import { recordPokelockeRouteCatch } from "#pokelocke/run/route-catch-ledger";
@@ -60,8 +61,11 @@ export class AttemptCapturePhase extends PokemonPhase {
       return this.end();
     }
 
-    // Both players may have reached for the last ball.
-    if (isCoop() && getPokelockePokeballQuantity(globalScene.pokelocke, this.pokeballType) <= 0) {
+    // Whoever plays for a friend that is away throws their own.
+    const { pokelocke } = globalScene;
+    const partners = this.isPartners && pokelocke ? asPartner(pokelocke) : pokelocke;
+    const thrower = getPokelockePokeballQuantity(partners, this.pokeballType) > 0 ? partners : pokelocke;
+    if (isCoop() && getPokelockePokeballQuantity(thrower, this.pokeballType) <= 0) {
       return this.end();
     }
 
@@ -71,7 +75,7 @@ export class AttemptCapturePhase extends PokemonPhase {
     }
 
     if (globalScene.gameMode.isNuzlockeRoguelite) {
-      spendPokelockePokeball(globalScene.pokelocke, this.pokeballType);
+      spendPokelockePokeball(thrower, this.pokeballType);
     } else {
       globalScene.pokeballCounts[this.pokeballType]--;
     }

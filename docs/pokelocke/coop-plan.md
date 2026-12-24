@@ -53,7 +53,14 @@ One decision that both make at once, instead of one item that somebody has to po
   Together they are worth what one player gets alone.
 - Both click at the same time. If they want the same one, neither gets it until they agree.
 - *(Agreed on 2026-12-24)* Each has their own purse, and they can send each other money. Trainers pay both, half each, and so does
-  whatever they sell. The bag is shared.
+  whatever they are given on the road. Each has their own bag as well, and what they sell is their own money. The friend begins
+  with as many balls as the other player, and the rest of the first supplies is split.
+- *(The user's idea, 2026-12-24)* **Sharing what they found:** everything goes on a pile, and a screen lets each of them click what
+  they want. Both see the other one's picks right away, and both have to confirm. They cannot while both want the same thing.
+  What nobody clicked goes to whoever got less. *My choice:* the screen comes at the end of each stretch of road or gym instead of
+  after every battle, so that there is a choice to make without giving out more than a run alone would. Whoever wins a battle
+  alone, or opens a chest alone, keeps what was in it.
+- Between battles, the friend can use their own medicine, on both teams, and change held items.
 
 ## 6. Encounters on the road
 
@@ -109,9 +116,9 @@ The rooms, the relay, the animations and the choices are the same code.
 3. Party and box for two (**built** on 2026-12-24: while whoever runs the game is in town, the friend has menus of their own for
    their team, box, held items and moves, and says when they are ready. Each looks after their own Pokemon only; while the friend
    is away, the other player can do it. The friend's team trains to the level cap on arrival and before leaving, because
-   training interrupts the visit. The bag is still shared)
-4. Towns for two (**built** on 2026-12-24: a purse each, a shared shop, trades and presents of Pokemon, and sending money. The bag
-   stays shared, so items need no trading)
-5. Rewards, joint and separate encounters (the people on the road are **built**; crossing offers, finds that suit the other player
-   and how battle rewards are shared are not)
+   training interrupts the visit. The bag was still shared)
+4. Towns for two (**built** on 2026-12-24: a purse each, a shared shop, trades and presents of Pokemon, and sending
+   money and items)
+5. Rewards, joint and separate encounters (the people on the road, a bag each and sharing what they found are **built**; crossing
+   offers and finds that suit the other player are not)
 6. Balance

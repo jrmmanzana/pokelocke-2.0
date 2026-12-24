@@ -15,16 +15,12 @@ import { getItemRarity } from "#pokelocke/content/item-odds";
 import { getFinalForm } from "#pokelocke/content/species-pools";
 import { EVIL_TEAMS } from "#pokelocke/content/trainer-plan";
 import { decide, letFriendMakeRoom, tellFriend } from "#pokelocke/coop/deciding";
+import { addFind } from "#pokelocke/coop/loot";
 import { hasCoopRoom, isPartners, isUpToFriend } from "#pokelocke/coop/owners";
 import { getJointMoney, payTogether } from "#pokelocke/coop/purse";
 import { getTutorMoves } from "#pokelocke/encounters/encounter-gifts";
 import { getGiftPool, joinTeam } from "#pokelocke/encounters/gift-pokemon";
-import {
-  addPokelockeBagItem,
-  getPokelockeBagQuantity,
-  removePokelockeBagItem,
-  unequipPokelockeHeldItem,
-} from "#pokelocke/items/bag";
+import { countInAllBags, getAllBagItems, giveUpTogether, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { getMissingEvolutionItems } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemLabel, TYPE_BOOSTER_ITEM_IDS } from "#pokelocke/items/item-catalog";
 import { addTaughtMove, noteNewMove } from "#pokelocke/rules/move-pool";
@@ -86,8 +82,7 @@ function canAsk(session: PokelockeSessionData, node: PokelockeNodePlan, id: Favo
       return !session.coop;
     case "hurt":
       return (
-        getPokelockeBagQuantity(session, POTION) >= POTIONS
-        && (getReturnNode(session, node)?.badges ?? 0) >= FIRST_RARE_BADGE
+        countInAllBags(session, POTION) >= POTIONS && (getReturnNode(session, node)?.badges ?? 0) >= FIRST_RARE_BADGE
       );
     case "inventor":
       return getJointMoney(session) >= INVENTION_COST && !!getReturnNode(session, node);
@@ -214,12 +209,12 @@ async function askForPotions(
     screen,
     `My Pokemon is hurt! Please, do you have ${POTIONS} ${label}s? My parents will thank you with something rare!`,
     [
-      { label: `Give ${POTIONS} of ${getPokelockeBagQuantity(session, POTION)}`, value: true },
+      { label: `Give ${POTIONS} of ${countInAllBags(session, POTION)}`, value: true },
       { label: "No, sorry", value: false },
     ],
     "wayOut",
   );
-  if (!isGiven || !removePokelockeBagItem(session, POTION, POTIONS).success) {
+  if (!isGiven || !giveUpTogether(session, POTION, POTIONS)) {
     return screen.talk("Oh... I will keep asking, then.");
   }
   session.favor = { id: "hurt", badges: session.badges };
@@ -275,14 +270,14 @@ export async function meetReturning(session: PokelockeSessionData, encounter: Re
   );
 }
 
-function isOwned({ bag, heldItemSlots }: PokelockeSessionData, itemId: string): boolean {
-  return [...bag, ...heldItemSlots].some(entry => entry.itemId === itemId);
+function isOwned(session: PokelockeSessionData, itemId: string): boolean {
+  return [...getAllBagItems(session), ...session.heldItemSlots].some(entry => entry.itemId === itemId);
 }
 
 function thankForPotions(session: PokelockeSessionData): string {
   session.favor = undefined;
   const itemId = pickRareItem(session);
-  addPokelockeBagItem(session, itemId, 1);
+  addFind(session, itemId, 1);
   return `You are the one who helped my child! Please, take this ${getPokelockeItemLabel(itemId)}. We are so grateful!`;
 }
 
@@ -301,7 +296,7 @@ function thankForMoney(session: PokelockeSessionData): string {
     return `It sold! Nobody on your team needs an evolution item, so here is your share: ${formatPrice(INVENTION_PAYBACK)}!`;
   }
   const itemId = new SeededPicker(`${session.runSeed}-invention`).pick(items);
-  addPokelockeBagItem(session, itemId, 1);
+  addFind(session, itemId, 1);
   return `My machine works! And look what it made: the ${getPokelockeItemLabel(itemId)}! It is yours, as promised!`;
 }
 
@@ -325,8 +320,8 @@ function thankForRescue(session: PokelockeSessionData): string {
   const { evilTeamName } = session.generatedPlan;
   const { types } = EVIL_TEAMS.find(({ name }) => name === evilTeamName)!;
   const itemId = pickItemAgainst(session, types);
-  addPokelockeBagItem(session, itemId, 1);
-  addPokelockeBagItem(session, "hyper-potion", FRIEND_POTIONS);
+  addFind(session, itemId, 1);
+  addFind(session, "hyper-potion", FRIEND_POTIONS);
   return `You saved me from that grunt! ${evilTeamName}'s hideout is full of ${types.map(getTypeName).join(", ")} types, so take this ${getPokelockeItemLabel(itemId)} and ${FRIEND_POTIONS} Hyper Potions!`;
 }
 

@@ -7,7 +7,7 @@
 import { PLAYER_PARTY_MAX_SIZE } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import type { PlayerPokemon } from "#field/pokemon";
-import { addPokelockeBagItem, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
+import { addPokelockeBagItem, asOwnerOf, getPokelockeHeldItemSlot } from "#pokelocke/items/bag";
 import { isStoneOrCrystal } from "#pokelocke/items/item-catalog";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { PokemonData } from "#system/pokemon-data";
@@ -78,7 +78,7 @@ export function buryFaintedPokemon(session: PokelockeSessionData): string[] {
     buried.push(pokemon.getNameToRender());
     const held = getPokelockeHeldItemSlot(session, pokemon.id);
     if (held && isStoneOrCrystal(held.itemId)) {
-      addPokelockeBagItem(session, held.itemId, 1);
+      addPokelockeBagItem(asOwnerOf(session, pokemon.id), held.itemId, 1);
     }
     session.heldItemSlots = session.heldItemSlots.filter(slot => slot.pokemonId !== pokemon.id);
     globalScene.removePokemonFromPlayerParty(pokemon);

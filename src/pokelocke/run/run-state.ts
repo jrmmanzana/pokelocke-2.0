@@ -181,6 +181,10 @@ export interface PokelockeCoopData {
   isPartnerReady?: boolean;
   /** The money of the friend. */
   partnerMoney?: number;
+  /** What the friend carries. */
+  partnerBag?: PokelockeBagEntry[];
+  /** What the two have found and not shared out yet. */
+  loot?: PokelockeBagEntry[];
   /** What the two have bought of the stock that they share, and in which town. */
   sold?: { nodeId: string; keys: string[] };
   /** A trade that waits for the other player to agree. */

@@ -9,7 +9,8 @@ import { allMoves } from "#data/data-lists";
 import type { MoveId } from "#enums/move-id";
 import type { SpeciesId } from "#enums/species-id";
 import type { PlayerPokemon } from "#field/pokemon";
-import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
+import { addFind } from "#pokelocke/coop/loot";
+import { countInAllBags } from "#pokelocke/items/bag";
 import {
   getPokelockeItemLabel,
   isStoneOrCrystal,
@@ -105,7 +106,7 @@ export function canMakeUseOf(session: PokelockeSessionData, itemId: string, poke
 
 /** How many the player has, in the bag or in somebody's hands. */
 export function countPowerItem(session: PokelockeSessionData, itemId: string): number {
-  return getPokelockeBagQuantity(session, itemId) + session.heldItemSlots.filter(slot => slot.itemId === itemId).length;
+  return countInAllBags(session, itemId) + session.heldItemSlots.filter(slot => slot.itemId === itemId).length;
 }
 
 /** Whether another one of these would be of any use. Everybody needs one of their own. */
@@ -141,7 +142,7 @@ export function grantPowerItems(session: PokelockeSessionData): PowerGift[] {
       : pickGift(session, power, new SeededPicker(`${runSeed}-gift-${power}`));
     if (itemId) {
       powerGifts.push(power);
-      addPokelockeBagItem(session, itemId, 1);
+      addFind(session, itemId, 1);
       gifts.push({ power, itemId });
     }
   }

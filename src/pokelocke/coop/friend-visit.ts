@@ -8,6 +8,8 @@ import { globalScene } from "#app/global-scene";
 import { showPartnerTown } from "#pokelocke/coop/partner-town";
 import { getAmounts, getPartnerMoney, sendMoney } from "#pokelocke/coop/purse";
 import { carryOutTrade, describeOffer, getTradables, getTradeProblem } from "#pokelocke/coop/trade";
+import { handOver } from "#pokelocke/items/bag";
+import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { PokelockeSessionData, TradeOffer } from "#pokelocke/run/run-state";
 import { formatPrice } from "#pokelocke/ui/format";
@@ -19,11 +21,12 @@ export async function visitFriend(session: PokelockeSessionData): Promise<void> 
   while (true) {
     const { offer } = coop;
     const purses = `You have ${formatPrice(globalScene.money)}, your friend has ${formatPrice(getPartnerMoney(session))}.`;
-    const action = await choose<"answer" | "withdraw" | "trade" | "money" | null>(purses, [
+    const action = await choose<"answer" | "withdraw" | "trade" | "money" | "item" | null>(purses, [
       ...(offer?.by === "partner" ? [{ label: "Look at their offer", value: "answer" } as const] : []),
       ...(offer?.by === "own" ? [{ label: "Take back your offer", value: "withdraw" } as const] : []),
       ...(offer ? [] : [{ label: "Offer a trade", value: "trade" } as const]),
       { label: "Send money", value: "money" },
+      { label: "Give an item", value: "item" },
       { label: "Back", value: null },
     ]);
     switch (action) {
@@ -35,6 +38,9 @@ export async function visitFriend(session: PokelockeSessionData): Promise<void> 
         break;
       case "trade":
         await makeOffer(session);
+        break;
+      case "item":
+        await giveItem(session);
         break;
       case "money":
         await giveMoney(session);
@@ -53,6 +59,19 @@ async function giveMoney(session: PokelockeSessionData): Promise<void> {
   ]);
   if (sendMoney(session, "own", amount)) {
     globalScene.playSound("se/buy");
+  }
+}
+
+async function giveItem(session: PokelockeSessionData): Promise<void> {
+  const itemId = await choose<string | null>("What do you want to give away?", [
+    ...session.bag.map(entry => ({
+      label: `${getPokelockeItemLabel(entry.itemId)} x${entry.quantity}`,
+      value: entry.itemId,
+    })),
+    { label: "Back", value: null },
+  ]);
+  if (itemId && handOver(session, "own", itemId)) {
+    globalScene.playSound("item_fanfare");
   }
 }
 

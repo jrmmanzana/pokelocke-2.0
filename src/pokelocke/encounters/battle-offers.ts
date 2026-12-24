@@ -9,6 +9,7 @@ import { TrainerType } from "#enums/trainer-type";
 import { type PokelockeFind, pickSupplies } from "#pokelocke/content/battle-finds";
 import { getItemRarity, type ItemSource, rollItem } from "#pokelocke/content/item-odds";
 import { ROUTE_TRAINERS, VETERAN_TRAINERS } from "#pokelocke/content/trainer-plan";
+import { getAllBagItems } from "#pokelocke/items/bag";
 import { createTrainer, getRouteLevel, trainerStep } from "#pokelocke/run/run-generator";
 import type { PokelockeNodePlan, PokelockeStepPlan } from "#pokelocke/run/run-node";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -182,7 +183,10 @@ function pickPrize(
   source: ItemSource,
   except: readonly string[] = [],
 ): { itemId: string; quantity: number } {
-  const owned = new Set([...except, ...[...session.bag, ...session.heldItemSlots].map(({ itemId }) => itemId)]);
+  const owned = new Set([
+    ...except,
+    ...[...getAllBagItems(session), ...session.heldItemSlots].map(({ itemId }) => itemId),
+  ]);
   const fresh = getHeldItemStock(true).filter(itemId => !owned.has(itemId));
   const itemId = rollItem(picker, fresh, source, session.badges);
   return itemId ? { itemId, quantity: 1 } : pickSupplies(picker, session.badges);
