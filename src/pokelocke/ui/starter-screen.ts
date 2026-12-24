@@ -17,6 +17,7 @@ import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { choose, getTypeName, type MenuOption } from "#pokelocke/ui/menu";
 import { PokelockeScreen } from "#pokelocke/ui/screen";
+import { getVariantTint } from "#sprites/variant";
 import { FilterTextRow } from "#ui/filter-text";
 import { addWindow } from "#ui/ui-theme";
 import type { Hotspot } from "#ui/utils/hotspots";
@@ -35,6 +36,7 @@ const ROWS = 7;
 const CELL = 19;
 const GRID = { x: 109, y: 20 };
 const STARTING_LEVEL = 5;
+const STAR_TINT = getVariantTint(0);
 const STAT_LABELS = ["HP", "Atk", "Def", "SpA", "SpD", "Spe"];
 
 const SOURCE_COLORS: Readonly<Record<StarterSource, number>> = {
@@ -279,7 +281,9 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
         icon.setTint(0x506070).setAlpha(isSelected ? 1 : 0.8);
       }
       if (option.hasWon) {
-        this.image(x + 14, y + 4, "shiny_star_small").setScale(0.8);
+        this.image(x + 14, y + 4, "shiny_star_small")
+          .setScale(0.8)
+          .setTint(STAR_TINT);
       }
       if (isFromLastRun(option)) {
         this.add(globalScene.add.rectangle(x + 12.5, y + 12.5, 5, 5, 0x203048).setOrigin(0));
@@ -317,7 +321,7 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
     this.text(9, 7, `No. ${`${speciesId % 2000}`.padStart(4, "0")}`, 54, TextStyle.MESSAGE);
     const name = this.text(54, 90, species.name, 72).setOrigin(0.5, 0);
     if (hasWon) {
-      this.image(54 + name.displayWidth / 2 + 6, 97, "shiny_star_small");
+      this.image(54 + name.displayWidth / 2 + 6, 97, "shiny_star_small").setTint(STAR_TINT);
     }
     [species.type1, species.type2]
       .filter(type => type !== null)
@@ -363,6 +367,13 @@ export class StarterScreen extends PokelockeScreen<StarterChoice> {
     this.sprite.setScale(Math.min(1, 68 / this.sprite.height));
     if (isLocked) {
       this.sprite.setTint(0x101820);
+    } else if (isShiny) {
+      // The colors of many shiny Pokemon are not in the picture itself.
+      this.sprite
+        .setPipeline(globalScene.spritePipeline, { tone: [0, 0, 0, 0], ignoreTimeTint: true })
+        .setPipelineData("spriteKey", key)
+        .setPipelineData("shiny", true)
+        .setPipelineData("variant", 0);
     }
     this.root.add(this.sprite);
     this.sprite.play(key);
