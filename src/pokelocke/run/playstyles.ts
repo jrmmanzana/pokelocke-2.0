@@ -38,7 +38,7 @@ export interface Playstyle {
   leadMoves: readonly (readonly MoveId[])[];
 }
 
-const HAZARDS = [MoveId.STEALTH_ROCK, MoveId.SPIKES, MoveId.STICKY_WEB, MoveId.TOXIC_SPIKES] as const;
+export const HAZARDS: readonly MoveId[] = [MoveId.STEALTH_ROCK, MoveId.SPIKES, MoveId.STICKY_WEB, MoveId.TOXIC_SPIKES];
 const SETUP = [
   MoveId.SHELL_SMASH,
   MoveId.QUIVER_DANCE,
@@ -149,6 +149,15 @@ export const PLAYSTYLES: Readonly<Record<PlaystyleId, Playstyle>> = {
   sand: createWeatherStyle("sand", WeatherType.SANDSTORM, MoveId.SANDSTORM),
   snow: createWeatherStyle("snow", WeatherType.SNOW, MoveId.SNOWSCAPE),
 };
+
+/** From this many badges on, bosses set hazards. That is when the TM Shop opens, which always has Defog. */
+export const HAZARD_BADGES = 4;
+
+/** A playstyle as somebody plays it who the player meets with this many badges. */
+export function getStyle(id: PlaystyleId, badges: number): Playstyle {
+  const style = PLAYSTYLES[id];
+  return badges >= HAZARD_BADGES ? style : { ...style, leadMoves: style.leadMoves.filter(list => list !== HAZARDS) };
+}
 
 /** What a member of the team should know, one of each list. */
 export function getWantedMoves({ moves, leadMoves }: Playstyle, isLead: boolean): readonly (readonly MoveId[])[] {

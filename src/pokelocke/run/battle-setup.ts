@@ -17,7 +17,7 @@ import { buildCompetitiveSet } from "#pokelocke/content/competitive-sets";
 import { getLegendaryEncounter, isLegendary } from "#pokelocke/content/legendaries";
 import { teachPlaystyle } from "#pokelocke/content/playstyle-teams";
 import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
-import { PLAYSTYLES, type Playstyle } from "#pokelocke/run/playstyles";
+import { getStyle, type Playstyle } from "#pokelocke/run/playstyles";
 import { PokelockeNodeKind, type PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { type PokelockeBattlePlan, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
@@ -67,7 +67,8 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
         if (teraType !== undefined) {
           enemy.teraType = teraType;
         }
-        const style = PLAYSTYLES[opponent.playstyle ?? "balanced"];
+        const badges = globalScene.pokelocke?.badges ?? 0;
+        const style = getStyle(opponent.playstyle ?? "balanced", badges);
         const isLead = index === 0;
         const picker = new SeededPicker(`${globalScene.pokelocke?.runSeed}-${opponent.id}-${index}-set`);
         const hasSet = hasCompetitiveSet(battle, index) && giveCompetitiveSet(enemy, picker, style, isLead);
@@ -75,7 +76,7 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
           keepBasicAttack(enemy);
         }
         if (opponent.playstyle) {
-          teachPlaystyle(enemy, picker, style, isLead, hasSet);
+          teachPlaystyle(enemy, picker, style, isLead, hasSet, badges);
         }
       } else {
         enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0]);

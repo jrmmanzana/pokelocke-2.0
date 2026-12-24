@@ -117,6 +117,12 @@ stays too, and the rest makes way for species that suit the plan, with somebody 
 weather. It picks sets, abilities and moves when the battle starts, never a move too early for the level. And it tells the AI how
 much hazards, setup, status, stalling, pivoting and weather are worth (`run/boss-strategy.ts`). Runs from before have balanced bosses.
 
+Nobody sets hazards before the player has four badges (`HAZARD_BADGES`), so gym 5 is the first that can. That is when the TM Shop opens,
+and it always has Defog. Earlier bosses with such a playstyle know something else instead.
+
+Before a gym, the town gives away the theme of the leader's team: "Famous for rain!" (`run/opposition-report.ts`). It does not
+say how the leader fights, such as whether it predicts switches. The double gym has no theme.
+
 ### The rival
 
 Finn or Ivy shows up three times (`addRival` in `run-generator.ts`), and always has the same random starter as an ace:

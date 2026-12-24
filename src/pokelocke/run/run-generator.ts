@@ -39,7 +39,7 @@ import {
   ROUTE_TRAINERS,
   VETERAN_TRAINERS,
 } from "#pokelocke/content/trainer-plan";
-import { FREE_PLAYSTYLES, PLAYSTYLES_BY_TYPE, type PlaystyleId } from "#pokelocke/run/playstyles";
+import { FREE_PLAYSTYLES, getStyle, PLAYSTYLES_BY_TYPE, type PlaystyleId } from "#pokelocke/run/playstyles";
 import { moveToPlan, undoRestart } from "#pokelocke/run/resume";
 import { planRoutes, type RouteSpot } from "#pokelocke/run/route-plan";
 import {
@@ -141,10 +141,10 @@ function addRival(picker: SeededPicker, nodes: PokelockeNodePlan[]): void {
   const female = picker.nextInt(2) === 1;
   const pool = getTrainerSpeciesPool([], 4, 480).filter(speciesId => speciesId !== ace);
   const playstyle = pickPlaystyle(picker, FREE_PLAYSTYLES, pool);
-  const team = pickPlaystyleTeam(picker, playstyle, [ace], pool, RIVAL_TEAM_SIZE);
+  const team = pickPlaystyleTeam(picker, getStyle(playstyle, RIVAL_BADGES), [ace], pool, RIVAL_TEAM_SIZE);
   const familiar = team.slice(0, RIVAL_FAMILIAR - 1);
   const unknown = pool.filter(speciesId => !team.includes(speciesId));
-  const newcomers = pickPlaystyleTeam(picker, playstyle, [ace], unknown, 7 - RIVAL_FAMILIAR).slice(0, -1);
+  const newcomers = pickPlaystyleTeam(picker, getStyle(playstyle, 8), [ace], unknown, 7 - RIVAL_FAMILIAR).slice(0, -1);
 
   const createStep = (
     options: Pick<TrainerOptions, "id" | "trainerType" | "levels" | "badges" | "species"> & Partial<TrainerOptions>,
@@ -539,7 +539,7 @@ export function createTrainer(picker: SeededPicker, options: TrainerOptions): Po
   const species =
     options.species
     ?? (playstyle && !options.isPair
-      ? pickPlaystyleTeam(picker, playstyle, signatures, pool, levels.length)
+      ? pickPlaystyleTeam(picker, getStyle(playstyle, options.badges), signatures, pool, levels.length)
       : [...picker.pickUnique(pool, levels.length - signatures.length), ...signatures]);
 
   const team: PokelockeTeamMember[] = species.map((speciesId, index) => ({ speciesId, level: levels[index] }));

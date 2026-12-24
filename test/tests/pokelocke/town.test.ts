@@ -1,7 +1,9 @@
+import { MoveId } from "#enums/move-id";
 import { StatusEffect } from "#enums/status-effect";
 import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
+import { HAZARD_BADGES } from "#pokelocke/run/playstyles";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import type { PokelockeSystemData } from "#pokelocke/run/run-state";
@@ -105,6 +107,18 @@ describe("Pokelocke malls and specials", () => {
       });
   }
 
+  /** Defog comes on top of the other TMs. */
+  const withDefog = (tms: number, badges: number) => tms + (badges >= HAZARD_BADGES ? 1 : 0);
+
+  it("always sells Defog once bosses set hazards", () => {
+    for (const seed of SEEDS.slice(0, 20)) {
+      for (const { badges, shop } of visitShops(seed, { ...createSystem(), townUpgradeUnlocks: ["tm-shop"] })) {
+        const offers = shop.tms.filter(({ moveId }) => moveId === MoveId.DEFOG);
+        expect(offers, `${seed} ${badges}`).toHaveLength(withDefog(0, badges));
+      }
+    }
+  });
+
   it("guarantees a mall before gym 4 and has a second one in about half of the runs", () => {
     const malls = SEEDS.map(seed => visitShops(seed).filter(({ shop }) => shop.isMall));
     for (const [first, second, ...others] of malls) {
@@ -115,7 +129,7 @@ describe("Pokelocke malls and specials", () => {
       expect(getHeldItemStock(true)).toEqual(expect.arrayContaining(first.shop.heldItems));
       expect(first.shop.heldItems.length).toBeGreaterThan(25);
       expect(first.shop.tms).toHaveLength(16);
-      expect(second?.shop.tms.length ?? 16).toBe(16);
+      expect(second?.shop.tms.length ?? 17).toBe(17);
     }
     const share = malls.filter(({ length }) => length === 2).length / SEEDS.length;
     expect(share).toBeGreaterThan(0.38);
@@ -125,22 +139,25 @@ describe("Pokelocke malls and specials", () => {
   it("sometimes stocks something special in an ordinary Pokemart, except in the first town", () => {
     const marts = SEEDS.flatMap(seed => visitShops(seed)).filter(({ shop }) => !shop.isMall);
     expect(marts.filter(({ badges, shop }) => badges === 0 && shop.special)).toEqual([]);
-    const later = marts.filter(({ badges }) => badges > 0).map(({ shop }) => shop);
-    const specials = later.filter(({ special }) => special);
+    const later = marts.filter(({ badges }) => badges > 0);
+    const specials = later.filter(({ shop }) => shop.special);
     expect(specials.length / later.length).toBeGreaterThan(0.4);
     expect(specials.length / later.length).toBeLessThan(0.5);
-    for (const { special, heldItems, tms } of later) {
+    for (const { badges, shop } of later) {
+      const { special, heldItems, tms } = shop;
       expect(heldItems).toHaveLength(special === "heldItems" ? 6 : 0);
-      expect(tms).toHaveLength(special === "tms" ? 4 : 0);
+      expect(tms).toHaveLength(special === "tms" ? withDefog(4, badges) : 0);
     }
-    expect(new Set(specials.map(({ special }) => special)).size).toBe(2);
+    expect(new Set(specials.map(({ shop }) => shop.special)).size).toBe(2);
   });
 
   it("does not call something special that is always on sale", () => {
     const system = createSystem();
     system.townUpgradeUnlocks.push(...Object.keys(TOWN_UPGRADES));
     const marts = SEEDS.flatMap(seed => visitShops(seed, system)).filter(({ shop }) => !shop.isMall);
-    expect(marts.every(({ shop }) => shop.special === null && shop.tms.length === 8)).toBe(true);
+    expect(marts.every(({ badges, shop }) => shop.special === null && shop.tms.length === withDefog(8, badges))).toBe(
+      true,
+    );
   });
 
   it("only sometimes has the evolution items that the player can use, except for malls", () => {

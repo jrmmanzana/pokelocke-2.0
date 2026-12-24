@@ -6,7 +6,8 @@ import { SpeciesId } from "#enums/species-id";
 import { fitsPlaystyle } from "#pokelocke/content/playstyle-teams";
 import { getReminderLevel } from "#pokelocke/rules/move-levels";
 import { createPlannedEnemy } from "#pokelocke/run/battle-setup";
-import { PLAYSTYLES } from "#pokelocke/run/playstyles";
+import { describeOpposition } from "#pokelocke/run/opposition-report";
+import { HAZARD_BADGES, HAZARDS, PLAYSTYLES } from "#pokelocke/run/playstyles";
 import { createInitialPokelockeSessionData, generatePokelockeRunPlan } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getPokelockeBattleSequence, type PokelockeBattlePlan } from "#pokelocke/run/run-progress";
@@ -84,6 +85,36 @@ describe("Pokelocke playstyles", () => {
       expect(lead.some(move => move.hasAttr("AddArenaTrapTagAttr"))).toBe(true);
       expect(member.map(({ id }) => id)).toEqual(expect.arrayContaining([MoveId.TOXIC, MoveId.PROTECT]));
       expect(member.filter(({ category }) => category !== MoveCategory.STATUS).length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("do not set hazards before Defog is on sale, and the town knows who does", () => {
+      const { pokelocke } = game.scene;
+      let withHazards = 0;
+      for (const seed of SEEDS) {
+        Object.assign(pokelocke!, createInitialPokelockeSessionData(seed));
+        for (const battle of getPokelockeBattleSequence(pokelocke!.generatedPlan)) {
+          const { opponent } = battle.step;
+          const { badgeNumber } = battle.node;
+          if (badgeNumber === undefined || !opponent?.playstyle || opponent.isPair) {
+            continue;
+          }
+          pokelocke!.badges = badgeNumber - 1;
+          const label = `${seed} ${opponent.id} ${opponent.playstyle}`;
+          const report = describeOpposition(battle.node);
+          expect(report, label).toContain("Famous for");
+          const hasHazards = opponent.team.some((_, index) =>
+            createPlannedEnemy(battle, index).moveset.some(({ moveId }) => HAZARDS.includes(moveId)),
+          );
+          if (badgeNumber <= HAZARD_BADGES) {
+            expect(hasHazards, label).toBe(false);
+          }
+          if (report.includes("hazards")) {
+            expect(hasHazards, label).toBe(true);
+            withHazards++;
+          }
+        }
+      }
+      expect(withHazards).toBeGreaterThan(2);
     });
 
     it("bring the weather with an ability, if there is one", () => {

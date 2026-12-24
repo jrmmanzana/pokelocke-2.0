@@ -13,7 +13,15 @@ import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
 import { canLearnMove, getSpeciesSets, isMoveAllowed, tradesUser } from "#pokelocke/content/competitive-sets";
 import { getFinalForm } from "#pokelocke/content/species-pools";
-import { getWantedMoves, PLAYSTYLES, type Playstyle, type PlaystyleId, WEATHER_USES } from "#pokelocke/run/playstyles";
+import {
+  getWantedMoves,
+  HAZARD_BADGES,
+  HAZARDS,
+  PLAYSTYLES,
+  type Playstyle,
+  type PlaystyleId,
+  WEATHER_USES,
+} from "#pokelocke/run/playstyles";
 import type { SeededPicker } from "#pokelocke/run/seeded-picker";
 import type { Move } from "#types/move-types";
 
@@ -71,12 +79,11 @@ export function pickPlaystyle(
  */
 export function pickPlaystyleTeam(
   picker: SeededPicker,
-  playstyle: PlaystyleId,
+  style: Playstyle,
   signatures: readonly SpeciesId[],
   pool: readonly SpeciesId[],
   size: number,
 ): SpeciesId[] {
-  const style = PLAYSTYLES[playstyle];
   const fits = (speciesId: SpeciesId) => fitsPlaystyle(speciesId, style);
   const shuffled = picker.pickUnique(pool, pool.length);
   const ace = signatures.at(-1) ?? shuffled.find(fits) ?? shuffled[0];
@@ -112,6 +119,7 @@ export function teachPlaystyle(
   style: Playstyle,
   isLead: boolean,
   hasSet: boolean,
+  badges: number,
 ): void {
   const weather = style.weatherType === undefined ? undefined : WEATHER_USES[style.weatherType];
   if (weather) {
@@ -121,12 +129,12 @@ export function teachPlaystyle(
     if (wanted !== undefined) {
       enemy.abilityIndex = abilities.indexOf(wanted);
       if (weather.setters.includes(wanted)) {
-        dropSacrifices(enemy);
+        dropUnfairMoves(enemy, badges);
         return;
       }
     }
   }
-  dropSacrifices(enemy);
+  dropUnfairMoves(enemy, badges);
   // A real set is fine as it is, except that whoever comes out first has a job to do.
   if (hasSet && (!isLead || style.leadMoves.length === 0)) {
     return;
@@ -137,9 +145,15 @@ export function teachPlaystyle(
   }
 }
 
-/** Explosion and the like have to stay rare, so bosses know the strongest other attack that they can have instead. */
-function dropSacrifices(enemy: EnemyPokemon): void {
-  const kept = enemy.moveset.filter(pokemonMove => !tradesUser(pokemonMove.getMove()));
+/**
+ * Explosion and the like have to stay rare, and there is no answer to hazards early on.
+ * Bosses know the strongest other attack that they can have instead.
+ */
+function dropUnfairMoves(enemy: EnemyPokemon, badges: number): void {
+  const kept = enemy.moveset.filter(
+    pokemonMove =>
+      !tradesUser(pokemonMove.getMove()) && (badges >= HAZARD_BADGES || !HAZARDS.includes(pokemonMove.moveId)),
+  );
   if (kept.length === enemy.moveset.length) {
     return;
   }
