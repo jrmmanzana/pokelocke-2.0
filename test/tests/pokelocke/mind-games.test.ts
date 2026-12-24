@@ -7,6 +7,7 @@ import type { EnemyPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
 import { getImportance } from "#pokelocke/run/boss-moves";
 import { getReader } from "#pokelocke/run/enemy-tactics";
+import { TYPICAL_ERROR } from "#pokelocke/run/judgement";
 import { getBelief, getEntryChances, getSwitchChance, READERS } from "#pokelocke/run/mind-games";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
@@ -14,9 +15,14 @@ import { withVisibleInfo } from "#pokelocke/run/visible-info";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("Pokelocke bosses reading the player", () => {
+  // These are about what bosses make of their estimates, not about how good those are.
+  const typicalError = { ...TYPICAL_ERROR };
+  beforeAll(() => void Object.assign(TYPICAL_ERROR, { worst: 0, best: 0 }));
+  afterAll(() => void Object.assign(TYPICAL_ERROR, typicalError));
+
   describe("the guess", () => {
     const doomed = { peril: 1, counter: 0, hpRatio: 1, relief: 0.9, boosts: 0 };
 

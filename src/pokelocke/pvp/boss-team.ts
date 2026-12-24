@@ -17,7 +17,8 @@ import { getSpeciesSets, isMoveAllowed } from "#pokelocke/content/competitive-se
 import { pickEnemyItem } from "#pokelocke/content/enemy-items";
 import { getFinalForm, getTrainerSpeciesPool } from "#pokelocke/content/species-pools";
 import type { MemberView } from "#pokelocke/pvp/protocol";
-import { createPlannedEnemy, getSuitableItem } from "#pokelocke/run/battle-setup";
+import { createPlannedEnemy, getBadgesByThen, getSuitableItem } from "#pokelocke/run/battle-setup";
+import { HAZARD_BADGES, HAZARDS } from "#pokelocke/run/playstyles";
 import { getPreparedSet } from "#pokelocke/run/prepared-set";
 import type { PokelockeTeamMember } from "#pokelocke/run/run-node";
 import type { PokelockeBattlePlan } from "#pokelocke/run/run-progress";
@@ -47,12 +48,13 @@ export function prepareMember(battle: PokelockeBattlePlan, index: number, member
   const opponent = battle.step.opponent!;
   const team = opponent.team.slice();
   team[index] = member;
+  const badges = getBadgesByThen(battle.node);
   const enemy = createPlannedEnemy({ ...battle, step: { ...battle.step, opponent: { ...opponent, team } } }, index);
   try {
     // Nobody may throw themselves away to take somebody along. See section 5 of the plan.
     for (const [slot, { moveId }] of enemy.moveset.entries()) {
       if (!isMoveAllowed(enemy, moveId)) {
-        const [swap] = getMoveSwaps(enemy, slot);
+        const [swap] = getMoveSwaps(enemy, slot, badges);
         if (swap !== undefined) {
           enemy.setMove(slot, swap);
         }
@@ -64,13 +66,17 @@ export function prepareMember(battle: PokelockeBattlePlan, index: number, member
       ...(heldItemId ? { heldItemId } : {}),
       set: getPreparedSet(enemy),
     };
-    return { member: prepared, view: createMemberView(enemy, prepared) };
+    return { member: prepared, view: createMemberView(enemy, prepared, badges) };
   } finally {
     enemy.destroy();
   }
 }
 
-function createMemberView(enemy: EnemyPokemon, { heldItemId, teraType }: PokelockeTeamMember): MemberView {
+function createMemberView(
+  enemy: EnemyPokemon,
+  { heldItemId, teraType }: PokelockeTeamMember,
+  badges: number,
+): MemberView {
   return {
     speciesId: enemy.species.speciesId,
     name: enemy.getNameToRender(),
@@ -83,7 +89,7 @@ function createMemberView(enemy: EnemyPokemon, { heldItemId, teraType }: Pokeloc
     moves: enemy.moveset.map(({ moveId }) => moveId),
     itemId: heldItemId ?? null,
     tera: teraType ?? null,
-    swaps: enemy.moveset.map((_, slot) => getMoveSwaps(enemy, slot)),
+    swaps: enemy.moveset.map((_, slot) => getMoveSwaps(enemy, slot, badges)),
   };
 }
 
@@ -92,8 +98,11 @@ function createMemberView(enemy: EnemyPokemon, { heldItemId, teraType }: Pokeloc
 
 const isAttack = (move: Move) => move.category !== MoveCategory.STATUS;
 
-/** Moves that a Pokemon could have instead of one of its own, best first, and different from each other. */
-export function getMoveSwaps(enemy: EnemyPokemon, slot: number): MoveId[] {
+/**
+ * Moves that a Pokemon could have instead of one of its own, best first, and different from each other.
+ * @param badges - Badges that the player has when they meet it. Hazards have to wait, as for every boss
+ */
+export function getMoveSwaps(enemy: EnemyPokemon, slot: number, badges: number): MoveId[] {
   const known = enemy.moveset.map(({ moveId }) => allMoves[moveId]);
   const others = known.filter((_, index) => index !== slot);
   const { speciesId } = enemy.species;
@@ -105,6 +114,7 @@ export function getMoveSwaps(enemy: EnemyPokemon, slot: number): MoveId[] {
   const fromLevels = enemy.getLevelMoves(1, true, false, true).map(([, moveId]) => moveId);
   const fromTms = (speciesTmMoves[speciesId] ?? []).filter(tm => typeof tm === "number");
   const candidates = [...new Set<MoveId>([...fromSets, ...fromLevels, ...fromTms])]
+    .filter(moveId => badges >= HAZARD_BADGES || !HAZARDS.includes(moveId))
     .filter(moveId => isMoveAllowed(enemy, moveId) && !known.some(({ id }) => id === moveId))
     .map(moveId => ({ move: allMoves[moveId], value: rateMove(enemy, allMoves[moveId], fromSets.has(moveId)) }))
     .filter(

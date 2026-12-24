@@ -12,10 +12,12 @@ import type { PokemonType } from "#enums/pokemon-type";
 import { type EffectiveStat, type PermanentStat, Stat } from "#enums/stat";
 import type { EnemyPokemon, Pokemon } from "#field/pokemon";
 import type { Move } from "#moves/move";
+import { getJudgement } from "#pokelocke/run/judgement";
 
 /**
  * What a boss can reason out about a Pokemon whose IVs and nature it does not know.
  * Every chance here goes through the full range of both, and through every damage roll.
+ * The damage itself is an estimate, which may be off (`judgement.ts`).
  * Call these inside `withVisibleInfo`, which sets the player's stats to the average that the ranges build on.
  */
 
@@ -115,7 +117,10 @@ export function getDanger(boss: EnemyPokemon, opponent: Pokemon, damageTaken = 0
   }
   const danger: Danger = { share: 0, faintChance: 0 };
   for (const { move, scale, isShown } of getLikelyAttacks(opponent)) {
-    const highest = scale * boss.getAttackDamage({ source: opponent, move, simulated: true }).damage;
+    const highest =
+      scale
+      * boss.getAttackDamage({ source: opponent, move, simulated: true }).damage
+      * getJudgement(boss, opponent, false, move);
     if (highest <= 0) {
       continue;
     }

@@ -18,9 +18,9 @@ import { getLegendaryEncounter, isLegendary } from "#pokelocke/content/legendari
 import { teachPlaystyle } from "#pokelocke/content/playstyle-teams";
 import { isCoop } from "#pokelocke/coop/owners";
 import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
-import { PLAYSTYLES, type Playstyle } from "#pokelocke/run/playstyles";
+import { getStyle, type Playstyle } from "#pokelocke/run/playstyles";
 import { createPreparedEnemy } from "#pokelocke/run/prepared-set";
-import { PokelockeNodeKind, type PokelockeTrainerPlan } from "#pokelocke/run/run-node";
+import { PokelockeNodeKind, type PokelockeNodePlan, type PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { type PokelockeBattlePlan, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { trainerConfigs } from "#trainers/trainer-config";
@@ -59,6 +59,11 @@ export function getPlannedEnemyLevels(battle: PokelockeBattlePlan): number[] {
   return isCoop(session) && !getLegendaryEncounter(session!, battle) ? [wildLevel, wildLevel] : [wildLevel];
 }
 
+/** The badges that the player has in a battle, which may still be far ahead. Everything besides gyms and routes is late. */
+export function getBadgesByThen({ badgeNumber, badges }: PokelockeNodePlan): number {
+  return badgeNumber === undefined ? (badges ?? 8) : badgeNumber - 1;
+}
+
 export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): EnemyPokemon {
   const { opponent } = battle.step;
   let enemy: EnemyPokemon;
@@ -79,7 +84,8 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
         if (set) {
           return;
         }
-        const style = PLAYSTYLES[opponent.playstyle ?? "balanced"];
+        const badges = getBadgesByThen(battle.node);
+        const style = getStyle(opponent.playstyle ?? "balanced", badges);
         const isLead = index === 0;
         const picker = new SeededPicker(`${globalScene.pokelocke?.runSeed}-${opponent.id}-${index}-set`);
         const hasSet = hasCompetitiveSet(battle, index) && giveCompetitiveSet(enemy, picker, style, isLead);
@@ -87,7 +93,7 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
           keepBasicAttack(enemy);
         }
         if (opponent.playstyle) {
-          teachPlaystyle(enemy, picker, style, isLead, hasSet);
+          teachPlaystyle(enemy, picker, style, isLead, hasSet, badges);
         }
       } else {
         enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0], index);

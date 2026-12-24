@@ -8,7 +8,6 @@ import { globalScene } from "#app/global-scene";
 import { EntryHazardTag } from "#data/arena-tag";
 import { allMoves } from "#data/data-lists";
 import { AbilityId } from "#enums/ability-id";
-import { ArenaTagSide } from "#enums/arena-tag-side";
 import { BattlerIndex } from "#enums/battler-index";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { Command } from "#enums/command";
@@ -23,9 +22,10 @@ import { Move } from "#moves/move";
 import { getMoveTargets } from "#moves/move-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
 import { getFirstStrikeChance, getKnockoutChance, getPressure } from "#pokelocke/run/battle-odds";
-import { getResidualDamage, getStrategicValue, isProtection } from "#pokelocke/run/boss-strategy";
+import { getOwnParty, getResidualDamage, getSide, getStrategicValue, isProtection } from "#pokelocke/run/boss-strategy";
 import { getBossTemper, getPlaystyle, getReader } from "#pokelocke/run/enemy-tactics";
-import { getBelief, getEntryChances, getSwitchChance } from "#pokelocke/run/mind-games";
+import { getJudgement } from "#pokelocke/run/judgement";
+import { getBelief, getEntryChances, getResistance, getSwitchChance } from "#pokelocke/run/mind-games";
 import { WEATHER_USES } from "#pokelocke/run/playstyles";
 import { getKnownPlayerParty } from "#pokelocke/run/visible-info";
 import type { TurnMove } from "#types/turn-move";
@@ -35,6 +35,7 @@ import { BooleanHolder } from "#utils/common";
  * How bosses choose a move: they forecast every option, for the case that the player stays and for the case that the
  * player switches, and take the one that is best on average.
  * Values are roughly "percent of the target's remaining HP", with a large bonus for a knockout.
+ * All of it also works for the player's Pokemon, which is how the simulated runs in `test/simulation` are played.
  * Call this inside `withVisibleInfo`, so that the forecast rests on what the boss can know.
  */
 
@@ -80,7 +81,7 @@ interface Option {
 export function pickBestMove(boss: EnemyPokemon, movePool: readonly PokemonMove[]): TurnMove {
   const wasTerastallized = boss.isTerastallized;
   // Terastallizing happens before the move, so count on it already.
-  boss.isTerastallized ||= !!globalScene.currentBattle.trainer?.shouldTera(boss);
+  boss.isTerastallized ||= boss.isEnemy() && !!globalScene.currentBattle.trainer?.shouldTera(boss);
   try {
     const outlook = getOutlook(boss);
     const read = readSwitch(boss, outlook);
@@ -161,7 +162,9 @@ function readSwitch(boss: EnemyPokemon, { opponents, threat, firstChance }: Outl
     relief: Math.max(...reliefs),
     boosts: BATTLE_STATS.reduce((total, stat) => total + opponent.getStatStage(stat), 0),
   });
-  const belief = getBelief(chance, reader, (globalScene.randBattleSeedInt(101) - 50) / 50);
+  const belief =
+    getBelief(chance, reader, (globalScene.randBattleSeedInt(101) - 50) / 50)
+    * getResistance(reader, attack.koChance, opponent.getHpRatio());
   console.log(`Boss read (${reader.name}): switch ${Math.round(100 * chance)}%, acts on ${Math.round(100 * belief)}%`);
 
   const entryChances = getEntryChances(reliefs);
@@ -248,13 +251,13 @@ function getValue(boss: EnemyPokemon, target: Pokemon, move: Move, outlook: Outl
     if (boss.status?.effect === StatusEffect.SLEEP && !move.hasAttr("BypassSleepAttr")) {
       value *= 0.3;
     }
-    if (partnerPlan && target.isPlayer()) {
+    if (partnerPlan && target.isPlayer() !== boss.isPlayer()) {
       // Finishing off what the partner has weakened is good, piling onto what it knocks out is not.
       value *= 1 - 0.8 * partnerPlan.koChance;
     }
   }
   // Hitting its own partner is as bad as hitting the player is good, and pointless if the partner is immune.
-  return isAttack && target.isEnemy() && target !== boss ? Math.min(-value, 0) : value;
+  return isAttack && target.isPlayer() === boss.isPlayer() && target !== boss ? Math.min(-value, 0) : value;
 }
 
 const isPivot = (move: Move) => move.getAttrs("ForceSwitchOutAttr").some(attr => attr.selfSwitch);
@@ -315,7 +318,7 @@ function getHitChance(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   return accuracy < 0 ? 1 : Math.min(1, (accuracy * boss.getAccuracyMultiplier(target, move)) / 100);
 }
 
-/** The damage of a full use of the move with the best roll, against average stats. */
+/** What the boss takes for the damage of a full use of the move with the best roll, against average stats. */
 function getHighestDamage(boss: EnemyPokemon, target: Pokemon, move: Move): number {
   const { damage } = target.getAttackDamage({
     source: boss,
@@ -323,7 +326,7 @@ function getHighestDamage(boss: EnemyPokemon, target: Pokemon, move: Move): numb
     isCritical: move.hasAttr("CritOnlyAttr") || !!boss.getTag(BattlerTagType.ALWAYS_CRIT),
     simulated: true,
   });
-  return damage * getHitCount(boss, move);
+  return damage * getHitCount(boss, move) * getJudgement(boss, target, true, move);
 }
 
 function getAttackValue(boss: EnemyPokemon, target: Pokemon, move: Move, hp = target.hp): number {
@@ -366,7 +369,7 @@ function getHitCount(boss: EnemyPokemon, move: Move): number {
 
 /** The engine's own score for everything a move does besides damage, seen from the boss's side. */
 function getEffectScore(boss: EnemyPokemon, target: Pokemon, move: Move, targetWeight = 1): number {
-  const side = target.isPlayer() ? -1 : 1;
+  const side = target.isPlayer() === boss.isPlayer() ? 1 : -1;
   const score =
     move.getUserBenefitScore(boss, target, move)
     + side * targetWeight * Move.prototype.getTargetBenefitScore.call(move, boss, target, move);
@@ -414,8 +417,7 @@ function getLowestFirstChance(boss: EnemyPokemon, opponents: readonly Pokemon[])
 
 /** The team members that could take over. In a pair, everyone sends out their own Pokemon. */
 function getBench(boss: EnemyPokemon): { member: EnemyPokemon; index: number }[] {
-  return globalScene
-    .getEnemyParty()
+  return getOwnParty(boss)
     .map((member, index) => ({ member, index }))
     .filter(
       ({ member }) => !member.isOnField() && member.isAllowedInBattle() && member.trainerSlot === boss.trainerSlot,
@@ -568,7 +570,7 @@ export function rateMember(member: EnemyPokemon, opponents: readonly Pokemon[]):
   const { share, faintChance } = getPressure(member, opponents);
   const lateChance = faintChance * (1 - getLowestFirstChance(member, opponents));
   const hazards = globalScene.arena
-    .findTagsOnSide(tag => tag instanceof EntryHazardTag, ArenaTagSide.ENEMY)
+    .findTagsOnSide(tag => tag instanceof EntryHazardTag, getSide(member))
     .reduce((total, tag) => total * (tag as EntryHazardTag).getMatchupScoreMultiplier(member), 1);
   const score = getBestAttack(member, opponents).value * (1 - 0.65 * lateChance) - 60 * faintChance;
   // Kept above zero, so that hazards always count against it.

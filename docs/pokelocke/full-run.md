@@ -92,6 +92,17 @@ They trust their guesses more with every badge the player has, so the first gyms
 boss's mood shifts each guess a little, which only matters when it is close. Bosses use nothing but what they have seen: a
 Pokemon that has not come out is a stranger, and the choice already made this turn is hidden.
 
+### Misjudging damage
+
+Bosses do not calculate damage, they estimate it (`run/judgement.ts`). Before two Pokemon have traded hits, a boss is off by a fixed
+amount, the same for every move: it knows which move is best, but gets close calls wrong. The typical error is 18% at the first
+gym and shrinks with every badge to 5% at the League. The boss sticks with its wrong guess until it sees that Pokemon deal or
+take damage, and goes by what it saw from then on. So Choice Specs or a helpful nature surprise it once.
+
+Bosses also fall for bait. A weakened Pokemon that it could knock out tempts a boss to stop guessing switches (`greed` in
+`run/mind-games.ts`), so the player can send one in and bring somebody else in for the hit. Straightforward readers always fall
+for it, careful and even ones mostly, and hard ones rarely.
+
 Bosses also look ahead (`getImportance`): the HP of whoever does best against the rest of the known team counts for more, so they
 save it, and rather sacrifice somebody who has little left to do.
 
@@ -105,6 +116,13 @@ A playstyle does three things. It picks the team (`content/playstyle-teams.ts`):
 stays too, and the rest makes way for species that suit the plan, with somebody in front who can set hazards or bring the
 weather. It picks sets, abilities and moves when the battle starts, never a move too early for the level. And it tells the AI how
 much hazards, setup, status, stalling, pivoting and weather are worth (`run/boss-strategy.ts`). Runs from before have balanced bosses.
+
+Nobody sets hazards before the player has four badges (`HAZARD_BADGES`), so gym 5 is the first that can. That is when the TM Shop opens,
+and it always has Defog. Earlier bosses with such a playstyle know something else instead.
+
+Before a gym, the town gives away the theme of the leader's team: "Famous for rain!" (`run/opposition-report.ts`). It does not
+say how the leader fights, such as whether it predicts switches. The double gym has no theme, and
+neither does a team that a friend has drafted.
 
 ### The rival
 

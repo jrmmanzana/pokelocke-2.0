@@ -44,10 +44,22 @@ export interface Situation {
   style: Playstyle;
 }
 
+/** The team that a Pokemon belongs to. The AI treats its own side as the side of the boss, whoever plays it. */
+export function getOwnParty(pokemon: Pokemon): readonly EnemyPokemon[] {
+  return pokemon.isPlayer()
+    ? (globalScene.getPlayerParty() as readonly Pokemon[] as readonly EnemyPokemon[])
+    : globalScene.getEnemyParty();
+}
+
+export function getSide(pokemon: Pokemon): ArenaTagSide {
+  return pokemon.isPlayer() ? ArenaTagSide.PLAYER : ArenaTagSide.ENEMY;
+}
+
+const getOtherSide = (pokemon: Pokemon) => (pokemon.isPlayer() ? ArenaTagSide.ENEMY : ArenaTagSide.PLAYER);
+
 /** The number of team members that have not come out. A human can count Poke Balls, too. */
 function countBench(side: Pokemon): number {
-  const party: readonly Pokemon[] = side.isPlayer() ? globalScene.getPlayerParty() : globalScene.getEnemyParty();
-  return party.filter(member => !member.isOnField() && !member.isFainted()).length;
+  return getOwnParty(side).filter(member => !member.isOnField() && !member.isFainted()).length;
 }
 
 /** The share of its full HP that a Pokemon loses at the end of the turn, whatever anybody does. */
@@ -127,7 +139,7 @@ function getProtectionValue(boss: EnemyPokemon, { threat, style }: Situation): n
 }
 
 function getHazardValue(boss: EnemyPokemon, tagType: ArenaTagType): number {
-  const layers = (globalScene.arena.getTagOnSide(tagType, ArenaTagSide.PLAYER) as EntryHazardTag | undefined)?.layers;
+  const layers = (globalScene.arena.getTagOnSide(tagType, getOtherSide(boss)) as EntryHazardTag | undefined)?.layers;
   const bench = countBench(boss.getOpponents()[0]);
   return bench === 0 ? -20 : (HAZARD_VALUES[tagType] ?? 8) * bench * LAYER_FACTOR ** (layers ?? 0);
 }
@@ -151,7 +163,7 @@ export function getWeatherUse(pokemon: Pokemon, weatherType: WeatherType): numbe
 }
 
 function getWeatherValue(boss: EnemyPokemon, weatherType: WeatherType): number {
-  const team = globalScene.getEnemyParty().filter(member => !member.isFainted());
+  const team = getOwnParty(boss).filter(member => !member.isFainted());
   const gain = team.reduce((total, member) => total + getWeatherUse(member, weatherType), 0);
   const harm = boss.getOpponents().reduce((total, opponent) => total + getWeatherUse(opponent, weatherType), 0);
   const current = globalScene.arena.weather?.weatherType;
@@ -227,11 +239,9 @@ function getFieldValue(
       return 14 * (boss.getOpponents().reduce((sum, foe) => sum + countBoosts(foe), 0) - countBoosts(boss)) - 5;
     case MoveId.ROAR:
     case MoveId.WHIRLWIND:
-      return countBench(target) === 0 ? -50 : 12 * (countHazards(ArenaTagSide.PLAYER) + countBoosts(target)) - 5;
+      return countBench(target) === 0 ? -50 : 12 * (countHazards(getOtherSide(boss)) + countBoosts(target)) - 5;
     case MoveId.DEFOG:
-      return (
-        8 * (countHazards(ArenaTagSide.ENEMY) * ownBench - countHazards(ArenaTagSide.PLAYER) * countBench(target)) - 5
-      );
+      return 8 * (countHazards(getSide(boss)) * ownBench - countHazards(getOtherSide(boss)) * countBench(target)) - 5;
     default:
       return;
   }

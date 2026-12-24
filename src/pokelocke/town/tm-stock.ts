@@ -6,7 +6,8 @@
 
 import { tmPoolTiers } from "#balance/tms";
 import { ModifierTier } from "#enums/modifier-tier";
-import type { MoveId } from "#enums/move-id";
+import { MoveId } from "#enums/move-id";
+import { HAZARD_BADGES } from "#pokelocke/run/playstyles";
 import type { PokelockeTmOffer } from "#pokelocke/run/run-state";
 import type { SeededPicker } from "#pokelocke/run/seeded-picker";
 
@@ -19,6 +20,14 @@ const PRICES: Partial<Record<ModifierTier, number>> = {
   [ModifierTier.GREAT]: 1500,
   [ModifierTier.ULTRA]: 3000,
 };
+
+/** The answer to hazards, which bosses set from about the time that the TM Shop opens. */
+const DEFOG: PokelockeTmOffer = { moveId: MoveId.DEFOG, price: PRICES[ModifierTier.COMMON]! };
+
+/** Put Defog on the shelf if the player may need it by now. */
+export function addDefog(tms: PokelockeTmOffer[], badges: number): PokelockeTmOffer[] {
+  return tms.length === 0 || badges < HAZARD_BADGES ? tms : [DEFOG, ...tms];
+}
 
 export function generateTmStock(picker: SeededPicker): PokelockeTmOffer[] {
   // Common TMs are mostly filler, so they never take up shelf space.

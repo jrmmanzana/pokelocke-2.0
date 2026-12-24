@@ -10,7 +10,7 @@ import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeSystemData, PokelockeTmOffer } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { getHeldItemStock } from "#pokelocke/town/shop-inventory";
-import { getTmsOnSale } from "#pokelocke/town/tm-stock";
+import { addDefog, getTmsOnSale } from "#pokelocke/town/tm-stock";
 import { hasTownUpgrade } from "#pokelocke/town/town-upgrades";
 
 /** Badges the player has in the towns where the guaranteed mall can be. */
@@ -97,7 +97,7 @@ export function getTownShop(
       isMall: true,
       special: null,
       heldItems: rollStock(stockPicker, getHeldItemStock(true), "mall", badges),
-      tms: getTmsOnSale(generatedPlan.tmStock, badges, 2),
+      tms: addDefog(getTmsOnSale(generatedPlan.tmStock, badges, 2), badges),
       evolutionItems: rollEvolutionItems(EVOLUTION_ITEM_CHANCES.mall),
       powerItems: rollPowerItems("mall"),
       hasReminder: true,
@@ -110,7 +110,7 @@ export function getTownShop(
     heldItems: hasTownUpgrade(system, "held-item-shop")
       ? rollStock(stockPicker, getHeldItemStock(hasTownUpgrade(system, "advanced-stock")), "mart", badges)
       : [],
-    tms: hasTownUpgrade(system, "tm-shop") ? getTmsOnSale(generatedPlan.tmStock, badges) : [],
+    tms: hasTownUpgrade(system, "tm-shop") ? addDefog(getTmsOnSale(generatedPlan.tmStock, badges), badges) : [],
     evolutionItems: rollEvolutionItems(
       EVOLUTION_ITEM_CHANCES[hasTownUpgrade(system, "evolution-shop") ? "upgraded" : "mart"],
     ),
@@ -144,7 +144,7 @@ export function getTownShop(
     }
     shop.heldItems = [...extras, ...shop.heldItems];
   } else if (shop.special === "tms") {
-    shop.tms = picker.pickUnique(getTmsOnSale(generatedPlan.tmStock, badges), SPECIAL_TMS);
+    shop.tms = addDefog(picker.pickUnique(getTmsOnSale(generatedPlan.tmStock, badges), SPECIAL_TMS), badges);
   }
   return shop;
 }

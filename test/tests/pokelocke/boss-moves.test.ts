@@ -14,19 +14,25 @@ import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
 import { getDanger } from "#pokelocke/run/battle-odds";
 import { pickSwitch } from "#pokelocke/run/boss-moves";
 import { getBossTemper } from "#pokelocke/run/enemy-tactics";
+import { TYPICAL_ERROR } from "#pokelocke/run/judgement";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
 import { withVisibleInfo } from "#pokelocke/run/visible-info";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("Pokelocke bosses", () => {
+  // These are about what bosses make of their estimates, not about how good those are.
+  const typicalError = { ...TYPICAL_ERROR };
+  afterAll(() => void Object.assign(TYPICAL_ERROR, typicalError));
+
   let phaserGame: Phaser.Game;
   let game: GameManager;
 
   beforeAll(() => {
+    Object.assign(TYPICAL_ERROR, { worst: 0, best: 0 });
     phaserGame = new Phaser.Game({ type: Phaser.HEADLESS });
   });
 

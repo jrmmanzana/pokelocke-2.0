@@ -24,6 +24,8 @@ import {
 import { JobDesk } from "#pokelocke/pvp/job-desk";
 import type { BossJob, BossWork, HostMessage } from "#pokelocke/pvp/protocol";
 import { createPlannedEnemy } from "#pokelocke/run/battle-setup";
+import { describeOpposition } from "#pokelocke/run/opposition-report";
+import { HAZARD_BADGES, HAZARDS } from "#pokelocke/run/playstyles";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getPokelockeBattleSequence, isTownDue, isWildStep } from "#pokelocke/run/run-progress";
@@ -99,6 +101,13 @@ describe("Pokelocke PvP - between battles", () => {
         for (const moveId of everyMove) {
           expect(isMoveAllowed(enemy, moveId), `${view.name}: ${allMoves[moveId].name}`).toBe(true);
         }
+        const [, badge] = /^gym-(\d)/.exec(job.id) ?? [];
+        if (badge && +badge <= HAZARD_BADGES) {
+          expect(
+            everyMove.filter(moveId => HAZARDS.includes(moveId)),
+            `${job.id} ${view.name}`,
+          ).toEqual([]);
+        }
         expect(view.moves.some(moveId => allMoves[moveId].category !== MoveCategory.STATUS)).toBe(true);
         enemy.destroy();
       }
@@ -133,6 +142,8 @@ describe("Pokelocke PvP - between battles", () => {
       expect(team).toHaveLength(sizes[index]);
       expect(new Set(team.map(({ speciesId }) => speciesId)).size).toBe(team.length);
       expect(team.every(({ set }) => set)).toBe(true);
+      // The town would announce the theme of a team that is no longer there.
+      expect(describeOpposition(getBattle(session, PokelockeNodeKind.GYM, badge).node)).not.toContain("Famous");
     });
     const champion = getBattle(session, PokelockeNodeKind.CHAMPION).step.opponent!.team;
     expect(champion).toHaveLength(6);
