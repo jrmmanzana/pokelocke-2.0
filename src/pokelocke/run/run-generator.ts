@@ -501,7 +501,7 @@ function createChampion(picker: SeededPicker): PokelockeNodePlan {
           types: [],
           levels: bossLevels(ELITE_FOUR_LEVEL_CAP, 6),
           maxCost: 8,
-          heldItems: 4,
+          heldItems: 6,
           badges: 8,
           minTotal: 510,
           aceTera: "own",
