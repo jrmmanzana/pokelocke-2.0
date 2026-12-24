@@ -40,15 +40,12 @@ export function getRoomRequest(): string | null {
 /** Everything about rooms in the title menu. Resolves once the player is done there. */
 export async function openRoomMenu(): Promise<void> {
   if (!getPvpHost()) {
-    const role = await choose<RoomMode | "guest" | null>(
-      "Start a room for your friend, or join theirs.",
-      [
-        { label: "Fight side by side", value: "coop" },
-        { label: "Friend plays the bosses", value: "boss" },
-        { label: "Join with a code", value: "guest" },
-        { label: "Back", value: null },
-      ],
-    );
+    const role = await choose<RoomMode | "guest" | null>("Start a room for your friend, or join theirs.", [
+      { label: "Fight side by side", value: "coop" },
+      { label: "Friend plays the bosses", value: "boss" },
+      { label: "Join with a code", value: "guest" },
+      { label: "Back", value: null },
+    ]);
     if (role === "guest") {
       await enterCode();
     }
@@ -134,7 +131,7 @@ export async function joinRoom(code: string): Promise<void> {
       continue;
     }
     if (ask?.menu) {
-      if ((await browseMenus(guest)) === "stay" || !(await confirmChoice(LEAVE_WARNING))) {
+      if ((await browseMenus(guest)) === "stay" || !(await confirmLeaving(LEAVE_WARNING))) {
         continue;
       }
       break;
@@ -144,12 +141,17 @@ export async function joinRoom(code: string): Promise<void> {
       continue;
     }
     const warning = guest.mode === "coop" ? LEAVE_WARNING : "Leave the room? The computer can take over.";
-    if (guest.problem || (await confirmChoice(warning))) {
+    if (guest.problem || (await confirmLeaving(warning))) {
       break;
     }
   }
   guest.close();
   window.location.assign(window.location.pathname);
+}
+
+/** Staying comes first, since "Leave" is all there is to press while the friend is busy. */
+async function confirmLeaving(warning: string): Promise<boolean> {
+  return !(await confirmChoice(warning, "Stay", "Leave"));
 }
 
 const LEAVE_WARNING = "Leave the room? Your friend can play for you.";
