@@ -6,8 +6,8 @@
 
 import { PokemonType } from "#enums/pokemon-type";
 import { TrainerType } from "#enums/trainer-type";
-import { pickSupplies } from "#pokelocke/content/battle-finds";
-import { type ItemSource, rollItem } from "#pokelocke/content/item-odds";
+import { type PokelockeFind, pickSupplies } from "#pokelocke/content/battle-finds";
+import { getItemRarity, type ItemSource, rollItem } from "#pokelocke/content/item-odds";
 import { ROUTE_TRAINERS, VETERAN_TRAINERS } from "#pokelocke/content/trainer-plan";
 import { createTrainer, getRouteLevel, trainerStep } from "#pokelocke/run/run-generator";
 import type { PokelockeNodePlan, PokelockeStepPlan } from "#pokelocke/run/run-node";
@@ -58,18 +58,20 @@ export function createBattleOffer(
 /**
  * The same two trainers one by one, for two friends who split up. Each has a team that three Pokemon can beat.
  * @param pair - The battle against both at once, from {@linkcode createBattleOffer}, once they have introduced themselves
+ * @param great - What there is to win against both at once
  */
 export function createDuels(
   session: PokelockeSessionData,
   node: PokelockeNodePlan,
   pair: PokelockeStepPlan,
+  great: readonly PokelockeFind[],
 ): PokelockeStepPlan[] {
   const { badges } = session;
   const picker = new SeededPicker(`${session.runSeed}-${node.id}-duels`);
   const { trainerType, nameKey, partnerNameKey } = pair.opponent!;
   const types = DUOS.find(duo => duo.trainerType === trainerType)?.types ?? [];
   const base = getRouteLevel(badges, node.position ?? 0) + 1;
-  const prizes: string[] = [pair.prize!.itemId];
+  const taken: string[] = [];
   return (["own", "partner"] as const).map(duel => {
     const step = trainerStep(
       createTrainer(picker, {
@@ -86,8 +88,8 @@ export function createDuels(
     );
     const name = duel === "own" ? nameKey : partnerNameKey;
     Object.assign(step.opponent!, { female: duel === "partner", ...(name ? { nameKey: name } : {}) });
-    const prize = pickPrize(picker, session, "trainer", prizes);
-    prizes.push(prize.itemId);
+    const prize = pickLesserPrize(picker, session, great, taken);
+    taken.push(prize.itemId);
     return { ...step, prize, duel, isOptional: true };
   });
 }
@@ -149,8 +151,32 @@ function pickSoloPrize(picker: SeededPicker, session: PokelockeSessionData, size
   return pickPrize(picker, session, isGood ? "boss" : "trainer");
 }
 
+/** Two held items for friends who stick together to pick one from. Neither is a common one, as long as there are others. */
+export function pickGreatPrizes(picker: SeededPicker, session: PokelockeSessionData): PokelockeFind[] {
+  const common = getHeldItemStock(true).filter(itemId => getItemRarity(itemId) === "common");
+  const first = pickPrize(picker, session, "boss", common);
+  const second = pickPrize(picker, session, "boss", [...common, first.itemId]);
+  return first.itemId === second.itemId ? [first] : [first, second];
+}
+
+/** A held item for one of two friends who split up. It is easier to come by than any of the great ones. */
+export function pickLesserPrize(
+  picker: SeededPicker,
+  session: PokelockeSessionData,
+  great: readonly PokelockeFind[],
+  taken: readonly string[],
+): PokelockeFind {
+  const limit = Math.max(1, Math.min(...great.map(({ itemId }) => rank(itemId))));
+  const better = getHeldItemStock(true).filter(itemId => rank(itemId) >= limit);
+  return pickPrize(picker, session, "trainer", [...better, ...taken]);
+}
+
+function rank(itemId: string): number {
+  return ["common", "uncommon", "rare", "epic"].indexOf(getItemRarity(itemId));
+}
+
 /** A held item that the player does not have yet, or supplies in the unlikely case that there is none left. */
-export function pickPrize(
+function pickPrize(
   picker: SeededPicker,
   session: PokelockeSessionData,
   source: ItemSource,

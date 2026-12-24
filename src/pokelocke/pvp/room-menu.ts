@@ -153,6 +153,7 @@ async function answerQuestion(guest: PvpGuest, ask: BossAsk, question: Question)
       screen.dismiss();
     }
   }, 500);
+  await screen.talk(question.text);
   const index = await screen.pick(
     question.text,
     question.options.map((option, value) => ({ ...option, value })),

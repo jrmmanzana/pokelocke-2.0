@@ -13,11 +13,12 @@ import { MoveId } from "#enums/move-id";
 import { PokeballType } from "#enums/pokeball";
 import { SpeciesId } from "#enums/species-id";
 import { TrainerSlot } from "#enums/trainer-slot";
+import { getItemRarity } from "#pokelocke/content/item-odds";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { pickFork } from "#pokelocke/coop/fork";
 import { addSecondOpponent } from "#pokelocke/coop/opponents";
 import { getBattleOrder, getReplacements, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
-import { createBattleOffer, createDuels } from "#pokelocke/encounters/battle-offers";
+import { createBattleOffer, createDuels, pickGreatPrizes } from "#pokelocke/encounters/battle-offers";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { isLegalChoice } from "#pokelocke/pvp/boss-options";
 import { PvpGuest } from "#pokelocke/pvp/guest";
@@ -27,6 +28,7 @@ import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
+import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
@@ -264,15 +266,22 @@ describe("Pokelocke co-op", () => {
       session.badges = badges;
       const node = session.generatedPlan.nodes.find(n => n.kind === PokelockeNodeKind.ROUTE && n.badges === badges)!;
       const pair = createBattleOffer(session, node, "duo");
-      const duels = createDuels(session, node, pair);
+      const great = pickGreatPrizes(new SeededPicker(`great-${badges}`), session);
+      const duels = createDuels(session, node, pair, great);
       expect(duels.map(({ duel }) => duel)).toEqual(["own", "partner"]);
-      expect(new Set([pair, ...duels].map(({ prize }) => prize!.itemId)).size).toBe(3);
+      expect(new Set([...great, ...duels.map(({ prize }) => prize!)].map(({ itemId }) => itemId)).size).toBe(4);
+      // One of the great ones for both, or something lesser for each.
+      const rarities = ["common", "uncommon", "rare", "epic"];
+      const rank = (itemId: string) => rarities.indexOf(getItemRarity(itemId));
+      expect(Math.min(...great.map(({ itemId }) => rank(itemId)))).toBeGreaterThan(
+        Math.max(...duels.map(({ prize }) => rank(prize!.itemId))),
+      );
       for (const { opponent } of duels) {
         expect(opponent!.isPair).toBeUndefined();
         expect(opponent!.team.length).toBeLessThanOrEqual(3);
         expect(Math.max(...opponent!.team.map(({ level }) => level))).toBeLessThanOrEqual(node.levelCap);
       }
-      expect(createDuels(session, node, pair)).toEqual(duels);
+      expect(createDuels(session, node, pair, great)).toEqual(duels);
     }
   });
 

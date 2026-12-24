@@ -63,6 +63,8 @@ export class EncounterScreen extends PokelockeScreen<number> {
   private message = "";
   private options: readonly EncounterOption<unknown>[] = [];
   private cursor = 0;
+  /** Whether there is nothing to press, for as long as it takes to draw that. */
+  private isIdle = false;
   private offer: BattleOffer | null = null;
   private readonly team = new TeamColumn(3, 34, true);
 
@@ -132,6 +134,15 @@ export class EncounterScreen extends PokelockeScreen<number> {
     return screen;
   }
 
+  /** Say something that stays there until something else happens. There is nothing to press. */
+  public wait(message: string): void {
+    this.message = message;
+    this.options = [];
+    this.isIdle = true;
+    this.refresh();
+    this.isIdle = false;
+  }
+
   /** Say something, one page at a time. */
   public async talk(...pages: readonly string[]): Promise<void> {
     for (const page of pages) {
@@ -173,6 +184,9 @@ export class EncounterScreen extends PokelockeScreen<number> {
       this.text(11, 143, said, 48).setWordWrapWidth(1790).setLineSpacing(-4);
     }
 
+    if (this.isIdle) {
+      return;
+    }
     if (this.options.length === 0) {
       const arrow = this.image(309, 170, "cursor_reverse").setAngle(-90).setTintFill(0xe83828);
       globalScene.tweens.add({ targets: arrow, y: 172, duration: 260, yoyo: true, repeat: -1 });

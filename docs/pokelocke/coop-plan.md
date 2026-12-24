@@ -68,7 +68,9 @@ something that the other does not, and if a choice changes something for the oth
 
 - **"Stick together or split up?"** *(Agreed on 2026-12-24.)* Some "?" encounters ask both players, not all of them. Splitting up
   sometimes means a single battle each, and sometimes a reward each. **Both options have to be good ones**: neither may be the
-  obvious pick, whatever shape the teams are in.
+  obvious pick, whatever shape the teams are in. Together, both pick one of two great items, which are always rarer than what there
+  is for those who split up. Split up, there are two lesser ones, one for each. Both answer at the same time; if they disagree
+  three times, a coin decides. *Built for the two trainers and for the treasure hunter.*
 - **Offers that cross over:** something for yourself, or something better for the friend. Choosing well means asking how they are.
 - **Finds that suit the other player**, such as a Water Stone for whoever does not have the Eevee.
 

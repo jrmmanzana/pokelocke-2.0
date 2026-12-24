@@ -9,7 +9,7 @@ import { pickSupplies } from "#pokelocke/content/battle-finds";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { isPartners } from "#pokelocke/coop/owners";
 import { introduce } from "#pokelocke/encounters/battle-offer-encounter";
-import { createBattleOffer, createDuels, pickPrize } from "#pokelocke/encounters/battle-offers";
+import { createBattleOffer, createDuels, pickGreatPrizes, pickLesserPrize } from "#pokelocke/encounters/battle-offers";
 import { addPokelockeBagItem } from "#pokelocke/items/bag";
 import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import type { Answer } from "#pokelocke/pvp/protocol";
@@ -58,6 +58,10 @@ function describe({ itemId, quantity }: Prize): string {
   return `${getPokelockeItemLabel(itemId)}${quantity > 1 ? ` x${quantity}` : ""}`;
 }
 
+function listChoices(prizes: readonly Prize[]): string {
+  return prizes.map(describe).join(" or ");
+}
+
 function toAnswer(prize: Prize): Answer {
   return {
     label: describe(prize),
@@ -75,35 +79,52 @@ async function askBoth(
   partners: { text: string; options: Answer[] } = own,
 ): Promise<[own: number, partners: number | null]> {
   const getAnswer = getCoopHost()?.askQuestion({ speaker: name, sprites, ...partners });
-  const index = await screen.pick(
-    own.text,
-    own.options.map((option, value) => ({ ...option, value })),
-  );
-  return [index, getAnswer ? await getAnswer() : null];
+  // What the options are about takes the place of the question, so that has a page of its own.
+  await screen.talk(own.text);
+  const index = await screen.pick(own.text, toPicks(own.options));
+  if (!getAnswer) {
+    return [index, null];
+  }
+  screen.wait("Your friend is still thinking...");
+  return [index, await getAnswer()];
 }
 
-/** @returns Whether they stick together, once both want the same or a coin has settled it */
-async function askWhetherToSplit(speaker: Speaker, text: string, together: string, apart: string): Promise<boolean> {
-  const options: Answer[] = [
-    { label: "Stick together", description: together },
-    { label: "Split up", description: apart },
-  ];
+/** @returns The place of the option that both want, or that a coin has settled on */
+async function agree(speaker: Speaker, text: string, options: Answer[]): Promise<number> {
   let own = { text, options };
   let partners = own;
+  let answers: number[] = [];
   for (let round = 1; round <= MAX_ROUNDS; round++) {
     const [mine, theirs] = await askBoth(speaker, own, partners);
     if (theirs === null || mine === theirs) {
-      return mine === 0;
+      return mine;
     }
+    answers = [mine, theirs];
     const argue = (other: number) => `Your friend says "${options[other].label}". Talk it over! So, what will it be?`;
     own = { text: argue(theirs), options };
     partners = { text: argue(mine), options };
   }
-  const isTogether = Math.random() < 0.5;
-  await speaker.screen.talk(
-    `You two will never agree! I flipped a coin: ${isTogether ? "stick together" : "split up"}.`,
-  );
-  return isTogether;
+  const settled = answers[Math.random() < 0.5 ? 0 : 1];
+  await speaker.screen.talk(`You two will never agree! I flipped a coin, and it says "${options[settled].label}".`);
+  return settled;
+}
+
+async function askWhetherToStickTogether(
+  speaker: Speaker,
+  text: string,
+  together: string,
+  apart: string,
+): Promise<boolean> {
+  const options: Answer[] = [
+    { label: "Stick together", description: together },
+    { label: "Split up", description: apart },
+  ];
+  return (await agree(speaker, text, options)) === 0;
+}
+
+/** Let both decide which of the great prizes they want. */
+async function pickTogether(speaker: Speaker, text: string, prizes: readonly Prize[]): Promise<Prize> {
+  return prizes.length === 1 ? prizes[0] : prizes[await agree(speaker, text, prizes.map(toAnswer))];
 }
 
 // #endregion
@@ -112,18 +133,23 @@ async function askWhetherToSplit(speaker: Speaker, text: string, together: strin
 async function meetBlockade(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {
   const pair = createBattleOffer(session, node, "duo");
   const { name, spriteKeys: sprites } = introduce(pair.opponent!, session.progress.nextBattleIndex + 1);
-  const duels = createDuels(session, node, pair);
+  const great = pickGreatPrizes(new SeededPicker(`${session.runSeed}-${node.id}-great`), session);
+  const duels = createDuels(session, node, pair, great);
 
   await withScreen(
     () => EncounterScreen.open(name, ...sprites),
     async screen => {
+      const speaker = { screen, name, sprites };
       const count = ({ opponent }: PokelockeStepPlan) => `${opponent!.team.length} Pokemon`;
-      const isTogether = await askWhetherToSplit(
-        { screen, name, sprites },
+      const isTogether = await askWhetherToStickTogether(
+        speaker,
         "Nobody gets past the two of us without a fight! Will you take us on together, or one on one?",
-        `Double battle, ${count(pair)}. You share one great prize: ${describe(pair.prize!)}.`,
+        `Double battle, ${count(pair)}. You win one great prize: ${listChoices(great)}.`,
         `A single battle each, ${count(duels[0])}, with only your own team. Prizes: ${duels.map(({ prize }) => describe(prize!)).join(" and ")}.`,
       );
+      if (isTogether) {
+        pair.prize = await pickTogether(speaker, "Which prize do you want to fight for?", great);
+      }
       node.steps.push(...(isTogether ? [pair] : duels));
       await screen.talk(isTogether ? "Two against two, then. Get ready!" : "One on one, then. No helping each other!");
     },
@@ -133,10 +159,10 @@ async function meetBlockade(session: PokelockeSessionData, node: PokelockeNodePl
 /** Somebody with a big chest that takes two to open, and two small ones. */
 async function meetTreasureHunter(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {
   const picker = new SeededPicker(`${session.runSeed}-${node.id}-treasure`);
-  const great = pickPrize(picker, session, "boss");
-  const taken = [great.itemId];
+  const great = pickGreatPrizes(picker, session);
+  const taken: string[] = [];
   const createChest = (): Prize[] => {
-    const item = pickPrize(picker, session, "trainer", taken);
+    const item = pickLesserPrize(picker, session, great, taken);
     taken.push(item.itemId);
     let supplies = pickSupplies(picker, session.badges);
     while (supplies.itemId === item.itemId) {
@@ -152,16 +178,17 @@ async function meetTreasureHunter(session: PokelockeSessionData, node: Pokelocke
     () => EncounterScreen.open(name, ...sprites),
     async screen => {
       const speaker = { screen, name, sprites };
-      const isTogether = await askWhetherToSplit(
+      const isTogether = await askWhetherToStickTogether(
         speaker,
         "I dug up three chests, but I can't carry them all! Take the big one together, or a small one each?",
-        `It takes two to open the big one. You share what is inside: ${describe(great)}.`,
+        `It takes two to open the big one. You get one great thing out of it: ${listChoices(great)}.`,
         "Each of you opens a small one and keeps one of two things. Only you see what is in yours.",
       );
       if (isTogether) {
-        addPokelockeBagItem(session, great.itemId, great.quantity);
+        const prize = await pickTogether(speaker, "Heave! It is open! Which one do you two take?", great);
+        addPokelockeBagItem(session, prize.itemId, prize.quantity);
         globalScene.playSound("item_fanfare");
-        await screen.talk(`Heave! You two found the ${describe(great)}! Now decide who gets it.`);
+        await screen.talk(`You two got the ${describe(prize)}! Now decide who gets it.`);
         return;
       }
       const [own, partners] = chests.map(chest => ({
