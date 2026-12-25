@@ -13,7 +13,7 @@ import { isPartners } from "#pokelocke/coop/owners";
 import { commandPartnerTurn, createPartnerTurnAsk } from "#pokelocke/coop/partner-options";
 import { createCoopView } from "#pokelocke/pvp/battle-view";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
-import { isInPokelockeBattle, PvpHost } from "#pokelocke/pvp/host";
+import { describeStart, isInPokelockeBattle, PvpHost } from "#pokelocke/pvp/host";
 import type { BattleView, BossChoice, HostMessage, LootView, Menu, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import type { PickedStarter } from "#pokelocke/ui/starter-screen";
 
@@ -37,8 +37,9 @@ export class CoopHost extends PvpHost {
 
   protected override describeScene(): string {
     const phase = globalScene.phaseManager.getCurrentPhase()?.phaseName;
-    if (!globalScene.pokelocke || phase === "TitlePhase") {
-      return "Your friend is about to start.";
+    const start = describeStart();
+    if (start) {
+      return start;
     }
     return phase === "PokelockeTownPhase" ? "You are both in town." : "On the way to the next battle.";
   }

@@ -12,13 +12,14 @@ import { BattleStage } from "#pokelocke/pvp/battle-stage";
 import { BossScreen, hasOwnScreen } from "#pokelocke/pvp/boss-screen";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { PvpGuest } from "#pokelocke/pvp/guest";
+import type { PvpHost } from "#pokelocke/pvp/host";
 import { cleanRoomCode } from "#pokelocke/pvp/link";
 import { pickLoot } from "#pokelocke/pvp/loot-menu";
 import type { BossAsk, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { ListScreen } from "#pokelocke/ui/list-screen";
-import { choose, confirmChoice, say } from "#pokelocke/ui/menu";
+import { choose, confirmChoice, type MenuOption, say } from "#pokelocke/ui/menu";
 import { StarterScreen } from "#pokelocke/ui/starter-screen";
 
 /** Whether this build has a relay for rooms: development servers and the hosted version do. */
@@ -37,8 +38,11 @@ export function getRoomRequest(): string | null {
   return canPlayTogether ? cleanRoomCode(new URL(window.location.href).searchParams.get(PARAMETER)) : null;
 }
 
-/** Everything about rooms in the title menu. Resolves once the player is done there. */
-export async function openRoomMenu(): Promise<void> {
+/**
+ * Everything about rooms in the title menu. Resolves once the player is done there.
+ * @returns `"start"` if a new run should begin right away
+ */
+export async function openRoomMenu(): Promise<"start" | null> {
   if (!getPvpHost()) {
     const role = await choose<RoomMode | "guest" | null>("Start a room for your friend, or join theirs.", [
       { label: "Fight side by side", value: "coop" },
@@ -50,38 +54,74 @@ export async function openRoomMenu(): Promise<void> {
       await enterCode();
     }
     if (role !== "boss" && role !== "coop") {
-      return;
+      return null;
     }
     startHosting(undefined, undefined, role);
   }
-  await manageRoom();
+  return manageRoom();
 }
 
-async function manageRoom(): Promise<void> {
+type RoomAction = "start" | "copy" | "close" | "refresh" | null;
+
+async function manageRoom(): Promise<"start" | null> {
   const host = getPvpHost()!;
+  let isLinkCopied = false;
   while (true) {
-    const status = host.isGuestHere ? "Your friend is here!" : "Send your friend the link, then start your run.";
-    const action = await choose<"copy" | "close" | null>(`Room ${host.code}. ${status}`, [
+    const { isGuestHere } = host;
+    const status = isGuestHere
+      ? "Your friend is here!"
+      : isLinkCopied
+        ? "Link copied! Waiting for your friend to open it."
+        : "Send your friend the link, and wait for them here.";
+    const options: MenuOption<RoomAction>[] = [
       { label: "Copy link", value: "copy" },
       { label: "Close room", value: "close" },
       { label: "Back", value: null },
-    ]);
+    ];
+    if (isGuestHere) {
+      options.unshift({ label: "Start new run", value: "start" });
+    }
+    const change = watchForFriend(host, isGuestHere);
+    const action = await Promise.race([choose(`Room ${host.code}. ${status}`, options), change.promise]);
+    change.stop();
+    if (action === "refresh") {
+      continue;
+    }
+    if (action === "start") {
+      return "start";
+    }
     if (action === "copy") {
       const link = getInviteLink(host.code);
       const isCopied = await navigator.clipboard.writeText(link).then(
         () => true,
         () => false,
       );
-      await say(
-        isCopied ? "Link copied. It opens the room right away." : `Your friend can join with the code ${host.code}.`,
-      );
+      isLinkCopied = isCopied;
+      if (!isCopied) {
+        await say(`Your friend can join with the code ${host.code}.`);
+      }
       continue;
     }
     if (action === "close") {
       stopHosting();
     }
-    return;
+    return null;
   }
+}
+
+/** Notice when the friend comes or goes while the menu of the room is open. */
+function watchForFriend(host: PvpHost, wasHere: boolean): { promise: Promise<"refresh">; stop: () => void } {
+  const { ui } = globalScene;
+  let timer = 0;
+  const promise = new Promise<"refresh">(resolve => {
+    timer = window.setInterval(() => {
+      // In any other mode, the player has just picked something, or the menu is not there yet.
+      if (host.isGuestHere !== wasHere && ui.getMode() === UiMode.OPTION_SELECT && !ui.isTransitioning()) {
+        resolve("refresh");
+      }
+    }, 250);
+  });
+  return { promise, stop: () => window.clearInterval(timer) };
 }
 
 async function enterCode(): Promise<void> {

@@ -130,10 +130,7 @@ export class TitlePhase extends Phase {
       {
         label: i18next.t("menu:newGame"),
         handler: () => {
-          this.gameMode = GameModes.NUZLOCKE_ROGUELITE;
-          globalScene.ui.setMode(UiMode.MESSAGE);
-          globalScene.ui.clearText();
-          this.end();
+          this.startNewRun();
           return true;
         },
       },
@@ -192,7 +189,9 @@ export class TitlePhase extends Phase {
       options.splice(-1, 0, {
         label: "Play with a friend",
         handler: () => {
-          void openRoomMenu().then(() => this.showOptions(lastSessionSlot));
+          void openRoomMenu().then(action =>
+            action === "start" ? this.startNewRun() : this.showOptions(lastSessionSlot),
+          );
           return true;
         },
       });
@@ -203,6 +202,14 @@ export class TitlePhase extends Phase {
       yOffset: 47,
     };
     await globalScene.ui.setMode(UiMode.TITLE, config);
+  }
+
+  /** The player picks a save slot later on, and is asked before anything in it is replaced. */
+  private startNewRun(): void {
+    this.gameMode = GameModes.NUZLOCKE_ROGUELITE;
+    globalScene.ui.setMode(UiMode.MESSAGE);
+    globalScene.ui.clearText();
+    this.end();
   }
 
   // TODO: Make callers actually wait for the save slot to load

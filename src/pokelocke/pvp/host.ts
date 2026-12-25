@@ -403,21 +403,32 @@ function isTrainerBattle(): boolean {
   return isInPokelockeBattle() && globalScene.currentBattle.battleType === BattleType.TRAINER;
 }
 
-function describeScene(): string {
+/** What the friend reads until the run is on its way, or `null` from then on. */
+export function describeStart(): string | null {
   const phase = globalScene.phaseManager.getCurrentPhase()?.phaseName;
-  if (!globalScene.pokelocke || phase === "TitlePhase") {
-    return "Your friend is about to start a run.";
+  if (phase === "PokelockeStarterPhase") {
+    return "Your friend is getting the run ready.";
   }
+  return !globalScene.pokelocke || phase === "TitlePhase" ? "You're in! Waiting for your friend to start." : null;
+}
+
+function describeScene(): string {
+  const start = describeStart();
+  if (start) {
+    return start;
+  }
+  const session = globalScene.pokelocke!;
+  const phase = globalScene.phaseManager.getCurrentPhase()?.phaseName;
   if (phase === "PokelockeTownPhase") {
     return "Your friend is in town.";
   }
-  const { nextBattleIndex, settledBattleIndex } = globalScene.pokelocke.progress;
-  const last = peekPreviousPokelockeBattle(globalScene.pokelocke);
+  const { nextBattleIndex, settledBattleIndex } = session.progress;
+  const last = peekPreviousPokelockeBattle(session);
   if (nextBattleIndex === settledBattleIndex && last && isWildStep(last)) {
-    return `Your friend ${didCatch(globalScene.pokelocke) ? "caught something" : "caught nothing"} on ${last.node.label}.`;
+    return `Your friend ${didCatch(session) ? "caught something" : "caught nothing"} on ${last.node.label}.`;
   }
   return globalScene.currentBattle?.battleType === BattleType.WILD
-    && globalScene.pokelocke.progress.settledBattleIndex !== globalScene.pokelocke.progress.nextBattleIndex
+    && session.progress.settledBattleIndex !== session.progress.nextBattleIndex
     ? "Your friend is looking for Pokemon."
     : "Your friend is on the way to the next battle.";
 }

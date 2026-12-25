@@ -13,6 +13,7 @@ import { MoveId } from "#enums/move-id";
 import { PokeballType } from "#enums/pokeball";
 import { SpeciesId } from "#enums/species-id";
 import { TrainerSlot } from "#enums/trainer-slot";
+import { UiMode } from "#enums/ui-mode";
 import { getItemRarity } from "#pokelocke/content/item-odds";
 import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { decide } from "#pokelocke/coop/deciding";
@@ -49,6 +50,7 @@ import { isLegalChoice } from "#pokelocke/pvp/boss-options";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import type { OpenLink, PvpListener } from "#pokelocke/pvp/link";
 import type { BossAsk, BossChoice, PvpMessage } from "#pokelocke/pvp/protocol";
+import { openRoomMenu } from "#pokelocke/pvp/room-menu";
 import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
 import { addTaughtMove, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
@@ -156,6 +158,23 @@ describe("Pokelocke co-op", () => {
   }
 
   const partner = BattlerIndex.PLAYER_2;
+
+  it("offers to start the run as soon as the friend is in the room", async () => {
+    await game.classicMode.startBattle(SpeciesId.SNORLAX, SpeciesId.GENGAR);
+    const { ui } = game.scene;
+    vi.spyOn(ui, "showText").mockImplementation((_text, _delay, callback) => callback?.());
+    const setMode = vi.spyOn(ui, "setMode");
+    const getLabels = () =>
+      setMode.mock.calls.findLast(([mode]) => mode === UiMode.OPTION_SELECT)?.[1].options.map(({ label }) => label);
+    startHosting("ABC234", room.openLink, "coop");
+    const action = openRoomMenu();
+    await vi.waitFor(() => expect(getLabels()).toEqual(["Copy link", "Close room", "Back"]));
+
+    guest = new PvpGuest("ABC234", () => {}, null, room.openLink);
+    await vi.waitFor(() => expect(getLabels()?.[0]).toBe("Start new run"), { timeout: 3000 });
+    setMode.mock.calls.findLast(([mode]) => mode === UiMode.OPTION_SELECT)![1].options[0].handler();
+    expect(await action).toBe("start");
+  });
 
   it("lets each player command their own Pokemon", async () => {
     await start(({ moves }) => ({ kind: "move", index: 2, targets: moves[2].targets[0] }));
