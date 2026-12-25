@@ -178,3 +178,34 @@ A friend who played alone found gym 2 far too easy. These are 80 seeds with merc
 
 For comparison, the leader of gym 3 is beaten 95% of the time, at a cost of 1.57 Pokemon, over 60 seeds. With 80 runs, the number of
 Pokemon lost can be off by about 0.3.
+
+## The curve to aim for
+
+The user wants the early game to be hard, the middle to get a bit easier, and the end to be hard again, "because losing at mid game is the
+worst". Gym 1 stays as it is, so that it does not come down to luck with the first Pokemon. Judge every change against this.
+
+### The release of 2026-12-25
+
+It has gym 2 at levels 20, 20 and 21, about 5% fewer items, later Hyper Potions, bosses that look ahead, and towns with limited stock.
+The same seeds were run with the version before it. With mercy, 82 runs before and 70 after:
+
+| Fight | Won before | Won after | Pokemon lost before | after |
+| --- | --- | --- | --- | --- |
+| Gym 1 leader | 94% | 93% | 0.74 | 0.76 |
+| Gym 2 leader | 94% | 93% | 1.01 | 1.41 |
+| Gym 3 leader | 89% | 87% | 1.65 | 1.87 |
+| Gym 4 leader | 96% | 94% | 1.62 | 1.71 |
+| Hideout boss | 94% | 90% | 2.42 | 2.38 |
+| Gym 5 leader | 93% | 91% | 1.99 | 2.03 |
+| Gym 6 leader | 95% | 97% | 2.22 | 2.06 |
+| Rival 3 | 39% | 28% | 4.92 | 5.37 |
+
+Without mercy, 100 runs each:
+
+| Runs that got at least | Badge 1 | Badge 2 | Badge 3 | Badge 4 | Badge 5 |
+| --- | --- | --- | --- | --- | --- |
+| Before | 85 | 74 | 50 | 27 | 3 |
+| After | 84 | 67 | 49 | 27 | 1 |
+
+Gym 2 costs more, and the middle is about the same as before. It is not easier yet: of the runs with three badges, almost half end before
+the fourth, and nearly all of the rest in or soon after the hideout. A single percentage can be off by 5 to 10 points.

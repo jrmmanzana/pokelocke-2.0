@@ -44,7 +44,7 @@ export function getReminderPrice(level: number): number {
   return level < 35 ? 1000 : 2000;
 }
 
-const SOLD_OUT = "That is sold out. The shop in the next town has its own.";
+const SOLD_OUT = "That is sold out in this town.";
 const TOO_LATE = "Your friend was faster. That was the last one!";
 
 type Purchase = () => Promise<TownVisitResult>;
