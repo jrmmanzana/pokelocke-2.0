@@ -16,7 +16,7 @@ import { Trainer } from "#field/trainer";
 import { PokemonMove } from "#moves/pokemon-move";
 import { buildCompetitiveSet } from "#pokelocke/content/competitive-sets";
 import { getLegendaryEncounter, isLegendary } from "#pokelocke/content/legendaries";
-import { teachPlaystyle } from "#pokelocke/content/playstyle-teams";
+import { bringsWeather, teachPlaystyle } from "#pokelocke/content/playstyle-teams";
 import { isCoop } from "#pokelocke/coop/owners";
 import { createHeldItemModifier } from "#pokelocke/items/held-item-bridge";
 import { getStyle, type Playstyle } from "#pokelocke/run/playstyles";
@@ -114,7 +114,7 @@ export function createPlannedEnemy(battle: PokelockeBattlePlan, index: number): 
           keepBasicAttack(enemy);
         }
         if (opponent.playstyle) {
-          teachPlaystyle(enemy, picker, style, isLead, hasSet, badges);
+          teachPlaystyle(enemy, picker, style, isLead, bringsWeather(index, opponent.team.length), hasSet, badges);
         }
       } else {
         enemy = createWildPokemon(battle, getPlannedEnemyLevels(battle)[0], index);

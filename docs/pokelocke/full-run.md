@@ -106,6 +106,20 @@ for it, careful and even ones mostly, and hard ones rarely.
 Bosses also look ahead (`getImportance`): the HP of whoever does best against the rest of the known team counts for more, so they
 save it, and rather sacrifice somebody who has little left to do.
 
+### Moves that pay off later
+
+Everything that is not an attack goes through a small model of the next eight turns (`run/foresight.ts`). The boss plays them out twice,
+once attacking all the way and once with the other move first, and takes the difference. So healing, poison, Substitute, boosts
+and hazards all cost what a turn really costs right then: a lot for a Pokemon that is about to faint, little for one that can take a
+few more hits. Later turns count less, and a knockout that the boss passes up may be gone, because the player can switch.
+
+`getProspect` in `run/boss-strategy.ts` says what each move does. A move that lasts beyond the duel, such as a hazard or the weather, has
+a `payoff` on top. When a boss thinks about switching, it counts what the Pokemon in front could still do in the same way, so a lead
+sets its hazards before it leaves.
+
+A pivoting attack that does nothing to its target does not let its user leave either, so bosses do not use Volt Switch on a Ground
+type. They can still run into an ability that they have not seen.
+
 ### Playstyles
 
 Gym leaders, the Elite Four, the Champion and the boss of the evil team each have a playstyle (`run/playstyles.ts`): hyper
@@ -116,6 +130,9 @@ A playstyle does three things. It picks the team (`content/playstyle-teams.ts`):
 stays too, and the rest makes way for species that suit the plan, with somebody in front who can set hazards or bring the
 weather. It picks sets, abilities and moves when the battle starts, never a move too early for the level. And it tells the AI how
 much hazards, setup, status, stalling, pivoting and weather are worth (`run/boss-strategy.ts`). Runs from before have balanced bosses.
+
+A weather team always has somebody who brings the weather: the first Pokemon, by ability or by move, and on teams of four or more
+somebody in the middle as a backup. The move for it is the one exception to the level rule, because early teams could not have it otherwise.
 
 Nobody sets hazards before the player has four badges (`HAZARD_BADGES`), so gym 5 is the first that can. That is when the TM Shop opens,
 and it always has Defog. Earlier bosses with such a playstyle know something else instead.
