@@ -7,25 +7,34 @@
 import { globalScene } from "#app/global-scene";
 import { getNatureName, getNatureStatMultiplier } from "#data/nature";
 import { Nature } from "#enums/nature";
+import { SpeciesId } from "#enums/species-id";
 import { EFFECTIVE_STATS, type EffectiveStat, Stat } from "#enums/stat";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getImpression, isHelpless } from "#pokelocke/encounters/first-pokemon";
 import { offerPokemon } from "#pokelocke/encounters/helpers";
 import {
   FAREWELLS,
+  FIRST_IMPRESSION_OF_GRIMER,
   FIRST_IMPRESSIONS,
+  type LastEnding,
   PROFESSOR_NAME,
   pickLine,
   SAME_AGAIN,
+  SAME_AGAIN_AFTER_LOSS,
   SPARKLES,
   WELCOMES,
+  WELCOMES_AFTER,
+  WELCOMES_AFTER_GIFT_LOSS,
+  WELCOMES_AFTER_LOSS,
 } from "#pokelocke/encounters/lines";
-import type { PokelockeSessionData } from "#pokelocke/run/run-state";
+import type { PokelockeLastRun, PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { waitForFade } from "#pokelocke/ui/menu";
 import { PROFESSOR_SPRITE } from "#pokelocke/ui/professor-picture";
+import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 const FADE = 300;
+const GRIMERS: readonly SpeciesId[] = [SpeciesId.GRIMER, SpeciesId.ALOLA_GRIMER];
 
 const STAT_NAMES: Readonly<Record<EffectiveStat, string>> = {
   [Stat.ATK]: "Attack",
@@ -70,6 +79,30 @@ async function askForNature(screen: EncounterScreen, name: string): Promise<Natu
   return getNatureFor(best, worst);
 }
 
+const BADGES = 8;
+/** From here on, a run got far. */
+const MANY_BADGES = 4;
+
+function getEnding({ badges, isWon }: PokelockeLastRun): LastEnding {
+  if (isWon) {
+    return "won";
+  }
+  return badges >= BADGES ? "league" : badges >= MANY_BADGES ? "late" : badges > 0 ? "early" : "instant";
+}
+
+/** What the professor can say to somebody who comes in. Whatever is about the last run is true. */
+export function getWelcomes({ knowsRules, lastRun }: PokelockeSystemData): readonly string[] {
+  if (!knowsRules) {
+    return WELCOMES.first;
+  }
+  return [
+    ...WELCOMES.again,
+    ...(lastRun ? WELCOMES_AFTER[getEnding(lastRun)] : []),
+    ...(lastRun?.fallenStarter ? WELCOMES_AFTER_LOSS : []),
+    ...(lastRun?.fallenGift ? WELCOMES_AFTER_GIFT_LOSS : []),
+  ];
+}
+
 /** The professor welcomes the player before the first Pokemon is picked. The rules can be skipped. */
 export async function welcome(): Promise<void> {
   const system = globalScene.gameData.pokelocke;
@@ -80,7 +113,12 @@ export async function welcome(): Promise<void> {
   await ui.fadeIn(FADE);
 
   // The cancel button picks the last option, which has to be the way out.
-  const wantsRules = await screen.pick(pickLine("welcome", system.knowsRules ? WELCOMES.again : WELCOMES.first), [
+  const { fallenStarter, fallenGift } = system.lastRun ?? {};
+  const names = {
+    ...(fallenStarter && { S: getPokemonSpecies(fallenStarter).getName() }),
+    ...(fallenGift && { G: getPokemonSpecies(fallenGift).getName() }),
+  };
+  const wantsRules = await screen.pick(pickLine("welcome", getWelcomes(system), names), [
     { label: "How does it work?", value: true },
     { label: system.knowsRules ? "Pick my Pokemon" : "Skip", value: false },
   ]);
@@ -97,12 +135,14 @@ export async function welcome(): Promise<void> {
  * The professor sees the player off. The scene stays faded out, because the rival comes next.
  * @param isCarriedOver - Whether the starter was caught in the last run
  * @param isSameAgain - Whether the last run began with the same one
+ * @param hasFallenBefore - Whether that one fell
  */
 export async function seeOff(
   session: PokelockeSessionData,
   starter: PlayerPokemon,
   isCarriedOver: boolean,
   isSameAgain = false,
+  hasFallenBefore = false,
 ): Promise<void> {
   const { ui } = globalScene;
   await waitForFade();
@@ -115,9 +155,12 @@ export async function seeOff(
   const comments = [
     ...FIRST_IMPRESSIONS[getImpression(speciesId)],
     ...(isSameAgain ? SAME_AGAIN : []),
+    ...(hasFallenBefore ? SAME_AGAIN_AFTER_LOSS : []),
     ...(starter.isShiny() ? SPARKLES : []),
   ];
-  await screen.talk(pickLine("first-impression", comments, { S: name }));
+  await screen.talk(
+    GRIMERS.includes(speciesId) ? FIRST_IMPRESSION_OF_GRIMER : pickLine("first-impression", comments, { S: name }),
+  );
   let farewell = pickLine("farewell", FAREWELLS, { S: name });
   if (isCarriedOver) {
     const nature = await askForNature(screen, name);

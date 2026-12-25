@@ -88,6 +88,8 @@ export interface PokelockeRunProgress {
   metEncounterNodeIds?: string[];
   /** Whether the breeder has already helped out, which happens once at most. */
   metBreeder?: boolean;
+  /** What the professor handed over after the first Pokemon. */
+  professorGift?: SpeciesId;
   /** Favors that somebody asked for, whatever the answer was. */
   askedFavors?: FavorId[];
   /** Whether the run was last saved between battles rather than in one. */
@@ -204,6 +206,16 @@ export interface TradeOffer {
   wants: number | null;
 }
 
+/** What the professor remembers about a run that is over. */
+export interface PokelockeLastRun {
+  badges: number;
+  isWon: boolean;
+  /** The first Pokemon, if it fell. */
+  fallenStarter?: SpeciesId;
+  /** What the professor handed over later, if it fell. */
+  fallenGift?: SpeciesId;
+}
+
 export interface PokelockeSystemData {
   previousRunCaughtFamilies: SpeciesId[];
   /** Not in use any more: these were starters for one run only. */
@@ -222,6 +234,8 @@ export interface PokelockeSystemData {
   coopWins?: string[];
   /** The first Pokemon of the last run. */
   lastStarter?: SpeciesId;
+  /** How the last run ended, until the next one begins. Missing if the last run was given up. */
+  lastRun?: PokelockeLastRun | undefined;
   /** What people said last at each moment, so that they say something else the next time. */
   lastLines?: Record<string, string>;
   /** Whether the professor has explained the rules in full, which happens on the first run only. */

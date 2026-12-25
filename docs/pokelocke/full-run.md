@@ -144,7 +144,9 @@ and has something to say about the first Pokemon right after it is picked and ag
 Everything that the professor, the rival and the Champion say is in `encounters/lines.ts`. `pickLine` picks at random, but never
 what was said at that moment of the last run (`lastLines`). `{S}` and `{R}` stand for the first Pokemon of the player and the
 rival, and a line is left out if that Pokemon is not there. Lines that are only true under some condition have a list or a
-constant of their own. The lines of classic mode are not used for the rival and before the Champion's battle.
+constant of their own: when a run ends, `recordFinishedRun` notes how far it got and whether the professor's Pokemon fell
+(`lastRun`), so that the professor only teases the player about what really happened. The next run clears that, because a run
+that is given up leaves nothing to tease about. The lines of classic mode are not used for the rival and before the Champion's battle.
 
 ### Double battles
 

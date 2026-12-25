@@ -9,7 +9,7 @@ import { SeededPicker } from "#pokelocke/run/seeded-picker";
 
 /**
  * What people say at the moments that every run has.
- * `{S}` is the player's first Pokemon, `{R}` is the rival's. Keep every line true whenever it can come up,
+ * `{S}` is the player's first Pokemon, `{R}` is the rival's, `{G}` is the one that the professor gave away later. Keep every line true whenever it can come up,
  * and short enough for the message box: `lines.test.ts` checks the length.
  */
 
@@ -31,8 +31,75 @@ export const WELCOMES = {
     "Welcome back! New journey, same Professor Sean. Same lab coat, too.",
     "There you are! I told everybody that you'd be back. Nobody took the bet.",
     "Ah, my favorite trainer! I say that to everyone, but today it's you.",
+    "Oh, it's you. Quick, everybody, look busy!",
+    "You're back! The Pokemon on the shelf just took one step back. All of them.",
+    "Another one? You know these don't grow on trees, right? Well, some of them do.",
+    "I was just telling the new ones about you. They asked if it's too late to hide.",
+    "Welcome back! I've put in a revolving door. It's named after you.",
+    "Take your time picking. I'm not saying anything. I'm just saying.",
+    "You know, most people only need one first Pokemon.",
+    "Look who it is! I've started a file on you. It's mostly question marks.",
+    "Back again! Should I explain which end of the Pokemon goes forward?",
+    "Hello again! The Pokemon drew straws. The shortest one goes with you.",
   ],
 } as const;
+
+/** How the last run ended. */
+export type LastEnding = "instant" | "early" | "late" | "league" | "won";
+
+/** On top of the other welcomes, for whoever is back from a run that is over. */
+export const WELCOMES_AFTER: Readonly<Record<LastEnding, readonly string[]>> = {
+  instant: [
+    "Back so soon?",
+    "That was quick! I hadn't even sat down yet.",
+    "No badges? Not even a small one? They're right there, in the gyms.",
+    "Did you forget something? Like a badge?",
+    "My tea is still warm. What happened out there?",
+    "I waved you off, turned around, and here you are.",
+  ],
+  early: [
+    "Back already? I had you down for at least one more gym.",
+    "You got a badge! And then you got me again.",
+    "Good start last time. Now let's work on the middle. And the end.",
+    "I heard you were doing well. Then I heard the rest.",
+  ],
+  late: [
+    "You were getting somewhere! I'd even told people that I knew you. I took it back.",
+    "So many badges, and yet here we both are.",
+    "I had a party planned for you. I ate the cake alone. It was good cake.",
+    "You got far last time! Far enough that I'd rented out your spot in the lab.",
+  ],
+  league: [
+    "All eight badges, and then that. I watched it on TV. Through my fingers.",
+    "So close! I had the banner printed. Do you know what a banner costs?",
+    "Eight badges, and you still come to me for a Pokemon. I'm flattered. And worried.",
+    "You were this close to the title. I'm holding my fingers up. Look how close they are.",
+  ],
+  won: [
+    "Champion! What, once wasn't enough?",
+    "Oh, the Champion needs a Pokemon from me? Let me clear my very busy schedule.",
+    "You won! I'm telling everyone it was my Pokemon that did it.",
+    "Back to Level 5, Champion. Try not to look so tall.",
+  ],
+};
+
+/** On top of the other welcomes, if the first Pokemon of the last run fell. */
+export const WELCOMES_AFTER_LOSS: readonly string[] = [
+  "What happened to the last Pokemon I gave you?",
+  "So. Where's {S}? Take your time. I've got all day.",
+  "I gave you {S}. You gave me nothing. I'm starting to see a pattern.",
+  "{S} had plans, you know. Anyway! Who's next?",
+  "I told {S} that you'd be careful. Now I look silly.",
+  "Before you pick: {S} trusted you. No pressure.",
+  "You left with {S}. You came back with your hands in your pockets.",
+];
+
+/** On top of the other welcomes, if the Pokemon that the professor handed over later in the last run fell. */
+export const WELCOMES_AFTER_GIFT_LOSS: readonly string[] = [
+  "I even gave you {G} on top. A whole extra Pokemon! And?",
+  "How's {G}? You know, the extra one? The nice one?",
+  "{G} was a present. You're supposed to keep those.",
+];
 
 /** How the player's first Pokemon looks to the professor, next to others that are fully evolved. */
 export type Impression = "weak" | "ordinary" | "strong" | "legendary";
@@ -52,6 +119,9 @@ export const FIRST_IMPRESSIONS: Readonly<Record<Impression, readonly string[]>> 
     "Okay. We can work with this. Probably.",
     "Oh. You picked that one on purpose?",
     "{S}! I'll go and find you something else for later. No reason.",
+    "Bold. I'd been using {S} as a paperweight.",
+    "You looked at every single one, and then you said {S}. Out loud.",
+    "No, no, {S} is great. Ignore my face. My face does this.",
   ],
   ordinary: [
     "{S}. Solid. Nobody ever got fired for picking {S}.",
@@ -64,6 +134,9 @@ export const FIRST_IMPRESSIONS: Readonly<Record<Impression, readonly string[]>> 
     "{S}! It bit me this morning. I'm sure you two will be fine.",
     "Ah, {S}. Not the one I'd have picked. That's why it's your journey.",
     "{S} has been staring at the door all week. Off you go, then.",
+    "{S} asked me if you know what you're doing. I changed the subject.",
+    "I'll write down {S} next to your name. In pencil.",
+    "{S}! Say goodbye to the lab, little one. No, don't look at me like that.",
   ],
   strong: [
     "Oh, you came to win.",
@@ -73,6 +146,8 @@ export const FIRST_IMPRESSIONS: Readonly<Record<Impression, readonly string[]>> 
     "Strong pick. Now you've got no excuses.",
     "If you lose with {S}, I'm telling everyone.",
     "{S} is small now. Give it time. And space. A lot of space.",
+    "{S}! So even you could win with this one. In theory.",
+    "Good. {S} can do the thinking for both of you.",
   ],
   legendary: [
     "Is that a legendary? In my lab?",
@@ -83,8 +158,13 @@ export const FIRST_IMPRESSIONS: Readonly<Record<Impression, readonly string[]>> 
     "Sure, start with {S}. Very humble.",
     "Lose that one and I'll cry too.",
     "{S} is looking at me. Why is {S} looking at me?",
+    "{S} has been around since the dawn of time. Let's see how it does with you.",
+    "The fate of the world, and I'm handing it to somebody with an untied shoe.",
   ],
 };
+
+/** What the professor always says about Grimer, in place of the others. */
+export const FIRST_IMPRESSION_OF_GRIMER = "Dan? Is that you? U really picked Grimer? C'mon bro";
 
 /** On top of the others, for whoever starts with the same Pokemon as in the last run. */
 export const SAME_AGAIN: readonly string[] = [
@@ -94,6 +174,14 @@ export const SAME_AGAIN: readonly string[] = [
   "{S} remembers last time. So do I.",
   "Let me guess. {S}. I had it ready.",
   "{S} again! I respect it. I don't understand it, but I respect it.",
+];
+
+/** On top of those, if it fell in the last run. */
+export const SAME_AGAIN_AFTER_LOSS: readonly string[] = [
+  "{S} again? The last one would like a word.",
+  "Another {S}. I'll keep a third one ready, shall I?",
+  "{S}, meet the trainer I warned you about.",
+  "This {S} has heard about the last {S}. Be gentle.",
 ];
 
 /** On top of the others, for a shiny first Pokemon. It takes a win to have one. */
@@ -113,6 +201,12 @@ export const FAREWELLS: readonly string[] = [
   "The world is that way. Good luck, you two!",
   "Bring {S} back in one piece. That's all I ask.",
   "Have fun out there! And please don't faint.",
+  "Off you go! I'll leave the light on. Just in case.",
+  "See you soon! I mean, not too soon. You know what I mean.",
+  "Go on, make me proud! Or make me laugh. Either is fine.",
+  "{S}, if it gets bad, blink twice.",
+  "Good luck! I've bet on you. Not a lot. But on you.",
+  "No refunds, no exchanges. Good luck!",
 ];
 
 /** The second look, when the professor catches up with three more Pokemon. */
@@ -125,6 +219,7 @@ export const SECOND_LOOKS: Readonly<Record<Impression, readonly string[]>> = {
     "I've done the math on {S}. Then I ran here.",
     "Don't tell {S}, but I brought you some of the good ones.",
     "How is {S}? No, don't tell me. Look what I've got here.",
+    "You're still going? With {S}? I need to sit down.",
   ],
   ordinary: [
     "Not bad so far. Not amazing. You could use some company.",
@@ -133,12 +228,15 @@ export const SECOND_LOOKS: Readonly<Record<Impression, readonly string[]>> = {
     "Phew, caught you! I ran all the way. In these shoes.",
     "I found these behind the shelf. One of them is yours.",
     "Still in one piece? Good. {S} too? Even better.",
+    "You made it to the first gym! I'll be honest, I packed for a funeral.",
+    "Surprise! I was in the area. All right, I was following you. Somebody has to.",
   ],
   strong: [
     "{S} doesn't need the help, so I brought what was left.",
     "I'd have brought the strong ones, but you already have {S}.",
     "Somebody with {S} can't be picky. Look, though. They're adorable.",
     "{S} is doing most of the work, isn't it? Get it a friend.",
+    "I see {S} is still carrying you. Let's split the load.",
   ],
   legendary: [
     "You have {S}, so you won't mind what I've got left.",
@@ -146,6 +244,7 @@ export const SECOND_LOOKS: Readonly<Record<Impression, readonly string[]>> = {
     "I gave the strong ones to people without {S}.",
     "{S} could use a friend. Myths get lonely.",
     "I asked who wanted to travel with {S}. These three didn't run fast enough.",
+    "You brought {S} to the first gym. That's like bringing a volcano to a barbecue.",
   ],
 };
 
@@ -154,6 +253,10 @@ export const CONDOLENCES: readonly string[] = [
   "I heard about {S}. I'm so sorry. Nobody should walk alone.",
   "Oh no. {S}? I hate this part. Here, you need somebody with you.",
   "{S} was a good one. They all are. Let's find you some company.",
+  "What happened to the last Pokemon I gave you? You had it for two routes!",
+  "Two routes. I gave you {S}, and you had two routes to cross. Fine. Here. Be careful with this one.",
+  "You lost {S} already? I'd ask for it back, but, well.",
+  "I'm giving you another one. Hold it with both hands this time.",
 ];
 
 /** `{T}` is the type of the next gym. */
@@ -162,6 +265,18 @@ export const OFFERS: readonly string[] = [
   "Next up is a gym full of {T} types. Which one of these is coming with you?",
   "I hear that the gym ahead loves {T} types. Pick a friend for the road!",
   "One of these is yours. Think about it: the gym ahead uses {T} types.",
+];
+
+/** Right after the player has picked a good one out of the three. The professor is not being serious. */
+export const GOOD_PICKS: readonly string[] = [
+  "That choice is so wack. You really chose that?",
+  "{G}? Wow. Okay. I mean, it's your life.",
+  "Out of all three, you went with {G}? That's so wack.",
+  "Oh no. Not {G}. I only brought that one to make the others look good.",
+  "{G}. Really. I'm not mad. I'm just going to stand here for a second.",
+  "You picked {G}? And nobody's making you? Wow.",
+  "Terrible choice. Awful. Can I have {G} back? No reason.",
+  "{G}? Ha! Good one. Wait, you're serious?",
 ];
 
 // #endregion
@@ -277,10 +392,10 @@ export const CHAMPION_ON_UNDERDOG = "You started with {S}, and you're standing h
 
 // #endregion
 
-type Names = Partial<Record<"S" | "R" | "T", string>>;
+type Names = Partial<Record<"S" | "R" | "T" | "G", string>>;
 
 export function fillIn(line: string, names: Names): string {
-  return line.replace(/\{([SRT])\}/g, (_, key: keyof Names) => names[key] ?? "");
+  return line.replace(/\{([SRTG])\}/g, (_, key: keyof Names) => names[key] ?? "");
 }
 
 /**
@@ -292,7 +407,7 @@ export function pickLine(moment: string, lines: readonly string[], names: Names 
   const system = globalScene.gameData.pokelocke;
   system.lastLines ??= {};
   const possible = lines.filter(line =>
-    [...line.matchAll(/\{([SRT])\}/g)].every(([, key]) => names[key as keyof Names]),
+    [...line.matchAll(/\{([SRTG])\}/g)].every(([, key]) => names[key as keyof Names]),
   );
   const fresh = possible.filter(line => line !== system.lastLines![moment]);
   const seed = `${globalScene.pokelocke?.runId ?? Date.now()}-${moment}`;

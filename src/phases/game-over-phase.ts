@@ -194,7 +194,7 @@ export class GameOverPhase extends BattlePhase {
     }
     // The last battle may have been lost right after a catch.
     const events = recordCatches(system, session);
-    recordFinishedRun(system, session);
+    recordFinishedRun(system, session, this.isVictory);
 
     const show = (text: string) => globalScene.ui.showTextPromise(text, 0, true);
     if (!this.isVictory) {

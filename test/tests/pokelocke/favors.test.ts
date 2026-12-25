@@ -1,4 +1,5 @@
 import { getGameMode } from "#app/game-mode";
+import { globalScene } from "#app/global-scene";
 import { pokemonPrevolutions } from "#balance/pokemon-evolutions";
 import { getNatureStatMultiplier } from "#data/nature";
 import { AbilityId } from "#enums/ability-id";
@@ -19,14 +20,16 @@ import {
   getGiftPool,
   isCounter,
   pickGiftPokemon,
+  rateStrength,
 } from "#pokelocke/encounters/gift-pokemon";
 import { meetHealer, meetProfessor, needsBreeder } from "#pokelocke/encounters/helpers";
-import { getNatureFor, seeOff, welcome } from "#pokelocke/encounters/intro";
+import { getNatureFor, getWelcomes, seeOff, welcome } from "#pokelocke/encounters/intro";
 import * as lines from "#pokelocke/encounters/lines";
 import { FIRST_IMPRESSIONS, fillIn } from "#pokelocke/encounters/lines";
 import { meetAtEndOf } from "#pokelocke/encounters/road-encounter";
 import { meetTrader } from "#pokelocke/encounters/trader";
 import { addPokelockeBagItem, getPokelockeBagQuantity } from "#pokelocke/items/bag";
+import { recordFinishedRun } from "#pokelocke/rules/legacy-starters";
 import { isLegendaryStarter } from "#pokelocke/rules/unlocks";
 import { countLiving, getPartyLimit } from "#pokelocke/run/living-box";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
@@ -414,10 +417,82 @@ describe("Pokelocke helpers and favors", () => {
     expect(vi.mocked(EncounterScreen.open).mock.calls.every(([name]) => name === "Professor Sean")).toBe(true);
   });
 
+  it("only has Professor Sean tease the player about what happened in the last run", async () => {
+    const system = globalScene.gameData.pokelocke;
+    const { knowsRules, lastRun } = system;
+    const { WELCOMES, WELCOMES_AFTER: after, WELCOMES_AFTER_GIFT_LOSS, WELCOMES_AFTER_LOSS } = lines;
+    try {
+      system.knowsRules = true;
+      system.lastRun = undefined;
+      expect(getWelcomes(system)).toEqual(WELCOMES.again);
+
+      const starter = addMember(SpeciesId.SUNKERN, 5);
+      session.caughtFamilies.push(SpeciesId.SUNKERN);
+      answers = [0];
+      await meetProfessor(session);
+      const gift = session.progress.professorGift!;
+      expect(session.caughtFamilies).toContain(getPokemonSpecies(gift).getRootSpeciesId(true));
+
+      recordFinishedRun(system, session);
+      expect(system.lastRun).toEqual({ badges: 0, isWon: false });
+      expect(getWelcomes(system)).toEqual([...WELCOMES.again, ...after.instant]);
+
+      starter.species = getPokemonSpecies(SpeciesId.SUNFLORA);
+      for (const pokemon of [starter, party().at(-1)!]) {
+        session.deathBox.push({ pokemon: new PokemonData(pokemon), levelDied: 5, battleNodeId: "route-1" });
+      }
+      session.badges = 8;
+      recordFinishedRun(system, session);
+      expect(system.lastRun).toEqual({
+        badges: 8,
+        isWon: false,
+        fallenStarter: SpeciesId.SUNKERN,
+        fallenGift: gift,
+      });
+      const all = [...WELCOMES.again, ...after.league, ...WELCOMES_AFTER_LOSS, ...WELCOMES_AFTER_GIFT_LOSS];
+      expect(getWelcomes(system)).toEqual(all);
+
+      recordFinishedRun(system, session, true);
+      expect(getWelcomes(system)).toEqual(expect.arrayContaining([...after.won]));
+      expect(getWelcomes({ ...system, lastRun: { badges: 1, isWon: false } })).toContain(after.early[0]);
+      expect(getWelcomes({ ...system, lastRun: { badges: 7, isWon: false } })).toContain(after.late[0]);
+    } finally {
+      system.knowsRules = knowsRules!;
+      system.lastRun = lastRun;
+    }
+  });
+
   it("knows a weak first Pokemon from a strong one", () => {
     const impressions = [SpeciesId.SUNKERN, SpeciesId.RIOLU, SpeciesId.CHARMANDER, SpeciesId.DRATINI, SpeciesId.MEWTWO];
     expect(impressions.map(getImpression)).toEqual(["weak", "ordinary", "ordinary", "strong", "legendary"]);
     expect(getImpression(SpeciesId.MAGIKARP)).toBe("weak");
+  });
+
+  it("always has the same thing to say about Grimer", async () => {
+    for (const speciesId of [SpeciesId.GRIMER, SpeciesId.ALOLA_GRIMER]) {
+      pages = [];
+      await seeOff(session, addMember(speciesId, 5), false, true, true);
+      expect(pages[0]).toBe(lines.FIRST_IMPRESSION_OF_GRIMER);
+    }
+  });
+
+  it("has Professor Sean make fun of a good pick, and of no other", async () => {
+    addMember(SpeciesId.SUNKERN, 5);
+    session.caughtFamilies.push(SpeciesId.SUNKERN);
+    const mockery = (name: string) => lines.GOOD_PICKS.map(line => fillIn(line, { G: name }));
+    const seen = new Set<boolean>();
+    for (let index = 0; index < 12; index++) {
+      session.runSeed = `good-pick-${index}`;
+      pages = [];
+      answers = [0];
+      await meetProfessor(session);
+      const gift = session.progress.professorGift!;
+      const isGood = rateStrength(gift) >= 1;
+      const name = getPokemonSpecies(gift).getName();
+      expect(pages.some(page => mockery(name).includes(page))).toBe(isGood);
+      seen.add(isGood);
+    }
+    expect(seen.size).toBe(2);
   });
 
   it("gives a helpless starter some company right away", async () => {

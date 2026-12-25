@@ -15,8 +15,9 @@ import {
   getTeamLevel,
   joinTeam,
   pickGiftPokemon,
+  rateStrength,
 } from "#pokelocke/encounters/gift-pokemon";
-import { CONDOLENCES, OFFERS, PROFESSOR_NAME, pickLine, SECOND_LOOKS } from "#pokelocke/encounters/lines";
+import { CONDOLENCES, GOOD_PICKS, OFFERS, PROFESSOR_NAME, pickLine, SECOND_LOOKS } from "#pokelocke/encounters/lines";
 import { countLiving } from "#pokelocke/run/living-box";
 import { PokelockeNodeKind, type PokelockeNodePlan, type PokelockeStepPlan } from "#pokelocke/run/run-node";
 import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -31,6 +32,8 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 /** With this many living Pokemon or fewer, the player gets one more. */
 const FEW_POKEMON = 3;
+/** From here on, a Pokemon out of the professor's three is a good one. See {@linkcode rateStrength}. */
+const GOOD_STRENGTH = 1;
 
 /**
  * Let the player pick one of three Pokemon.
@@ -58,6 +61,16 @@ export async function offerPokemon(
   const [starter, friendsStarter] = session.caughtFamilies;
   const options = createOptions("gift", session.caughtFamilies, starter);
   const question = "Which one would you like?";
+  // Only the professor remembers what became of it, and makes fun of whoever picks a good one.
+  const noteGift = async (speciesId: SpeciesId) => {
+    if (isEvolved) {
+      return;
+    }
+    session.progress.professorGift = speciesId;
+    if (rateStrength(speciesId) >= GOOD_STRENGTH) {
+      await screen.talk(pickLine("good-pick", GOOD_PICKS, { G: getPokemonSpecies(speciesId).getName() }));
+    }
+  };
   if (session.coop) {
     // There is one for each of them, out of three others.
     const taken = options.map(({ value }) => getPokemonSpecies(value).getRootSpeciesId(true));
@@ -68,6 +81,7 @@ export async function offerPokemon(
       { text: question, options: toAnswers(others) },
     );
     const forFriend = partners === null ? await screen.pick("And for your friend?", others) : others[partners].value;
+    await noteGift(options[own].value);
     const mine = await joinTeam(session, options[own].value, level);
     const theirs = await joinTeam(session, forFriend, level, true);
     screen.syncTeam();
@@ -77,6 +91,7 @@ export async function offerPokemon(
     return;
   }
   const speciesId = await screen.pick(question, options);
+  await noteGift(speciesId);
   const { name, isInBox } = await joinTeam(session, speciesId, level);
   screen.syncTeam();
   globalScene.playSound("item_fanfare");

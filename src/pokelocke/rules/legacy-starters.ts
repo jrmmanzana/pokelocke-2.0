@@ -8,8 +8,15 @@ import { defaultStarterSpecies } from "#app/constants";
 import type { SpeciesId } from "#enums/species-id";
 import { isLegendary } from "#pokelocke/content/legendaries";
 import { getAchievementFor } from "#pokelocke/rules/achievements";
-import { getAllStarterSpecies, getCaughtStarters, getProgress, getStartersOf, hasWon } from "#pokelocke/rules/unlocks";
-import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
+import {
+  getAllStarterSpecies,
+  getCaughtStarters,
+  getFirstStage,
+  getProgress,
+  getStartersOf,
+  hasWon,
+} from "#pokelocke/rules/unlocks";
+import type { PokelockeLastRun, PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 export type StarterSource = "base" | "caught" | "earned" | "locked";
@@ -67,9 +74,24 @@ function describeStarter(
   return { speciesId, source: "locked", note: "Catch one, in any form, to start with it from then on" };
 }
 
-/** Remember who was caught in a finished run, for the next one. Older catches lose their bonus. */
-export function recordFinishedRun(system: PokelockeSystemData, session: PokelockeSessionData): void {
+/** Remember who was caught in a finished run and how it ended, for the next one. Older catches lose their bonus. */
+export function recordFinishedRun(system: PokelockeSystemData, session: PokelockeSessionData, isWon = false): void {
+  const lastRun: PokelockeLastRun = { badges: session.badges, isWon };
+  const starter = session.caughtFamilies[0];
+  const { professorGift } = session.progress;
+  if (starter !== undefined && hasFallen(session, starter)) {
+    lastRun.fallenStarter = starter;
+  }
+  if (professorGift !== undefined && hasFallen(session, professorGift)) {
+    lastRun.fallenGift = professorGift;
+  }
+  system.lastRun = lastRun;
   system.previousRunCaughtFamilies = session.routeCatchLedger
     .filter(entry => entry.caught)
     .map(entry => entry.familyId);
+}
+
+/** Whether somebody of a family is in the death box. Nobody can have two of the same family in a run. */
+function hasFallen(session: PokelockeSessionData, speciesId: SpeciesId): boolean {
+  return session.deathBox.some(({ pokemon }) => getFirstStage(pokemon.species) === getFirstStage(speciesId));
 }

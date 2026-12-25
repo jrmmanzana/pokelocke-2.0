@@ -25,13 +25,13 @@ describe("Pokelocke dialogue", () => {
   });
 
   it("fits the message box", () => {
-    expect(all.length).toBeGreaterThan(130);
-    const names = { S: LONGEST_NAME, R: LONGEST_NAME, T: "Electric" };
+    expect(all.length).toBeGreaterThan(190);
+    const names = { S: LONGEST_NAME, R: LONGEST_NAME, T: "Electric", G: LONGEST_NAME };
     expect(all.filter(line => fillIn(line, names).length > MAX_LENGTH)).toEqual([]);
   });
 
   it("only has placeholders that get filled in, and nothing that the message box would act on", () => {
-    expect(all.filter(line => /[$@{}]/.test(line.replace(/\{[SRT]\}/g, "")))).toEqual([]);
+    expect(all.filter(line => /[$@{}]/.test(line.replace(/\{[SRTG]\}/g, "")))).toEqual([]);
     expect(new Set(all).size).toBe(all.length);
   });
 
