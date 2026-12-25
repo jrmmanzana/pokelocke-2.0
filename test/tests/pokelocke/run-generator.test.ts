@@ -69,6 +69,19 @@ describe("Pokelocke run generator", () => {
   it("puts each gym leader's ace at the level cap", () => {
     const gyms = generatePokelockeRunPlan("aces").nodes.filter(node => node.kind === PokelockeNodeKind.GYM);
     expect(gyms.map(gym => gym.steps.at(-1)!.opponent!.team.at(-1)!.level)).toEqual([...POKELOCKE_GYM_LEVEL_CAPS]);
+    expect(gyms.map(gym => gym.levelCap)).toEqual([...POKELOCKE_GYM_LEVEL_CAPS]);
+  });
+
+  it("leads up to a Champion at the level cap, with the Elite Four just below it", () => {
+    const { nodes } = generatePokelockeRunPlan("finale");
+    const [eliteFour, champion] = [PokelockeNodeKind.ELITE_FOUR, PokelockeNodeKind.CHAMPION].map(kind => {
+      const { levelCap, steps } = nodes.find(node => node.kind === kind)!;
+      return steps.flatMap(({ opponent }) =>
+        opponent ? [levelCap - Math.max(...opponent.team.map(({ level }) => level))] : [],
+      );
+    });
+    expect(eliteFour).toEqual([4, 3, 2, 1]);
+    expect(champion).toEqual([0]);
   });
 
   it("never sends powerful species against an early team", () => {

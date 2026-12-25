@@ -230,6 +230,15 @@ describe("Pokelocke road encounters in the game", () => {
     expect(getUsefulEvolutionItems(session)).toEqual(["fire-stone"]);
   });
 
+  it("counts what evolves by trading as somebody who can use a Linking Cord", () => {
+    expect(getUsefulEvolutionItems(session)).not.toContain("linking-cord");
+    addMember(SpeciesId.HAUNTER);
+    expect(getUsefulEvolutionItems(session)).toContain("linking-cord");
+    session.livingBox.push(new PokemonData(addMember(SpeciesId.MACHOKE)));
+    game.scene.getPlayerParty().length = 0;
+    expect(getUsefulEvolutionItems(session)).toEqual(["linking-cord"]);
+  });
+
   it("lets trainers drop an evolution item now and then, and only if there is a use for it", () => {
     const battles = SEEDS.slice(0, 60).flatMap(seed => {
       const run = createInitialPokelockeSessionData(seed);
