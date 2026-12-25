@@ -238,18 +238,26 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
 - A starter that wins a run can use its hidden ability from then on (`hiddenAbilityUnlocks`).
 - Achievements are only for the 33 species that never appear in the wild, most of them mythical. Each takes a win in a run
   where the player caught a legendary, under a condition of its own. A test compares the list with the wild Pokemon.
+- The cog in the top left opens the menu in battle, in encounters and in town, like Escape does (`ui/menu-cog.ts`). In the middle of an
+  attack, it turns yellow and the menu opens as soon as it can.
+- Screens faster than 100 Hz draw every second frame or fewer (`FRAME_LIMIT`), which keeps laptops cooler. The speed of the game is the same.
 - Opponents' held items are not shown. The town only says how many of a boss's Pokemon hold one.
 - Starters that came from eggs or achievements in earlier versions stay available.
 
 ## Rules Worth Knowing
 
 - Wild levels come from `getWildLevel` in `run-generator.ts`, and are refreshed when a save is loaded.
+- There are ten towns (`town/towns.ts`). The visits before and after a gym are to the same one, until the player takes a route.
+  Each has a made-up name of its own, picked by the seed.
+- A shop is the same before and after the gym, and counters that a badge unlocks open in the next town. Stock is limited per town
+  (`town/town-stock.ts`): for example 10 Poke Balls, 5 Potions, 2 of an evolution item, and one of each TM and held item. What was
+  bought stays gone until the next town. In co-op, the two share the stock.
 - One mall is guaranteed in every run, in a town before gym 3 or 4, and half of the runs have a second one after gym 5.
-  Malls open every counter and carry twice the TMs. After gym 1, a Pokemart has a 45% chance of a special: held items
+  Malls open every counter and carry twice the TMs. After gym 1, a Pokemart has a 65% chance of a special: held items
   or TMs that it does not normally sell. The town marks either with a "!" until the shop is visited. All of it follows
   from the seed (`town/town-shop.ts`), so reloading changes nothing.
-- Evolution items only turn up if somebody in the party or the box can use them. Each has a 30% chance of being in a
-  Pokemart (55% with the town upgrade), and malls have them all. Trainers who are not bosses have a 15% chance of handing
+- Evolution items only turn up if somebody in the party or the box can use them. Each has a 50% chance of being in a
+  Pokemart (80% with the town upgrade), and malls have them all. Trainers who are not bosses have a 15% chance of handing
   one over instead of their usual prize, as long as it is not in the bag yet. They can be used right away or from the bag.
 - A route is a catch, its trainers and one encounter. Of the stretches between towns, two have one route, four have two and
   two have three. There are 16 routes and 16 required trainers on them in all (`run/route-plan.ts`).
@@ -275,6 +283,9 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   starters.
 - Every trainer except the Champion hands over a prize (`content/battle-finds.ts`): supplies, or a held item the player does
   not have yet. Leaders and bosses always give an item.
+- Nothing gives a Hyper Potion before the third badge. With three badges, most of them are Super Potions instead, and from the
+  fourth on they are as common as ever (`content/supply-limits.ts`). What is found in larger numbers is sometimes one short,
+  which makes about 5% fewer items in all.
 - Items are common, uncommon, rare or epic (`content/item-odds.ts`). The odds of each depend on the badges and on the
   source: a trainer, a boss, a Pokemart or a mall. Before badge 2 no prize is rare, which keeps Choice items and the like
   out of the early game. Shops roll their held items for every town.
@@ -287,7 +298,7 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   else in the box (`rules/power-gifts.ts`). Stones and crystals have to be held, take up the only
   held-item slot, and cannot be knocked off or stolen. Unlike other held items, they go back to the bag if
   the holder faints.
-  Mushrooms and shards are used up on one Pokemon. More of them turn up like evolution items: a 30% chance each in a
+  Mushrooms and shards are used up on one Pokemon. More of them turn up like evolution items: a 50% chance each in a
   Pokemart, up to two for each power, up to four in malls, and a 15% chance from trainers who are not bosses.
 - The Tera Type of a Pokemon is one of its own types at random, and stays so when it evolves, unless a shard changed it.
 - A Z-Move (`rules/z-moves.ts`) is a copy of the chosen attack with the power, name and accuracy of the main series.

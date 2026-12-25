@@ -9,6 +9,7 @@ import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { Connection } from "#pokelocke/pvp/link";
 import { getRoomStatus, type RoomStatus } from "#pokelocke/pvp/room-status";
+import { ListScreen } from "#pokelocke/ui/list-screen";
 import { TownScreen } from "#pokelocke/ui/town-screen";
 import type { PokelockeScreenUiHandler } from "#ui/pokelocke-screen-ui-handler";
 import { addTextObject } from "#ui/text";
@@ -52,8 +53,7 @@ function refresh(): void {
   const { ui } = globalScene;
   const status = getRoomStatus();
   const home = !status && ui.getMode() === UiMode.TITLE ? homeRoom : null;
-  const { screen } = ui.handlers[UiMode.POKELOCKE_SCREEN] as PokelockeScreenUiHandler;
-  const isInTown = screen instanceof TownScreen && screen.isShown;
+  const isInTown = isMiddleTaken();
   const key = JSON.stringify([status, home, isInTown]);
   if (key !== shown || (badge && !badge.scene)) {
     shown = key;
@@ -66,6 +66,12 @@ function refresh(): void {
   if (badge && ui.list.at(-1) !== badge) {
     ui.bringToTop(badge);
   }
+}
+
+/** In town, the middle of the top shows the way ahead, and in a shop, it has a button. */
+function isMiddleTaken(): boolean {
+  const { screen } = globalScene.ui.handlers[UiMode.POKELOCKE_SCREEN] as PokelockeScreenUiHandler;
+  return (screen instanceof TownScreen || screen instanceof ListScreen) && screen.isShown;
 }
 
 function getLook({ connection, watchers }: RoomStatus): { color: number; text: string } {
@@ -92,7 +98,6 @@ function createBadge(status: RoomStatus, isInTown: boolean): Phaser.GameObjects.
     },
   ).setOrigin(0.5);
   const plate = globalScene.add.rectangle(0, 4.5, label.displayWidth + 8, 9, color).setStrokeStyle(0.5, 0xffffff);
-  // In town, the middle shows the way ahead.
   const x = isInTown ? 250 : SCREEN.width / 2;
   return globalScene.add.container(x, -SCREEN.height, [plate, label]).setName("room-badge");
 }
