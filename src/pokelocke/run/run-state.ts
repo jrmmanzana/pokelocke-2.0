@@ -9,7 +9,7 @@ import type { AbilityId } from "#enums/ability-id";
 import type { MoveId } from "#enums/move-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
-import type { RoomMode } from "#pokelocke/pvp/protocol";
+import type { CoopWin, RoomMode } from "#pokelocke/pvp/protocol";
 import type { Region } from "#pokelocke/run/region";
 import type { PokelockeNodePlan, PokelockeTeamMember } from "#pokelocke/run/run-node";
 import type { PokemonData } from "#system/pokemon-data";
@@ -192,6 +192,8 @@ export interface PokelockeCoopData {
   offer?: TradeOffer | undefined;
   /** Who of the friend's team evolves with an item, as soon as both leave town. */
   evolutions?: { pokemonId: number; itemId: string }[];
+  /** Set once the two have beaten the Champion. */
+  win?: CoopWin;
 }
 
 export interface TradeOffer {
@@ -216,6 +218,8 @@ export interface PokelockeSystemData {
   achievementProgress: Record<string, number>;
   /** Starters that won a run, and can begin the next with their hidden ability. */
   hiddenAbilityUnlocks?: SpeciesId[];
+  /** The latest runs that were won as somebody's friend, so that none of them counts twice. */
+  coopWins?: string[];
   /** The first Pokemon of the last run. */
   lastStarter?: SpeciesId;
   /** What people said last at each moment, so that they say something else the next time. */

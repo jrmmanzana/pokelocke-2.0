@@ -24,6 +24,7 @@ import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { ListScreen } from "#pokelocke/ui/list-screen";
 import { choose, confirmChoice, type MenuOption, say } from "#pokelocke/ui/menu";
 import { StarterScreen } from "#pokelocke/ui/starter-screen";
+import { announceUnlocks } from "#pokelocke/ui/unlocks";
 
 /** Whether this build has a relay for rooms: development servers and the hosted version do. */
 export const canPlayTogether = isDev || isApp;
@@ -213,7 +214,14 @@ export async function joinRoom(code: string): Promise<void> {
       }
       break;
     }
+    if (guest.hasNews) {
+      await announceUnlocks(guest.news.splice(0));
+      continue;
+    }
     await screen.ask();
+    if (guest.hasNews) {
+      continue;
+    }
     if (guest.asks[0] && hasOwnScreen(guest.asks[0])) {
       continue;
     }

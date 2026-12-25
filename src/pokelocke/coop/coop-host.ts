@@ -11,6 +11,7 @@ import { Command } from "#enums/command";
 import type { SpeciesId } from "#enums/species-id";
 import { isPartners } from "#pokelocke/coop/owners";
 import { commandPartnerTurn, createPartnerTurnAsk } from "#pokelocke/coop/partner-options";
+import { getSpoils } from "#pokelocke/coop/spoils";
 import { createCoopView } from "#pokelocke/pvp/battle-view";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { describeStart, isInPokelockeBattle, PvpHost } from "#pokelocke/pvp/host";
@@ -20,6 +21,8 @@ import type { PickedStarter } from "#pokelocke/ui/starter-screen";
 /** The browser that runs a game for two. The friend fights on the same side, with their own Pokemon. */
 export class CoopHost extends PvpHost {
   public override readonly mode: RoomMode = "coop";
+  /** What the friend has already heard about. */
+  private lastSpoils = "";
 
   /** The computer plays every opponent. */
   public override get isPlaying(): boolean {
@@ -48,7 +51,24 @@ export class CoopHost extends PvpHost {
     return text;
   }
 
-  protected override tickJobs(): void {}
+  protected override tickJobs(): void {
+    const session = globalScene.pokelocke;
+    // Practice has no room of its own, and unlocks nothing.
+    if (!session?.coop || !session.room) {
+      return;
+    }
+    const spoils = getSpoils(session, globalScene.seed);
+    const json = JSON.stringify(spoils);
+    if (json !== this.lastSpoils) {
+      this.lastSpoils = json;
+      this.send({ t: "spoils", spoils });
+    }
+  }
+
+  protected override resend(): void {
+    this.lastSpoils = "";
+    super.resend();
+  }
 
   public override finishWork(): Promise<void> {
     return this.waitForGuest();

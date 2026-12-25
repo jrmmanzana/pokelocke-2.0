@@ -290,7 +290,10 @@ export class UiInputs {
         this.buttonTouch();
         break;
       case UiMode.MENU:
-        globalScene.ui.revertMode();
+        // There is nothing to go back to if the menu was opened over a message.
+        void globalScene.ui
+          .revertMode()
+          .then(hasReverted => (hasReverted ? undefined : globalScene.ui.setMode(UiMode.MESSAGE)));
         globalScene.playSound("ui/select");
         break;
       default:

@@ -62,7 +62,7 @@ export class BossScreen extends OfficeScreen {
         globalScene.ui.playSelect();
       }
     }
-    if (ask && hasOwnScreen(ask) && this.isWaiting) {
+    if (((ask && hasOwnScreen(ask)) || this.guest.hasNews) && this.isWaiting) {
       this.finish();
       return;
     }

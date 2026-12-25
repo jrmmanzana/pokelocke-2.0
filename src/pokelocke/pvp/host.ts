@@ -104,7 +104,7 @@ export class PvpHost {
 
   // #region Messages
 
-  private send(message: HostMessage): void {
+  protected send(message: HostMessage): void {
     if (this.guest) {
       this.link.send(message, this.guest);
     }
@@ -149,7 +149,7 @@ export class PvpHost {
   }
 
   /** Tell the friend everything again, in case something got lost. */
-  private resend(): void {
+  protected resend(): void {
     this.lastStatus = "";
     this.desk.resend();
     this.tick();

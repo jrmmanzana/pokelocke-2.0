@@ -99,6 +99,10 @@ something that the other does not, and if a choice changes something for the oth
 
 ## 8. How a run ends *(proposal)*
 
+Both players keep what the run brings, in their own browsers: everything that either of them caught can be a starter, and a
+win unlocks shinies, a hidden ability and achievements for both (`coop/spoils.ts`). Whoever takes the friend's place later
+gets all of it as well. Upgrades for towns stay with whoever runs the game.
+
 The run goes on as long as either of them has a Pokemon. Whoever has nobody left leaves
 both places in battle to the friend, until they catch or are given a Pokemon.
 

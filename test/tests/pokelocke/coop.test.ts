@@ -31,6 +31,7 @@ import {
 import { haggleTogether } from "#pokelocke/coop/peddler";
 import { getAmounts, payTogether, sendMoney } from "#pokelocke/coop/purse";
 import { isSoldOut } from "#pokelocke/coop/shared-stock";
+import { addSpoils, getSpoils, noteCoopWin } from "#pokelocke/coop/spoils";
 import { carryOutTrade, getTradeProblem } from "#pokelocke/coop/trade";
 import { createBattleOffer, createDuels, pickGreatPrizes } from "#pokelocke/encounters/battle-offers";
 import { getTutorMoves } from "#pokelocke/encounters/encounter-gifts";
@@ -59,6 +60,7 @@ import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator"
 import { getRunMode } from "#pokelocke/run/run-mode";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getPokelockeBattleSequence, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
+import type { PokelockeSystemData } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { getSellPrice } from "#pokelocke/town/shop-inventory";
 import * as townShop from "#pokelocke/town/town-shop";
@@ -640,6 +642,50 @@ describe("Pokelocke co-op", () => {
     expect([game.scene.money, session.coop!.partnerMoney]).toEqual([700, 800]);
     expect(stock.map(({ itemId }) => itemId)).toEqual(["wise-glasses"]);
     expect(getPokelockeBagQuantity(session, "leftovers")).toBe(1);
+  });
+
+  it("lets the friend keep what the run brings, also if somebody else takes their place", async () => {
+    const system = (): PokelockeSystemData => ({
+      previousRunCaughtFamilies: [],
+      permanentStarterUnlocks: [],
+      townUpgradeUnlocks: [],
+      achievementProgress: {},
+    });
+    const session = createInitialPokelockeSessionData("spoils");
+    session.coop = { partnerIds: [] };
+    session.caughtFamilies = [SpeciesId.CYNDAQUIL, SpeciesId.TREECKO];
+    const entry = { routeNodeId: "route-1", familyId: SpeciesId.RIOLU, speciesId: SpeciesId.RIOLU, caught: true };
+    session.routeCatchLedger = [
+      entry,
+      { ...entry, familyId: SpeciesId.GASTLY, speciesId: SpeciesId.GASTLY, isPartners: true },
+      { ...entry, familyId: SpeciesId.ABRA, speciesId: SpeciesId.ABRA, caught: false },
+    ];
+    const [friend, newcomer] = [system(), system()];
+    expect(addSpoils(friend, getSpoils(session, "run"))).toEqual([
+      { kind: "caught", speciesIds: [SpeciesId.RIOLU, SpeciesId.GASTLY] },
+    ]);
+    expect(addSpoils(friend, getSpoils(session, "run"))).toEqual([]);
+
+    noteCoopWin(session, [SpeciesId.LUCARIO, SpeciesId.SCEPTILE]);
+    for (const player of [friend, newcomer]) {
+      addSpoils(player, getSpoils(session, "run"));
+      expect(player.caughtStarters).toEqual([SpeciesId.RIOLU, SpeciesId.GASTLY]);
+      expect(player.winners).toEqual([SpeciesId.RIOLU, SpeciesId.TREECKO]);
+      expect(player.hiddenAbilityUnlocks).toEqual([SpeciesId.TREECKO]);
+      expect(addSpoils(player, getSpoils(session, "run"))).toEqual([]);
+    }
+  });
+
+  it("tells the friend's browser about a catch", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    noteRoom(session);
+    const entry = { routeNodeId: "route-1", familyId: SpeciesId.RIOLU, speciesId: SpeciesId.RIOLU, caught: true };
+    session.routeCatchLedger.push(entry);
+    await vi.waitFor(() => expect(guest!.news).toEqual([{ kind: "caught", speciesIds: [SpeciesId.RIOLU] }]), {
+      timeout: 3000,
+    });
+    expect(game.scene.gameData.pokelocke.caughtStarters).toContain(SpeciesId.RIOLU);
   });
 
   it("still has both friends side by side after a run was loaded", async () => {

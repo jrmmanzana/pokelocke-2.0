@@ -31,6 +31,14 @@ export type PokelockeUnlockEvent =
   | { kind: "shiny"; speciesIds: SpeciesId[] }
   | { kind: "hiddenAbility"; speciesId: SpeciesId };
 
+/** The part of a run that unlocks depend on. */
+export interface RunResult {
+  /** The first one is the starter's. */
+  caughtFamilies: readonly SpeciesId[];
+  routeCatchLedger: readonly { speciesId: SpeciesId; caught: boolean }[];
+  deathBox: { readonly length: number };
+}
+
 /** Whether a species is a legendary, a mythical, an Ultra Beast or a Paradox Pokemon. */
 export function isLegendaryStarter(speciesId: SpeciesId): boolean {
   const species = getPokemonSpecies(speciesId);
@@ -78,7 +86,7 @@ export function importCaughtStarters(
 }
 
 /** Everything caught can be a starter from then on. Safe to call at any time, because it only reports what is new. */
-export function recordCatches(system: PokelockeSystemData, session: PokelockeSessionData): PokelockeUnlockEvent[] {
+export function recordCatches(system: PokelockeSystemData, session: RunResult): PokelockeUnlockEvent[] {
   const known = getCaughtStarters(system);
   const caught = session.routeCatchLedger
     .filter(entry => entry.caught)
@@ -101,9 +109,15 @@ export function recordClearedNode(
   { node }: PokelockeBattlePlan,
   team: readonly SpeciesId[],
 ): PokelockeUnlockEvent[] {
-  if (node.kind !== PokelockeNodeKind.CHAMPION) {
-    return [];
-  }
+  return node.kind === PokelockeNodeKind.CHAMPION ? recordWin(system, session, team) : [];
+}
+
+/** Record what beating the Champion brings. Call once for each run. */
+export function recordWin(
+  system: PokelockeSystemData,
+  session: RunResult,
+  team: readonly SpeciesId[],
+): PokelockeUnlockEvent[] {
   recordLegendaryWin(system, session, team);
   return [
     ...unlockShinies(system, team),
@@ -151,11 +165,7 @@ function unlockHiddenAbility(system: PokelockeSystemData, starter: SpeciesId): P
 }
 
 /** Count a win towards the achievements for legendaries, if the player caught one along the way. */
-function recordLegendaryWin(
-  system: PokelockeSystemData,
-  session: PokelockeSessionData,
-  team: readonly SpeciesId[],
-): void {
+function recordLegendaryWin(system: PokelockeSystemData, session: RunResult, team: readonly SpeciesId[]): void {
   const legendaries = session.routeCatchLedger
     .filter(({ caught, speciesId }) => caught && isLegendary(getPokemonSpecies(speciesId)))
     .map(({ speciesId }) => speciesId);

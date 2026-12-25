@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 11;
+export const PVP_VERSION = 12;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -327,6 +327,22 @@ export type Cue =
   | { kind: "faint"; target: BattlerIndex }
   | { kind: "ability"; user: BattlerIndex; ability: string; isPassive: boolean };
 
+/** The team that beat the Champion, and how many Pokemon were lost on the way. */
+export interface CoopWin {
+  team: SpeciesId[];
+  losses: number;
+}
+
+/** What a run for two unlocks for later runs. */
+export interface Spoils {
+  /** Which run it is */
+  run: string;
+  /** The friend's first Pokemon */
+  starter: SpeciesId;
+  caught: SpeciesId[];
+  win: CoopWin | null;
+}
+
 export type HostMessage =
   | { t: "welcome"; version: number; mode: RoomMode }
   /** Somebody else already plays the bosses. */
@@ -338,6 +354,7 @@ export type HostMessage =
   | { t: "cue"; cue: Cue }
   | { t: "ask"; ask: BossAsk }
   | { t: "run"; run: RunView }
+  | { t: "spoils"; spoils: Spoils }
   | { t: "rosters"; rosters: RosterView[] }
   /** @param work - What this side has already heard about it */
   | { t: "job"; job: BossJob; work: BossWork }

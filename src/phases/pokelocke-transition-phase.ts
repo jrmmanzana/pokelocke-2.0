@@ -8,6 +8,7 @@ import { addFind, isLootDue } from "#pokelocke/coop/loot";
 import { getBattleOrder, isCoop } from "#pokelocke/coop/owners";
 import { closePartnerTown, openPartnerKit, waitForPartner } from "#pokelocke/coop/partner-town";
 import { shareLoot } from "#pokelocke/coop/share-loot";
+import { noteCoopWin } from "#pokelocke/coop/spoils";
 import { getParting, meetAmbush } from "#pokelocke/encounters/ambush";
 import { meetChampion } from "#pokelocke/encounters/champion";
 import { settleFavor } from "#pokelocke/encounters/favors";
@@ -214,6 +215,10 @@ export class PokelockeTransitionPhase extends Phase {
       await say(`New in town, for this run and every run after: ${TOWN_UPGRADES[upgrade].label}!`);
     }
     const team = globalScene.getPlayerParty().map(pokemon => pokemon.species.speciesId);
+    if (battle.node.kind === PokelockeNodeKind.CHAMPION) {
+      noteCoopWin(session, team);
+      getPvpHost()?.tick();
+    }
     await announceUnlocks(recordClearedNode(system, session, battle, team));
   }
 

@@ -6,6 +6,7 @@
 
 import type { MoveId } from "#enums/move-id";
 import type { SpeciesId } from "#enums/species-id";
+import { keepSpoils } from "#pokelocke/coop/spoils";
 import { AWAY_MS } from "#pokelocke/pvp/host";
 import { type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
 import {
@@ -24,6 +25,7 @@ import {
   type RosterView,
   type RunView,
 } from "#pokelocke/pvp/protocol";
+import type { PokelockeUnlockEvent } from "#pokelocke/rules/unlocks";
 
 const TICK_MS = 1000;
 /** A choice is sent again until the other side has it. */
@@ -83,6 +85,8 @@ export class PvpGuest {
   /** Time can start to run out for something that is not on screen yet. */
   private clock: { id: string; end: number; reason: string } | null = null;
   private isRoomFull = false;
+  /** Unlocks that the player has not read about yet. */
+  public news: PokelockeUnlockEvent[] = [];
   /** Why it is over, if it is. */
   public problem = "";
 
@@ -94,6 +98,11 @@ export class PvpGuest {
   ) {
     this.link = openLink(code, "guest", { onMessage: message => this.receive(message), onOpen: () => this.greet() });
     this.timer = window.setInterval(() => this.tick(), TICK_MS);
+  }
+
+  /** Whether this is a good moment to read about unlocks. */
+  public get hasNews(): boolean {
+    return this.news.length > 0 && !this.view && this.asks.length === 0;
   }
 
   public get isHostHere(): boolean {
@@ -274,6 +283,9 @@ export class PvpGuest {
         break;
       case "clock":
         this.clock = { id: message.id, end: this.lastHeard + message.seconds * 1000, reason: message.reason };
+        break;
+      case "spoils":
+        this.news.push(...keepSpoils(message.spoils));
         break;
       case "scene":
       case "run":
