@@ -24,7 +24,7 @@ export async function shareLoot(session: PokelockeSessionData): Promise<void> {
     if (isOver) {
       return;
     }
-    if (share.isSettled(!isHere())) {
+    if (share.isSettled(!host)) {
       isOver = true;
       screen.dismiss();
     } else {
@@ -52,6 +52,11 @@ export async function shareLoot(session: PokelockeSessionData): Promise<void> {
 
   let wasHere = isHere();
   const watch = window.setInterval(() => {
+    if (host && getCoopHost() !== host) {
+      // The run was left in the middle of this.
+      window.clearInterval(watch);
+      return;
+    }
     if (wasHere !== isHere()) {
       wasHere = isHere();
       update();

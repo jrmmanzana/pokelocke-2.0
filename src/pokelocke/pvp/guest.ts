@@ -82,6 +82,7 @@ export class PvpGuest {
   private readonly sentMoves = new Map<string, { message: MovesMessage; at: number }>();
   /** Time can start to run out for something that is not on screen yet. */
   private clock: { id: string; end: number; reason: string } | null = null;
+  private isRoomFull = false;
   /** Why it is over, if it is. */
   public problem = "";
 
@@ -101,7 +102,7 @@ export class PvpGuest {
 
   public close(): void {
     window.clearInterval(this.timer);
-    this.link.close();
+    this.link.close({ t: "bye" });
   }
 
   /** Whether this Pokemon is already on its way in, for the other Pokemon on the field. */
@@ -192,6 +193,9 @@ export class PvpGuest {
   private tick(): void {
     const now = Date.now();
     if (this.problem) {
+      if (this.isRoomFull && now - this.lastSent > PING_MS) {
+        this.greet();
+      }
       return;
     }
     for (const [id, entry] of this.sent) {
@@ -226,7 +230,9 @@ export class PvpGuest {
       return;
     }
     this.greet();
-    const notice = this.lastHeard ? "Your friend lost the connection. Waiting for them..." : "Looking for the room...";
+    const notice = this.lastHeard
+      ? "Your friend isn't in the room right now. The run waits for you both."
+      : "Looking for the room...";
     if (this.view || this.job || notice !== this.notice) {
       this.view = null;
       this.asks = [];
@@ -243,12 +249,15 @@ export class PvpGuest {
     switch (message.t) {
       case "welcome":
         this.mode = message.mode;
+        this.problem = "";
         if (message.version !== PVP_VERSION) {
           this.problem = "One of you has an older version of the game. Reload the page on both sides.";
         }
         break;
       case "full":
-        this.problem = "Somebody else is already in this room.";
+        // It may have been this player in another tab, whose place is free after a moment.
+        this.problem = "Somebody else is in this room. You're in as soon as they leave.";
+        this.isRoomFull = true;
         break;
       case "taken":
         this.asks = this.asks.filter(({ id }) => id !== message.id);

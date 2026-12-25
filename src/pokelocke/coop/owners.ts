@@ -65,9 +65,9 @@ export function countAlong(session: PokelockeSessionData, ofPartner: boolean): n
   return members.length + (!ofPartner && session.favor?.id === "egg" ? 1 : 0);
 }
 
-/** Whether a friend looks after this Pokemon. While they are away, whoever runs the game does. */
+/** Whether a friend looks after this Pokemon. They still do while they are away. */
 export function isUpToFriend(pokemon: { id: number }, session = globalScene.pokelocke): boolean {
-  return isPartners(pokemon, session) && !!getPvpHost()?.isGuestHere;
+  return isPartners(pokemon, session) && !!getPvpHost();
 }
 
 /**

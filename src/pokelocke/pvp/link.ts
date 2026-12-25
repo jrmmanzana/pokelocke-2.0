@@ -26,7 +26,8 @@ export interface PvpLink {
   readonly isOpen: boolean;
   /** @param to - The only one who should get it; default everyone */
   send(message: PvpMessage, to?: string | null): void;
-  close(): void;
+  /** @param farewell - One last message, which still gets out if the page is left right after */
+  close(farewell?: PvpMessage): void;
 }
 
 export interface PvpListener {
@@ -136,7 +137,13 @@ export const openRelayLink: OpenLink = (code, role, { onMessage, onOpen }) => {
         setTimeout(() => void flush(), BATCH_MS);
       }
     },
-    close() {
+    close(farewell) {
+      if (farewell && !isClosed) {
+        const body = pack({ from: self, to: null, messages: [farewell] });
+        void fetch(url, { method: "POST", body, keepalive: true, headers: { "Content-Type": "text/plain" } }).catch(
+          () => {},
+        );
+      }
       isClosed = true;
       source.close();
     },

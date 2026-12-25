@@ -1,7 +1,6 @@
 import { globalScene } from "#app/global-scene";
 import { Phase } from "#app/phase";
 import { SpeciesFormChangeMoveLearnedTrigger } from "#data/form-change-triggers";
-import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import type { PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
@@ -9,10 +8,10 @@ import { getCoopHost } from "#pokelocke/coop/coop-host";
 import { shareStartingBag } from "#pokelocke/coop/owners";
 import { shareEarnings } from "#pokelocke/coop/purse";
 import { seeOff, welcome } from "#pokelocke/encounters/intro";
+import { noteRoom } from "#pokelocke/pvp/rooms";
 import { isCarriedOver } from "#pokelocke/rules/legacy-starters";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
-import { say } from "#pokelocke/ui/menu";
 import { type PickedStarter, StarterScreen } from "#pokelocke/ui/starter-screen";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -40,14 +39,7 @@ export class PokelockeStarterPhase extends Phase {
     if (starter === null) {
       return this.returnToTitle();
     }
-    const coopHost = getCoopHost();
-    let partners: PickedStarter | null = null;
-    if (coopHost) {
-      partners = (await coopHost.pickStarter(starter.speciesId)) ?? (await this.pickForPartner(starter.speciesId));
-      if (partners === null) {
-        return this.returnToTitle();
-      }
-    }
+    const partners = (await getCoopHost()?.pickStarter(starter.speciesId)) ?? null;
 
     globalScene.ui.setMode(UiMode.SAVE_SLOT, SaveSlotUiMode.SAVE, (slotId: number) => {
       if (slotId === -1) {
@@ -63,21 +55,10 @@ export class PokelockeStarterPhase extends Phase {
     this.end();
   }
 
-  private async pickForPartner(taken: SpeciesId): Promise<PickedStarter | null> {
-    await say("Your friend isn't here, so pick their first Pokemon as well.");
-    const screen = new StarterScreen(globalScene.gameData.pokelocke);
-    let starter = await screen.pick();
-    while (starter?.speciesId === taken) {
-      await say("You already have that one. Pick another.");
-      starter = await screen.pick();
-    }
-    screen.close();
-    return starter;
-  }
-
   private async beginRun(picked: PickedStarter, partners: PickedStarter | null): Promise<void> {
     const session = createInitialPokelockeSessionData(globalScene.seed);
     globalScene.pokelocke = session;
+    noteRoom(session);
     globalScene.money = globalScene.gameMode.getStartingMoney();
 
     const system = globalScene.gameData.pokelocke;

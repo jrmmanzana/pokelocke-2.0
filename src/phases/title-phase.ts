@@ -5,7 +5,7 @@ import { timedEventManager } from "#app/global-event-manager";
 import { globalScene } from "#app/global-scene";
 import Overrides from "#app/overrides";
 import { Phase } from "#app/phase";
-import { bypassLogin } from "#constants/app-constants";
+import { bypassLogin, isDev } from "#constants/app-constants";
 import { getDailyRunStarters, startDailyEventChallenges } from "#data/daily-seed/daily-run";
 import { modifierTypes } from "#data/data-lists";
 import { Gender } from "#data/gender";
@@ -23,8 +23,9 @@ import {
   setUpPractice,
   takePracticeRequest,
 } from "#pokelocke/practice";
-import { canPlayTogether, getRoomRequest, joinRoom, openRoomMenu } from "#pokelocke/pvp/room-menu";
-import { resumeHosting } from "#pokelocke/pvp/rooms";
+import { chooseRunsToLoad, getRoomRequest, joinRoom, prepareNewRun, prepareSavedRun } from "#pokelocke/pvp/room-menu";
+import { closeRoom, noteRoom, resumeHosting } from "#pokelocke/pvp/rooms";
+import { getRunMode, RUN_MODE_LABELS } from "#pokelocke/run/run-mode";
 import { presentPowerGift } from "#pokelocke/town/bag-visit";
 import { vouchers } from "#system/voucher";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
@@ -58,12 +59,14 @@ export class TitlePhase extends Phase {
     if (room) {
       return joinRoom(room);
     }
-    if (canPlayTogether) {
-      resumeHosting();
-    }
+    // Being in a room begins with a new or a saved run, and ends here.
+    closeRoom();
 
     const practice = takePracticeRequest();
     if (practice) {
+      if (isDev) {
+        resumeHosting();
+      }
       return this.startPractice(practice.goal, practice.seed);
     }
 
@@ -118,10 +121,13 @@ export class TitlePhase extends Phase {
     const options: OptionSelectItem[] = [];
     // Add a "continue" menu if the session slot ID is >-1
     if (lastSessionSlot > NO_SAVE_SLOT) {
+      const session = await globalScene.gameData.getSession(lastSessionSlot).catch(() => undefined);
+      const mode = getRunMode(session?.pokelocke);
+      const label = i18next.t("continue", { ns: "menu" });
       options.push({
-        label: i18next.t("continue", { ns: "menu" }),
+        label: mode === "solo" ? label : `${label} (${RUN_MODE_LABELS[mode]})`,
         handler: () => {
-          this.loadSaveSlot(lastSessionSlot);
+          void this.openSavedRun(lastSessionSlot, lastSessionSlot);
           return true;
         },
       });
@@ -130,20 +136,16 @@ export class TitlePhase extends Phase {
       {
         label: i18next.t("menu:newGame"),
         handler: () => {
-          this.startNewRun();
+          void prepareNewRun().then(isStarting =>
+            isStarting ? this.startNewRun() : this.showOptions(lastSessionSlot),
+          );
           return true;
         },
       },
       {
         label: i18next.t("menu:loadGame"),
         handler: () => {
-          globalScene.ui.setOverlayMode(UiMode.SAVE_SLOT, SaveSlotUiMode.LOAD, (slotId: number) => {
-            if (slotId === NO_SAVE_SLOT) {
-              console.warn("Attempted to load save slot of -1 through load game menu!");
-              return this.showOptions(slotId);
-            }
-            this.loadSaveSlot(slotId);
-          });
+          void this.chooseSavedRun(lastSessionSlot);
           return true;
         },
       },
@@ -185,23 +187,32 @@ export class TitlePhase extends Phase {
         },
       });
     }
-    if (canPlayTogether) {
-      options.splice(-1, 0, {
-        label: "Play with a friend",
-        handler: () => {
-          void openRoomMenu().then(action =>
-            action === "start" ? this.startNewRun() : this.showOptions(lastSessionSlot),
-          );
-          return true;
-        },
-      });
-    }
     const config: OptionSelectConfig = {
       options,
       noCancel: true,
       yOffset: 47,
     };
     await globalScene.ui.setMode(UiMode.TITLE, config);
+  }
+
+  private async chooseSavedRun(lastSessionSlot: number): Promise<void> {
+    const kind = await chooseRunsToLoad();
+    if (kind === null) {
+      return this.showOptions(lastSessionSlot);
+    }
+    const pick = (slotId: number) =>
+      slotId === NO_SAVE_SLOT ? this.showOptions(lastSessionSlot) : this.openSavedRun(slotId, lastSessionSlot);
+    await globalScene.ui.setOverlayMode(UiMode.SAVE_SLOT, SaveSlotUiMode.LOAD, pick, kind);
+  }
+
+  /** A run for two only goes on once somebody has joined its room. */
+  private async openSavedRun(slotId: number, lastSessionSlot: number): Promise<void> {
+    const session = await globalScene.gameData.getSession(slotId).catch(() => undefined);
+    if (await prepareSavedRun(session?.pokelocke)) {
+      await this.loadSaveSlot(slotId);
+    } else {
+      await this.showOptions(lastSessionSlot);
+    }
   }
 
   /** The player picks a save slot later on, and is asked before anything in it is replaced. */
@@ -222,6 +233,9 @@ export class TitlePhase extends Phase {
       const success = await globalScene.gameData.loadSession(slotId);
       if (success) {
         this.loaded = true;
+        if (globalScene.pokelocke) {
+          noteRoom(globalScene.pokelocke);
+        }
         globalScene.ui.showText(i18next.t("menu:sessionSuccess"), null, () => this.end());
       } else {
         this.end();

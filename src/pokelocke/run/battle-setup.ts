@@ -23,6 +23,7 @@ import { getStyle, type Playstyle } from "#pokelocke/run/playstyles";
 import { createPreparedEnemy } from "#pokelocke/run/prepared-set";
 import { PokelockeNodeKind, type PokelockeNodePlan, type PokelockeTrainerPlan } from "#pokelocke/run/run-node";
 import { type PokelockeBattlePlan, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { trainerConfigs } from "#trainers/trainer-config";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
@@ -35,6 +36,11 @@ export function getCurrentPokelockeBattle(): PokelockeBattlePlan | null {
   return globalScene.gameMode.isNuzlockeRoguelite && globalScene.pokelocke
     ? peekPreviousPokelockeBattle(globalScene.pokelocke)
     : null;
+}
+
+/** Whether two Pokemon fight on each side. Two friends always fight side by side, except in a duel. */
+export function isPlannedDouble(session: PokelockeSessionData, { step }: PokelockeBattlePlan): boolean {
+  return !!step.opponent?.isPair || (isCoop(session) && !step.duel);
 }
 
 export function createPlannedTrainer(plan: PokelockeTrainerPlan): Trainer {

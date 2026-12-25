@@ -78,7 +78,7 @@ export class LootShare {
     this.isReady.partner = false;
   }
 
-  /** @param isAlone - Whether the friend is away, so that nobody waits for them */
+  /** @param isAlone - Whether there is no friend to wait for */
   public isSettled(isAlone: boolean): boolean {
     return this.isReady.own && !this.hasConflict && (this.isReady.partner || isAlone);
   }

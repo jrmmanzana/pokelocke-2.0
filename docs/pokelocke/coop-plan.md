@@ -115,7 +115,7 @@ The rooms, the relay, the animations and the choices are the same code.
    player can catch them. Level-ups are still up to whoever runs the game)
 3. Party and box for two (**built** on 2026-12-24: while whoever runs the game is in town, the friend has menus of their own for
    their team, box, held items and moves, and says when they are ready. Each looks after their own Pokemon only; while the friend
-   is away, the other player can do it. The friend's team trains to the level cap on arrival and before leaving, because
+   is away, everything waits for them. The friend's team trains to the level cap on arrival and before leaving, because
    training interrupts the visit. The bag was still shared)
 4. Towns for two (**built** on 2026-12-24: a purse each, a shared shop, trades and presents of Pokemon, and sending
    money and items)

@@ -9,6 +9,7 @@ import type { AbilityId } from "#enums/ability-id";
 import type { MoveId } from "#enums/move-id";
 import type { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
+import type { RoomMode } from "#pokelocke/pvp/protocol";
 import type { Region } from "#pokelocke/run/region";
 import type { PokelockeNodePlan, PokelockeTeamMember } from "#pokelocke/run/run-node";
 import type { PokemonData } from "#system/pokemon-data";
@@ -170,6 +171,8 @@ export interface PokelockeSessionData {
   progress: PokelockeRunProgress;
   /** Set if two friends do this run together. */
   coop?: PokelockeCoopData;
+  /** Set if the run needs a friend. The code stays the same, so that they can always come back with it. */
+  room?: { code: string; mode: RoomMode };
 }
 
 export interface PokelockeCoopData {

@@ -3,6 +3,7 @@ import type { InputsController } from "#app/inputs-controller";
 import { isDev } from "#constants/app-constants";
 import { Button } from "#enums/buttons";
 import { UiMode } from "#enums/ui-mode";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { Setting, SettingKeys, settingIndex } from "#system/settings";
 import type { MessageUiHandler } from "#ui/message-ui-handler";
 import { PokedexPageUiHandler } from "#ui/pokedex-page-ui-handler";
@@ -272,7 +273,8 @@ export class UiInputs {
       // biome-ignore lint/suspicious/noFallthroughSwitchClause: falls through to show menu overlay
       case UiMode.MESSAGE: {
         const messageHandler = globalScene.ui.getHandler<MessageUiHandler>();
-        if (!messageHandler.pendingPrompt || messageHandler.isTextAnimationInProgress()) {
+        const isWaitingForFriend = !!getPvpHost()?.isWaiting;
+        if (!isWaitingForFriend && (!messageHandler.pendingPrompt || messageHandler.isTextAnimationInProgress())) {
           return;
         }
       }

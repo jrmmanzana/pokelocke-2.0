@@ -53,7 +53,21 @@ describe("Pokelocke PvP - between battles", () => {
   function startRun(seed: string): PokelockeSessionData {
     const session = createInitialPokelockeSessionData(seed);
     game.scene.pokelocke = session;
+    // Every run begins with this, and some abilities look at the battle.
+    game.scene.startPokelockePrep();
     return session;
+  }
+
+  function createDesk(sent: HostMessage[]): JobDesk {
+    const desk: JobDesk = new JobDesk(
+      message => sent.push(message),
+      async isDone => {
+        while (!isDone()) {
+          desk.tick();
+        }
+      },
+    );
+    return desk;
   }
 
   /** Go through a whole run, and do every job as soon as it is due. */
@@ -207,10 +221,7 @@ describe("Pokelocke PvP - between battles", () => {
     session.progress.settledBattleIndex = wild;
     session.progress.visitedTownNodeIds.push(battles[wild].node.id);
     const sent: HostMessage[] = [];
-    const desk = new JobDesk(
-      message => sent.push(message),
-      () => true,
-    );
+    const desk = createDesk(sent);
     const getJob = () => sent.findLast(message => message.t === "job")!.job;
     const getRosters = () => sent.findLast(message => message.t === "rosters")!.rosters;
     const { team } = getBattle(session, PokelockeNodeKind.GYM, 1).step.opponent!;
@@ -254,10 +265,7 @@ describe("Pokelocke PvP - between battles", () => {
   it("only hurries the friend once the main player is done, and then does not wait forever", async () => {
     const session = startRun("clock");
     const sent: HostMessage[] = [];
-    const desk = new JobDesk(
-      message => sent.push(message),
-      () => true,
-    );
+    const desk = createDesk(sent);
     const battles = getPokelockeBattleSequence(session.generatedPlan);
     const wild = battles.findIndex(isWildStep);
     session.progress.nextBattleIndex = wild + 1;

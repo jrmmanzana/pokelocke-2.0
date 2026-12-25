@@ -5,7 +5,6 @@
  */
 
 import { globalScene } from "#app/global-scene";
-import { UiMode } from "#enums/ui-mode";
 import {
   changeMoves,
   createRosterViews,
@@ -35,7 +34,8 @@ export class JobDesk {
 
   constructor(
     private readonly send: (message: HostMessage) => void,
-    private readonly isGuestHere: () => boolean,
+    /** Hold the game until something has happened. */
+    private readonly waitUntil: (isDone: () => boolean, describe: () => string) => Promise<void>,
   ) {}
 
   /** Tell the friend everything again. */
@@ -153,26 +153,18 @@ export class JobDesk {
     if (this.open && this.deadline === null) {
       this.startClock(this.open);
     }
-    const { ui } = globalScene;
-    let shown = "";
-    while (this.open) {
-      if (!this.isGuestHere()) {
-        this.finish();
-        break;
-      }
-      const text = `Your friend is getting ready... ${getSecondsLeft(this.deadline ?? Date.now())}`;
-      if (text !== shown) {
-        if (!shown) {
-          await ui.setMode(UiMode.MESSAGE);
-        }
-        shown = text;
-        ui.showText(text, 0);
-      }
-      await new Promise(resolve => window.setTimeout(resolve, 100));
-      this.tick();
+    if (this.open) {
+      await this.waitUntil(
+        () => !this.open,
+        () => `Your friend is getting ready... ${getSecondsLeft(this.deadline ?? Date.now())}`,
+      );
     }
-    if (shown) {
-      ui.clearText();
+  }
+
+  /** The friend is back after a while, so time starts again. */
+  public restartClock(): void {
+    if (this.open && this.deadline !== null) {
+      this.startClock(this.open);
     }
   }
 }

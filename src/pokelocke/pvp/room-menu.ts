@@ -10,13 +10,16 @@ import type { SpeciesId } from "#enums/species-id";
 import { UiMode } from "#enums/ui-mode";
 import { BattleStage } from "#pokelocke/pvp/battle-stage";
 import { BossScreen, hasOwnScreen } from "#pokelocke/pvp/boss-screen";
-import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import type { PvpHost } from "#pokelocke/pvp/host";
+import { copyInviteLink, getInviteLink, ROOM_PARAMETER } from "#pokelocke/pvp/invite";
 import { cleanRoomCode } from "#pokelocke/pvp/link";
 import { pickLoot } from "#pokelocke/pvp/loot-menu";
 import type { BossAsk, Question, RoomMode } from "#pokelocke/pvp/protocol";
-import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
+import { setCurrentGuest } from "#pokelocke/pvp/room-status";
+import { closeRoom, startHosting } from "#pokelocke/pvp/rooms";
+import { getRunMode, RUN_MODE_LABELS } from "#pokelocke/run/run-mode";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { ListScreen } from "#pokelocke/ui/list-screen";
 import { choose, confirmChoice, type MenuOption, say } from "#pokelocke/ui/menu";
@@ -25,46 +28,85 @@ import { StarterScreen } from "#pokelocke/ui/starter-screen";
 /** Whether this build has a relay for rooms: development servers and the hosted version do. */
 export const canPlayTogether = isDev || isApp;
 
-const PARAMETER = "room";
-
-function getInviteLink(code: string): string {
-  const url = new URL(window.location.href);
-  url.search = new URLSearchParams({ [PARAMETER]: code }).toString();
-  return url.toString();
-}
-
 /** The room that the page address leads to. The address stays as it is, so that a reload leads back there. */
 export function getRoomRequest(): string | null {
-  return canPlayTogether ? cleanRoomCode(new URL(window.location.href).searchParams.get(PARAMETER)) : null;
+  return canPlayTogether ? cleanRoomCode(new URL(window.location.href).searchParams.get(ROOM_PARAMETER)) : null;
 }
 
 /**
- * Everything about rooms in the title menu. Resolves once the player is done there.
- * @returns `"start"` if a new run should begin right away
+ * Everything that comes before a new run. With a friend, that includes waiting for them in a room.
+ * @returns Whether to begin
  */
-export async function openRoomMenu(): Promise<"start" | null> {
-  if (!getPvpHost()) {
-    const role = await choose<RoomMode | "guest" | null>("Start a room for your friend, or join theirs.", [
-      { label: "Fight side by side", value: "coop" },
-      { label: "Friend plays the bosses", value: "boss" },
+export async function prepareNewRun(): Promise<boolean> {
+  while (canPlayTogether) {
+    const kind = await choose<"solo" | "multiplayer" | null>("New game: on your own, or with a friend?", [
+      { label: "Solo", value: "solo" },
+      { label: "Multiplayer", value: "multiplayer" },
+      { label: "Back", value: null },
+    ]);
+    if (kind === null) {
+      return false;
+    }
+    if (kind === "solo") {
+      break;
+    }
+    const mode = await choose<RoomMode | "guest" | null>("What kind of game?", [
+      { label: "Co-op: side by side", value: "coop" },
+      { label: "PvP: friend plays the bosses", value: "boss" },
       { label: "Join with a code", value: "guest" },
       { label: "Back", value: null },
     ]);
+    if (mode === "guest") {
+      await enterCode();
+    } else if (mode && (await waitInRoom(startHosting(undefined, undefined, mode), "Start new run"))) {
+      return true;
+    }
+  }
+  return true;
+}
+
+/** @returns Which kind of run to load, or `null` to go back */
+export async function chooseRunsToLoad(): Promise<"solo" | "multiplayer" | null> {
+  while (canPlayTogether) {
+    const kind = await choose<"solo" | "multiplayer" | null>("Load game: which kind?", [
+      { label: "Solo", value: "solo" },
+      { label: "Multiplayer", value: "multiplayer" },
+      { label: "Back", value: null },
+    ]);
+    if (kind !== "multiplayer") {
+      return kind;
+    }
+    const role = await choose<"host" | "guest" | null>("Who has the saved run?", [
+      { label: "I do", value: "host" },
+      { label: "My friend: join with a code", value: "guest" },
+      { label: "Back", value: null },
+    ]);
+    if (role === "host") {
+      return kind;
+    }
     if (role === "guest") {
       await enterCode();
     }
-    if (role !== "boss" && role !== "coop") {
-      return null;
-    }
-    startHosting(undefined, undefined, role);
   }
-  return manageRoom();
+  return "solo";
 }
 
-type RoomAction = "start" | "copy" | "close" | "refresh" | null;
+/**
+ * Open the room of a saved run, and wait there until somebody joins.
+ * @returns Whether to go on. A run for one player always does
+ */
+export async function prepareSavedRun(session: PokelockeSessionData | undefined): Promise<boolean> {
+  const mode = getRunMode(session);
+  return (
+    mode === "solo"
+    || !canPlayTogether
+    || waitInRoom(startHosting(session?.room?.code, undefined, mode), "Continue run")
+  );
+}
 
-async function manageRoom(): Promise<"start" | null> {
-  const host = getPvpHost()!;
+/** @returns Whether both are there and want to begin. If not, the room is closed */
+export async function waitInRoom(host: PvpHost, startLabel: string): Promise<boolean> {
+  const mode = RUN_MODE_LABELS[host.mode];
   let isLinkCopied = false;
   while (true) {
     const { isGuestHere } = host;
@@ -72,40 +114,25 @@ async function manageRoom(): Promise<"start" | null> {
       ? "Your friend is here!"
       : isLinkCopied
         ? "Link copied! Waiting for your friend to open it."
-        : "Send your friend the link, and wait for them here.";
-    const options: MenuOption<RoomAction>[] = [
+        : "Give your friend this code or the link, and wait for them here.";
+    const options: MenuOption<"start" | "copy" | "leave" | "refresh">[] = [
       { label: "Copy link", value: "copy" },
-      { label: "Close room", value: "close" },
-      { label: "Back", value: null },
+      { label: "Leave room", value: "leave" },
     ];
     if (isGuestHere) {
-      options.unshift({ label: "Start new run", value: "start" });
+      options.unshift({ label: startLabel, value: "start" });
     }
     const change = watchForFriend(host, isGuestHere);
-    const action = await Promise.race([choose(`Room ${host.code}. ${status}`, options), change.promise]);
+    const action = await Promise.race([choose(`${mode} room ${host.code}. ${status}`, options), change.promise]);
     change.stop();
-    if (action === "refresh") {
-      continue;
-    }
-    if (action === "start") {
-      return "start";
-    }
     if (action === "copy") {
-      const link = getInviteLink(host.code);
-      const isCopied = await navigator.clipboard.writeText(link).then(
-        () => true,
-        () => false,
-      );
-      isLinkCopied = isCopied;
-      if (!isCopied) {
-        await say(`Your friend can join with the code ${host.code}.`);
-      }
-      continue;
+      isLinkCopied = await copyInviteLink(host.code);
+    } else if (action === "start") {
+      return true;
+    } else if (action === "leave") {
+      closeRoom();
+      return false;
     }
-    if (action === "close") {
-      stopHosting();
-    }
-    return null;
   }
 }
 
@@ -156,6 +183,7 @@ export async function joinRoom(code: string): Promise<void> {
     clear: () => stage.clear(),
   });
   screen = new BossScreen(guest);
+  setCurrentGuest(guest);
   // The browser would use this key to go to its own buttons.
   window.addEventListener("keydown", event => {
     if (event.key === "Tab") {
@@ -180,7 +208,7 @@ export async function joinRoom(code: string): Promise<void> {
       continue;
     }
     if (ask?.menu) {
-      if ((await browseMenus(guest)) === "stay" || !(await confirmLeaving(LEAVE_WARNING))) {
+      if ((await browseMenus(guest)) === "stay" || !(await confirmLeaving(code))) {
         continue;
       }
       break;
@@ -189,8 +217,7 @@ export async function joinRoom(code: string): Promise<void> {
     if (guest.asks[0] && hasOwnScreen(guest.asks[0])) {
       continue;
     }
-    const warning = guest.mode === "coop" ? LEAVE_WARNING : "Leave the room? The computer can take over.";
-    if (guest.problem || (await confirmLeaving(warning))) {
+    if (guest.problem || (await confirmLeaving(code))) {
       break;
     }
   }
@@ -199,11 +226,14 @@ export async function joinRoom(code: string): Promise<void> {
 }
 
 /** Staying comes first, since "Leave" is all there is to press while the friend is busy. */
-async function confirmLeaving(warning: string): Promise<boolean> {
-  return !(await confirmChoice(warning, "Stay", "Leave"));
+async function confirmLeaving(code: string): Promise<boolean> {
+  return !(await confirmChoice(
+    `Leave the room? The run waits until you're back with the code ${code}.`,
+    "Stay",
+    "Leave",
+  ));
 }
 
-const LEAVE_WARNING = "Leave the room? Your friend can play for you.";
 /** How long a menu stays on screen for the next one to take its place. */
 const NEXT_MENU_MS = 1500;
 

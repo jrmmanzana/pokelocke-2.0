@@ -20,7 +20,6 @@ import type { PickedStarter } from "#pokelocke/ui/starter-screen";
 /** The browser that runs a game for two. The friend fights on the same side, with their own Pokemon. */
 export class CoopHost extends PvpHost {
   public override readonly mode: RoomMode = "coop";
-  protected override readonly giveUpLabel = "Play for them";
 
   /** The computer plays every opponent. */
   public override get isPlaying(): boolean {
@@ -51,27 +50,26 @@ export class CoopHost extends PvpHost {
 
   protected override tickJobs(): void {}
 
-  public override async finishWork(): Promise<void> {}
+  public override finishWork(): Promise<void> {
+    return this.waitForGuest();
+  }
 
   protected override openTurnAsks(): void {
-    if (!this.isComputerPlaying) {
-      globalScene.getPlayerField().forEach((pokemon, slot) => {
-        if (pokemon.isActive(true) && isPartners(pokemon)) {
-          this.askForTurn(slot, id => createPartnerTurnAsk(id, slot));
-        }
-      });
-    }
+    globalScene.getPlayerField().forEach((pokemon, slot) => {
+      if (pokemon.isActive(true) && isPartners(pokemon)) {
+        this.askForTurn(slot, id => createPartnerTurnAsk(id, slot));
+      }
+    });
   }
 
   /**
    * Let the friend choose their first Pokemon from everything that they have unlocked themselves.
    * @param taken - The first Pokemon of the other player
-   * @returns Their choice, or `null` if they are not there
    */
-  public async pickStarter(taken: SpeciesId): Promise<PickedStarter | null> {
+  public async pickStarter(taken: SpeciesId): Promise<PickedStarter> {
     const choice = await this.askNow(id => ({ id, slot: 1, moves: [], switches: [], starter: { taken } }));
     if (choice?.kind !== "starter") {
-      return null;
+      throw new Error("The friend did not pick a first Pokemon");
     }
     const { speciesId, abilityIndex, isShiny = false } = choice;
     return { speciesId, abilityIndex, isShiny };
@@ -79,10 +77,10 @@ export class CoopHost extends PvpHost {
 
   /**
    * Ask the friend something while this player thinks about it as well.
-   * @returns Waits for their answer, which is `null` if they are not there
+   * @returns Waits for their answer
    */
   public askQuestion(question: Question): () => Promise<number | null> {
-    const entry = this.isComputerPlaying ? null : this.open(id => ({ id, slot: 1, moves: [], switches: [], question }));
+    const entry = this.open(id => ({ id, slot: 1, moves: [], switches: [], question }));
     return async () => {
       const choice = entry && (await this.waitFor(entry));
       return choice?.kind === "answer" ? choice.index : null;
@@ -110,14 +108,11 @@ export class CoopHost extends PvpHost {
     return choice !== null && commandPartnerTurn(slot, choice);
   }
 
-  /** @returns The party position of whoever the friend sends out, or -1 if they are not there to decide */
+  /** @returns The party position of whoever the friend sends out */
   public async pickReplacement(slot: number, pokemonIds: number[]): Promise<number> {
-    const { isComputerPlaying } = this;
-    const choice = isComputerPlaying
-      ? null
-      : await this.askNow(
-          id => ({ id, slot, moves: [], switches: pokemonIds }) satisfies Extract<HostMessage, { t: "ask" }>["ask"],
-        );
+    const choice = await this.askNow(
+      id => ({ id, slot, moves: [], switches: pokemonIds }) satisfies Extract<HostMessage, { t: "ask" }>["ask"],
+    );
     return choice?.kind === "switch" ? globalScene.getPlayerParty().findIndex(({ id }) => id === choice.pokemonId) : -1;
   }
 }

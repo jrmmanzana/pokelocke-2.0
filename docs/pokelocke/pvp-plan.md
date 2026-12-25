@@ -24,7 +24,8 @@ Knockouts earn nothing extra, as that would snowball. Friends can swap roles and
 | Trainer battles | Play the trainer. Route and gym trainers have fixed teams |
 | Grass | Pick 1 of 3 for the next gym |
 | Town right after a gym | Pick 1 of 3 for the Champion's team |
-| Town before a gym | Up to 2 edits, and choose the lead |
+| While the main player is still busy | Pick 1 of 3 items for the new Pokemon, and change moves |
+| Town before a gym | Change moves, and choose the lead |
 | Last town before the Elite Four | Finish the Champion's team |
 
 The Elite Four have ready-made teams with no edits, so that there are not five teams to fix at once.
@@ -39,15 +40,17 @@ The Elite Four have ready-made teams with no edits, so that there are not five t
 
 ### Champion draft
 
-- 8 gyms give 8 Pokemon. In the last town, the boss player chooses 6 of them, the lead and a few edits. There is no town
+- 8 gyms give 8 Pokemon. In the last town, the boss player chooses 6 of them, the lead and any moves. There is no town
   between the Elite Four and the Champion.
 - Options are weighted as in section 5 of the sets plan, and the weights change after every pick.
 - The 3 options have different types and similar strength, so none is the obvious pick.
 
 ### Edits
 
-Every Pokemon starts with a decent, complete set, so a boss player who never edits still has a good team. An edit is a click
-on a move, then a choice of 3 replacements that suit the Pokemon and its level.
+Every Pokemon starts with a decent, complete set, so a boss player who never edits still has a good team. On 2026-12-24
+the limit on edits was dropped: any move can be replaced by any other that the Pokemon can learn by its level or from a TM,
+except for what no opponent may have. A team needs at least one attack each. This can be done at any time until the battle
+starts, and counts right away.
 
 ## 3. What each player knows
 
@@ -111,7 +114,8 @@ Suggested approach *(proposal)*:
   they differ.
 - The boss player's commands go where the AI's do today: `src/phases/enemy-command-phase.ts`, plus the choice of who comes in
   after a knockout.
-- If somebody disconnects, the run pauses, and they can rejoin. The AI can take over if the boss player is gone for good.
+- If somebody disconnects, the run pauses, and they can rejoin. The computer never takes over: whoever has the code
+  can come in as the boss player, also when the run is loaded another day (`run/run-mode.ts`, `pvp/rooms.ts`).
 
 To find out in the trial:
 

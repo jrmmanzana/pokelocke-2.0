@@ -20,7 +20,7 @@ import { decide } from "#pokelocke/coop/deciding";
 import { pickFork } from "#pokelocke/coop/fork";
 import { addFind, isLootDue, LootShare, MAX_LOOT } from "#pokelocke/coop/loot";
 import { addSecondOpponent } from "#pokelocke/coop/opponents";
-import { getBattleOrder, getReplacements, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
+import { getBattleOrder, getReplacements, hasCoopRoom, isPartners, isUpToFriend } from "#pokelocke/coop/owners";
 import {
   closePartnerTown,
   isPartnerBusy,
@@ -50,13 +50,15 @@ import { isLegalChoice } from "#pokelocke/pvp/boss-options";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import type { OpenLink, PvpListener } from "#pokelocke/pvp/link";
 import type { BossAsk, BossChoice, PvpMessage } from "#pokelocke/pvp/protocol";
-import { openRoomMenu } from "#pokelocke/pvp/room-menu";
-import { startHosting, stopHosting } from "#pokelocke/pvp/rooms";
+import { waitInRoom } from "#pokelocke/pvp/room-menu";
+import { getRoomStatus } from "#pokelocke/pvp/room-status";
+import { closeRoom, noteRoom, startHosting, stopHosting } from "#pokelocke/pvp/rooms";
 import { addTaughtMove, getNewMoves } from "#pokelocke/rules/move-pool";
 import { canThrowBallOnCurrentPokelockeRoute } from "#pokelocke/run/route-catch-ledger";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
+import { getRunMode } from "#pokelocke/run/run-mode";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
-import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
+import { getPokelockeBattleSequence, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { getSellPrice } from "#pokelocke/town/shop-inventory";
 import * as townShop from "#pokelocke/town/town-shop";
@@ -88,7 +90,12 @@ function createRoom() {
           }
         });
       },
-      close: () => members.delete(role),
+      close(farewell) {
+        if (farewell) {
+          this.send(farewell);
+        }
+        members.delete(role);
+      },
     };
   };
   return { openLink, log, members };
@@ -166,14 +173,31 @@ describe("Pokelocke co-op", () => {
     const setMode = vi.spyOn(ui, "setMode");
     const getLabels = () =>
       setMode.mock.calls.findLast(([mode]) => mode === UiMode.OPTION_SELECT)?.[1].options.map(({ label }) => label);
-    startHosting("ABC234", room.openLink, "coop");
-    const action = openRoomMenu();
-    await vi.waitFor(() => expect(getLabels()).toEqual(["Copy link", "Close room", "Back"]));
+    const action = waitInRoom(startHosting("ABC234", room.openLink, "coop"), "Start new run");
+    await vi.waitFor(() => expect(getLabels()).toEqual(["Copy link", "Leave room"]));
 
     guest = new PvpGuest("ABC234", () => {}, null, room.openLink);
     await vi.waitFor(() => expect(getLabels()?.[0]).toBe("Start new run"), { timeout: 3000 });
     setMode.mock.calls.findLast(([mode]) => mode === UiMode.OPTION_SELECT)![1].options[0].handler();
-    expect(await action).toBe("start");
+    expect(await action).toBe(true);
+  });
+
+  it("knows what kind of run a save is, and which room belongs to it", async () => {
+    await start(() => null);
+    const session = createInitialPokelockeSessionData("kind");
+    expect(getRunMode(session)).toBe("solo");
+    // Runs from before rooms were written down
+    expect(getRunMode({ ...session, coop: { partnerIds: [] } })).toBe("coop");
+    const bossPlayer = { doneJobs: [], offered: {}, gymPicks: {}, championPicks: [], seen: [] };
+    expect(getRunMode({ ...session, bossPlayer })).toBe("solo");
+    expect(getRunMode({ ...session, bossPlayer: { ...bossPlayer, doneJobs: ["gym-1-prep"] } })).toBe("boss");
+    noteRoom(session);
+    expect(session.room).toEqual({ code: "ABC234", mode: "coop" });
+    expect(getRoomStatus()).toEqual({ code: "ABC234", label: "Co-op", isFriendHere: true });
+    closeRoom();
+    expect(getRoomStatus()).toBeNull();
+    // The friend may still be there, so the next room is the same one.
+    expect(startHosting(undefined, room.openLink, "boss").code).toBe("ABC234");
   });
 
   it("lets each player command their own Pokemon", async () => {
@@ -618,14 +642,41 @@ describe("Pokelocke co-op", () => {
     expect(getPokelockeBagQuantity(session, "leftovers")).toBe(1);
   });
 
-  it("never spends the money of a friend who left", async () => {
-    const { session, screen } = await meetTogether([-1], []);
-    session.coop!.partnerMoney = 1000;
+  it("still has both friends side by side after a run was loaded", async () => {
+    await start(() => null);
+    const session = game.scene.pokelocke!;
+    session.progress.inPrep = false;
+    const isDouble = () => game.scene["getNewBattleProps"](game.scene.gameData.getSessionSaveData()).double;
+    expect(isDouble()).toBe(true);
+    // Everybody is on their own in a duel.
+    peekPreviousPokelockeBattle(session)!.step.duel = "own";
+    expect(isDouble()).toBe(false);
+  });
+
+  it("never decides for a friend who left", async () => {
+    await start(() => null);
     guest!.close();
-    vi.spyOn(getCoopHost()!, "isGuestHere", "get").mockReturnValue(false);
-    vi.spyOn(getCoopHost()!, "askQuestion").mockReturnValue(async () => null);
-    await haggleTogether(session, screen, [{ itemId: "leftovers", price: 300 }]);
-    expect(session.coop!.partnerMoney).toBe(1000);
+    await vi.waitFor(() => expect(getCoopHost()!.isGuestHere).toBe(false));
+    expect(isUpToFriend(game.scene.getPlayerParty()[1])).toBe(true);
+    let answer: number | null | undefined;
+    const question = { speaker: "Somebody", sprites: [], text: "Well?", options: [{ label: "Yes" }, { label: "No" }] };
+    void getCoopHost()!
+      .askQuestion(question)()
+      .then(index => (answer = index));
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(answer).toBeUndefined();
+    guest = new PvpGuest(
+      "ABC234",
+      () => {
+        const ask = guest!.asks.find(entry => entry.question);
+        if (ask) {
+          guest!.choose(ask, { kind: "answer", index: 1 });
+        }
+      },
+      null,
+      room.openLink,
+    );
+    await vi.waitFor(() => expect(answer).toBe(1), { timeout: 3000 });
   });
 
   it("pays for a favor together", async () => {

@@ -11,6 +11,7 @@ import { GameModes } from "#enums/game-modes";
 import { HitResult } from "#enums/hit-result";
 import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
+import { UiMode } from "#enums/ui-mode";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import { turnAround } from "#pokelocke/pvp/host";
 import { cleanRoomCode, createRoomCode, type OpenLink, type PvpListener, pack, unpack } from "#pokelocke/pvp/link";
@@ -42,7 +43,12 @@ function createRoom() {
           }
         });
       },
-      close: () => members.delete(role),
+      close(farewell) {
+        if (farewell) {
+          this.send(farewell);
+        }
+        members.delete(role);
+      },
     };
   };
   return { openLink, log, members };
@@ -192,24 +198,38 @@ describe("Pokelocke PvP", () => {
     await vi.waitFor(() => expect(guest!.view!.foes[0].movesShown).toEqual([MoveId.TACKLE]));
   });
 
-  it("goes on without the friend when the main player says so", async () => {
+  it("waits for a friend who has left, and goes on with whoever comes in their place", async () => {
     const host = await start(() => null);
+    const setMode = vi.spyOn(game.scene.ui, "setMode");
     guest!.close();
-    host["isComputerPlaying"] = true;
-    host.beginTurn();
-    expect(host.isPlaying).toBe(false);
-    game.move.select(MoveId.SPLASH);
-    await game.toNextTurn();
-    expect(game.scene.currentBattle.turn).toBe(2);
-    // Whoever comes back takes over again.
-    room.members.get("host")!.onMessage({ t: "ping" }, "guest");
+    await vi.waitFor(() => expect(host.isGuestHere).toBe(false));
     expect(host.isPlaying).toBe(true);
+    game.move.select(MoveId.SPLASH);
+    const turn = game.toNextTurn();
+    const getLabels = () =>
+      setMode.mock.calls.findLast(([mode]) => mode === UiMode.OPTION_SELECT)?.[1].options.map(({ label }) => label);
+    await vi.waitFor(() => expect(getLabels()).toEqual(["Copy link", "Save and quit"]), { timeout: 3000 });
+    expect(game.scene.currentBattle.turn).toBe(1);
+
+    const answer = () => {
+      const ask = guest!.asks[0];
+      if (ask) {
+        guest!.choose(ask, pick(2, ask.moves[2].targets[0]));
+      }
+    };
+    guest = new PvpGuest("ABC234", answer, null, room.openLink);
+    await turn;
+    expect(game.field.getEnemyPokemon()).toHaveUsedMove(MoveId.HARDEN);
   });
 
-  it("keeps a second friend out", async () => {
-    await start(() => null);
+  it("keeps a second friend out until the first one leaves", async () => {
+    const host = await start(() => null);
     room.members.get("host")!.onMessage({ t: "hello", version: 1 }, "somebody");
     expect(room.log.at(-1)).toEqual({ t: "full" });
+    room.members.get("host")!.onMessage({ t: "bye" }, "guest");
+    expect(host.isGuestHere).toBe(false);
+    room.members.get("host")!.onMessage({ t: "hello", version: 1 }, "somebody");
+    expect(host.isGuestHere).toBe(true);
   });
 
   it("passes on battle messages, but not those that only concern the main player", async () => {

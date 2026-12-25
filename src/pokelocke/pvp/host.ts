@@ -11,6 +11,7 @@ import { UiMode } from "#enums/ui-mode";
 import { createBattleView } from "#pokelocke/pvp/battle-view";
 import { didCatch, noteSeenPokemon } from "#pokelocke/pvp/boss-jobs";
 import { commandTurn, createSwitchAsk, createTurnAsk, isLegalChoice } from "#pokelocke/pvp/boss-options";
+import { copyInviteLink } from "#pokelocke/pvp/invite";
 import { JobDesk } from "#pokelocke/pvp/job-desk";
 import { type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
 import {
@@ -25,15 +26,14 @@ import {
 } from "#pokelocke/pvp/protocol";
 import { getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
 import { isWildStep, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
-import { choose } from "#pokelocke/ui/menu";
+import { saveAndQuit } from "#pokelocke/run/save-and-quit";
+import { choose, confirmChoice } from "#pokelocke/ui/menu";
 import i18next from "i18next";
 
 const TICK_MS = 300;
 const PING_MS = 5000;
 /** A friend who has been quiet for this long has lost the connection. */
 export const AWAY_MS = 13_000;
-/** How long the main player waits without being asked whether to go on. */
-const PATIENCE_MS = 15_000;
 
 /** Phases whose messages only concern the main player, or give something away. */
 const PRIVATE_PHASES =
@@ -48,7 +48,6 @@ export interface OpenAsk {
 /** The browser of the main player: it runs the battles, and asks a friend what the opponents do. */
 export class PvpHost {
   public readonly mode: RoomMode = "boss";
-  protected readonly giveUpLabel: string = "Let the computer play";
   private readonly link: PvpLink;
   private readonly timer: number;
   private guest: string | null = null;
@@ -60,14 +59,13 @@ export class PvpHost {
   /** The decisions of this turn by position, made or not. */
   private readonly turn = new Map<number, OpenAsk>();
   private askCount = 0;
-  /** The main player got tired of waiting. This ends as soon as the friend is back. */
-  protected isComputerPlaying = false;
   private readonly desk = new JobDesk(
     message => this.send(message),
-    () => this.isGuestHere,
+    (isDone, describe) => this.waitUntil(isDone, describe),
   );
   /** Whether the main player is reading that they have to wait. */
-  private isWaiting = false;
+  public isWaiting = false;
+  private isClosed = false;
 
   constructor(
     public readonly code: string,
@@ -91,15 +89,16 @@ export class PvpHost {
 
   /** Whether a person decides for the opponents of this battle. */
   public get isPlaying(): boolean {
-    return isTrainerBattle() && !this.isComputerPlaying;
+    return isTrainerBattle();
   }
 
+  /** Nothing that still waits for the friend goes on after this. */
   public close(): void {
+    this.isClosed = true;
     window.clearInterval(this.timer);
-    this.link.close();
-    for (const { resolve } of this.asks) {
-      resolve(null);
-    }
+    this.link.close(
+      this.guest ? { t: "scene", text: "Your friend is taking a break. The run waits for you both." } : undefined,
+    );
     this.asks = [];
   }
 
@@ -112,6 +111,11 @@ export class PvpHost {
   }
 
   private receive(message: PvpMessage, from: string): void {
+    if (message.t === "bye") {
+      this.guest = from === this.guest ? null : this.guest;
+      return;
+    }
+    const wasHere = this.isGuestHere;
     const isNew = from !== this.guest;
     if (isNew) {
       if (this.isGuestHere) {
@@ -121,10 +125,12 @@ export class PvpHost {
       this.guest = from;
     }
     this.lastHeard = Date.now();
-    this.isComputerPlaying = false;
     if (isNew || message.t === "hello") {
       this.send({ t: "welcome", version: PVP_VERSION, mode: this.mode });
       this.resend();
+    }
+    if (!wasHere) {
+      this.desk.restartClock();
     }
     if (message.t === "work") {
       this.desk.receive(message.id, message.work, message.isDone);
@@ -237,10 +243,20 @@ export class PvpHost {
     }
   }
 
-  /** Before a battle begins, the friend has to be done with whatever they are doing. */
-  public finishWork(): Promise<void> {
+  /** Before a battle begins, the friend has to be there, and done with whatever they are doing. */
+  public async finishWork(): Promise<void> {
+    await this.waitForGuest();
     this.tick();
-    return this.desk.waitUntilDone();
+    await this.desk.waitUntilDone();
+  }
+
+  protected async waitForGuest(): Promise<void> {
+    if (!this.isGuestHere) {
+      await this.waitUntil(
+        () => this.isGuestHere,
+        () => "",
+      );
+    }
   }
 
   // #endregion
@@ -323,46 +339,85 @@ export class PvpHost {
       return entry.choice;
     }
 
+    await this.waitUntil(
+      () => isDone,
+      () => "Your friend is thinking...",
+    );
+    return entry.choice;
+  }
+
+  /**
+   * Hold the game until something has happened on the other side.
+   * Nobody ever plays for a friend who is gone: the run waits for them, or for whoever joins instead.
+   * @param describe - What the main player reads while the friend is there
+   */
+  public async waitUntil(isDone: () => boolean, describe: () => string): Promise<void> {
     const { ui } = globalScene;
     this.isWaiting = true;
     await ui.setMode(UiMode.MESSAGE);
-    let since = Date.now();
     let isAsking = false;
     let shown = "";
-    const watch = window.setInterval(() => {
-      if (isAsking) {
-        return;
-      }
-      const { isGuestHere } = this;
-      const text = isGuestHere ? "Your friend is thinking..." : `Waiting for your friend. Room code: ${this.code}`;
-      if (text !== shown) {
-        shown = text;
-        since = Date.now();
-        ui.showText(text, 0);
-      }
-      if (!isGuestHere && Date.now() - since > PATIENCE_MS) {
-        isAsking = true;
-        void choose(`Your friend isn't here. Room code: ${this.code}`, [
-          { label: "Keep waiting", value: false },
-          { label: this.giveUpLabel, value: true },
-        ]).then(isGivingUp => {
-          isAsking = false;
-          shown = "";
-          if (isGivingUp && !isDone) {
-            this.isComputerPlaying = true;
-            for (const open of this.asks) {
-              this.settle(open, null);
-            }
+    await new Promise<void>(resolve => {
+      const watch = window.setInterval(() => {
+        if (this.isClosed) {
+          // The run was left. Going on would only disturb whatever comes next.
+          window.clearInterval(watch);
+          return;
+        }
+        if (isDone()) {
+          window.clearInterval(watch);
+          resolve();
+          return;
+        }
+        if (isAsking) {
+          if (this.isGuestHere && ui.getMode() === UiMode.OPTION_SELECT && !ui.isTransitioning()) {
+            isAsking = false;
+            shown = "";
+            void ui.setMode(UiMode.MESSAGE);
           }
-        });
-      }
-    }, 200);
-    const choice = await entry.choice;
-    window.clearInterval(watch);
+          return;
+        }
+        if (ui.getMode() !== UiMode.MESSAGE || ui.isTransitioning()) {
+          // The main player has opened the menu.
+          shown = "";
+          return;
+        }
+        if (!this.isGuestHere) {
+          isAsking = true;
+          void this.offerBreak().then(() => (isAsking = false));
+          return;
+        }
+        const text = describe();
+        if (text !== shown) {
+          shown = text;
+          ui.showText(text, 0);
+        }
+      }, 100);
+    });
     await ui.setMode(UiMode.MESSAGE);
     ui.clearText();
     this.isWaiting = false;
-    return choice;
+  }
+
+  /** The friend is gone. The main player can wait for them, or take a break as well. */
+  private async offerBreak(): Promise<void> {
+    const isSaved = !!globalScene.pokelocke;
+    const isLeaving = await choose(`Your friend isn't here. The run waits for them. Room code: ${this.code}`, [
+      { label: "Copy link", value: false },
+      { label: isSaved ? "Save and quit" : "Back to the title", value: true },
+    ]);
+    if (this.isClosed) {
+      return;
+    }
+    if (!isLeaving) {
+      await copyInviteLink(this.code);
+    } else if (
+      globalScene.currentBattle?.turn <= 1
+      || !isInPokelockeBattle()
+      || (await confirmChoice("This battle will start over when you come back. Quit?", "Quit", "Stay"))
+    ) {
+      saveAndQuit();
+    }
   }
 
   // #endregion

@@ -846,21 +846,18 @@ export function openPartnerTown(session: PokelockeSessionData): void {
 export function openPartnerKit(session: PokelockeSessionData): void {
   const host = getCoopHost();
   town?.close();
-  town =
-    session.coop && host?.isGuestHere && PartnerTown.isKitUseful(session) ? new PartnerTown(session, host, true) : null;
+  town = session.coop && host && PartnerTown.isKitUseful(session) ? new PartnerTown(session, host, true) : null;
 }
 
-/** Wait until the friend is ready to go on. Whoever runs the game can leave without them after a while. */
+/** Wait until the friend is ready to go on. If they are there, whoever runs the game can hurry them after a while. */
 export async function waitForPartner(): Promise<void> {
-  const { ui } = globalScene;
   while (isPartnerBusy()) {
-    await ui.setMode(UiMode.MESSAGE);
-    ui.showText("Your friend is still getting ready...", 0);
     const end = Date.now() + PATIENCE_MS;
-    while (isPartnerBusy() && Date.now() < end) {
-      await new Promise(resolve => window.setTimeout(resolve, 100));
-    }
-    ui.clearText();
+    const host = getCoopHost()!;
+    await host.waitUntil(
+      () => !isPartnerBusy() || (host.isGuestHere && Date.now() > end),
+      () => "Your friend is still getting ready...",
+    );
     if (
       isPartnerBusy()
       && (await confirmChoice("Your friend is not ready yet. Go on anyway?", "Go on", "Wait for them"))
@@ -895,7 +892,7 @@ export function closePartnerTown(): void {
   town = null;
 }
 
-/** Whether the friend is here, but has not said that they are ready to leave. */
+/** Whether the friend has not said yet that they are ready to leave. */
 export function isPartnerBusy(): boolean {
-  return !!town?.isOpen && !!getCoopHost()?.isGuestHere && !town.session.coop?.isPartnerReady;
+  return !!town?.isOpen && !!getCoopHost() && !town.session.coop?.isPartnerReady;
 }

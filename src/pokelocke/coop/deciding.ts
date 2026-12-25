@@ -26,9 +26,9 @@ interface Asked {
 /** What happens if two friends never agree: a coin decides, or they go for the last option, which is the way out. */
 type Stalemate = "coin" | "wayOut";
 
-/** Whether a friend is here to have a say. */
-function isFriendHere(): boolean {
-  return !!globalScene.pokelocke?.coop && !!getCoopHost()?.isGuestHere;
+/** Whether a friend has a say. If they are away, everything waits for them. */
+function hasFriend(): boolean {
+  return !!globalScene.pokelocke?.coop && !!getCoopHost();
 }
 
 export function toPicks(options: readonly Answer[]): EncounterOption<number>[] {
@@ -39,7 +39,7 @@ export function toAnswers(options: readonly EncounterOption<unknown>[]): Answer[
   return options.map(({ value: _, ...answer }) => answer);
 }
 
-/** Ask both players at the same time. The friend's answer is `null` if they are not there. */
+/** Ask both players at the same time. The friend's answer is `null` if there is none. */
 export async function askBoth(
   screen: EncounterScreen,
   own: Asked,
@@ -102,14 +102,14 @@ export async function decide<T>(
   options: readonly EncounterOption<T>[],
   stalemate: Stalemate = "coin",
 ): Promise<T> {
-  return isFriendHere()
+  return hasFriend()
     ? options[await agree(screen, message, toAnswers(options), stalemate)].value
     : screen.pick(message, options);
 }
 
 /** Let the friend read what was said since the last question. Nobody waits for them to finish. */
 export function tellFriend(screen: EncounterScreen): void {
-  const said = isFriendHere() ? screen.takeSaid() : [];
+  const said = hasFriend() ? screen.takeSaid() : [];
   const text = said.pop();
   if (text) {
     const { speaker, spriteKeys: sprites } = screen;
@@ -119,7 +119,7 @@ export function tellFriend(screen: EncounterScreen): void {
 
 /**
  * Let whoever a Pokemon belongs to pick something.
- * @param ifAway - What happens if the friend leaves before they answer. By default, the other player picks for them
+ * @param ifAway - What happens without a friend. By default, the other player picks for them
  */
 export async function decideAsOwner<T>(
   screen: EncounterScreen,
@@ -131,7 +131,7 @@ export async function decideAsOwner<T>(
   if (!isFriends) {
     return screen.pick(message, options);
   }
-  if (!isFriendHere()) {
+  if (!hasFriend()) {
     return ifAway();
   }
   const { speaker, spriteKeys: sprites } = screen;

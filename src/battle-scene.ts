@@ -115,6 +115,7 @@ import {
   createPlannedTrainer,
   getCurrentPokelockeBattle,
   getPlannedEnemyLevels,
+  isPlannedDouble,
 } from "#pokelocke/run/battle-setup";
 import { consumeNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
@@ -1447,6 +1448,12 @@ export class BattleScene extends SceneBase {
         fixedDouble = false;
         break;
     }
+    // Neither the trainer nor the number of opponents tells whether two friends are fighting side by side.
+    const plannedBattle =
+      isCoop(this.pokelocke) && !this.pokelocke?.progress.inPrep ? getCurrentPokelockeBattle() : null;
+    if (plannedBattle) {
+      fixedDouble = isPlannedDouble(this.pokelocke!, plannedBattle);
+    }
 
     return {
       battleType,
@@ -1545,7 +1552,7 @@ export class BattleScene extends SceneBase {
 
     resolved.waveIndex = battlePlan.waveIndex;
     const { opponent } = battlePlan.step;
-    resolved.double = !!opponent?.isPair || (isCoop(this.pokelocke) && !battlePlan.step.duel);
+    resolved.double = isPlannedDouble(this.pokelocke, battlePlan);
     resolved.battleType = opponent ? BattleType.TRAINER : BattleType.WILD;
     if (opponent) {
       if (resolved.double) {

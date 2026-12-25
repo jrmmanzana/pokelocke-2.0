@@ -353,6 +353,8 @@ export type GuestMessage =
   | { t: "work"; id: string; work: BossWork; isDone: boolean }
   /** All the moves that somebody on a team should know from now on */
   | { t: "moves"; team: BossTeam; speciesId: SpeciesId; moves: MoveId[] }
+  /** The friend has left on purpose. */
+  | { t: "bye" }
   | { t: "ping" };
 
 export type PvpMessage = HostMessage | GuestMessage;

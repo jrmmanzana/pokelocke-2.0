@@ -8,6 +8,8 @@ import { GameDataType } from "#enums/game-data-type";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import { isPractice } from "#pokelocke/practice";
+import { getRoomStatus } from "#pokelocke/pvp/room-status";
+import { saveAndQuit } from "#pokelocke/run/save-and-quit";
 import type { OptionSelectConfig } from "#ui/abstract-option-select-ui-handler";
 import type { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
 import { BgmBar } from "#ui/bgm-bar";
@@ -62,6 +64,8 @@ export class MenuUiHandler extends MessageUiHandler {
   // Windows for the default message box and the message box for testing dialogue
   private menuMessageBox: Phaser.GameObjects.NineSlice;
   private dialogueMessageBox: Phaser.GameObjects.NineSlice;
+
+  private roomPanel: Phaser.GameObjects.Container | null = null;
 
   protected scale = 0.1666666667;
 
@@ -139,6 +143,7 @@ export class MenuUiHandler extends MessageUiHandler {
     this.menuContainer.add(this.menuBg);
 
     this.menuContainer.add(this.optionSelectText);
+    this.showRoom();
 
     ui.add(this.menuContainer);
 
@@ -378,6 +383,27 @@ export class MenuUiHandler extends MessageUiHandler {
     this.setCursor(0);
   }
 
+  /** Tell the player which room they are in, so that a friend can always join them. */
+  private showRoom(): void {
+    this.roomPanel?.destroy();
+    this.roomPanel = null;
+    const room = getRoomStatus();
+    if (!room) {
+      return;
+    }
+    const lines = [
+      `${room.label} room`,
+      room.code,
+      room.isFriendHere ? "Your friend is here." : "Your friend is away.",
+    ];
+    const sizes = [72, 120, 60];
+    const texts = lines.map((line, index) =>
+      addTextObject(60, [11, 26, 42][index], line, TextStyle.WINDOW, { fontSize: `${sizes[index]}px` }).setOrigin(0.5),
+    );
+    this.roomPanel = globalScene.add.container(4, 60, [addWindow(0, 0, 120, 52), ...texts]);
+    this.menuContainer.add(this.roomPanel);
+  }
+
   show(args: any[]): boolean {
     this.render();
     super.show(args);
@@ -489,18 +515,7 @@ export class MenuUiHandler extends MessageUiHandler {
           break;
         case MenuOptions.SAVE_AND_QUIT: {
           success = true;
-          const doSaveQuit = () => {
-            ui.setMode(UiMode.LOADING, {
-              buttonActions: [],
-              fadeOut: () =>
-                globalScene.gameData.saveAll(true, true, true, true).then(() => {
-                  if (isPractice()) {
-                    return window.location.reload();
-                  }
-                  globalScene.reset(true);
-                }),
-            });
-          };
+          const doSaveQuit = () => saveAndQuit(isPractice());
           if (globalScene.currentBattle.turn > 1) {
             ui.showText(i18next.t("menuUiHandler:losingProgressionWarning"), null, () => {
               if (!this.active) {

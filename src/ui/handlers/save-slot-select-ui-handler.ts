@@ -7,6 +7,7 @@ import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 // biome-ignore lint/performance/noNamespaceImport: See `src/system/game-data.ts`
 import * as Modifier from "#modifiers/modifier";
+import { getRunMode, RUN_MODE_LABELS, type RunMode } from "#pokelocke/run/run-mode";
 import type { PokemonData } from "#system/pokemon-data";
 import type { SessionSaveData } from "#types/save-data";
 import type { OptionSelectConfig } from "#ui/abstract-option-select-ui-handler";
@@ -20,6 +21,7 @@ import i18next from "i18next";
 
 const SESSION_SLOTS_COUNT = 5;
 const SLOTS_ON_SCREEN = 2;
+const TAG_COLORS: Readonly<Record<RunMode, number>> = { solo: 0x3878b0, coop: 0x2c8850, boss: 0xb03028 };
 
 export enum SaveSlotUiMode {
   LOAD,
@@ -37,6 +39,8 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
 
   private uiMode: SaveSlotUiMode;
   private saveSlotSelectCallback: SaveSlotSelectCallback | null;
+  /** The kind of runs that can be loaded; default all of them. */
+  private kind: "solo" | "multiplayer" | undefined;
   protected manageDataConfig: OptionSelectConfig;
 
   private scrollCursor = 0;
@@ -95,6 +99,7 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
 
     this.uiMode = args[0] as SaveSlotUiMode;
     this.saveSlotSelectCallback = args[1] as SaveSlotSelectCallback;
+    this.kind = args[2];
 
     this.saveSlotSelectContainer.setVisible(true);
     this.populateSessionSlots();
@@ -110,6 +115,7 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
 
     let success = false;
     let error = false;
+    ui.showText("", 0);
 
     if (button === Button.ACTION || button === Button.CANCEL) {
       const originalCallback = this.saveSlotSelectCallback;
@@ -117,6 +123,10 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
         const cursor = this.cursor + this.scrollCursor;
         const sessionSlot = this.sessionSlots[cursor];
         if (this.uiMode === SaveSlotUiMode.LOAD && !sessionSlot.hasData) {
+          error = true;
+        } else if (sessionSlot.isOtherKind) {
+          const other = this.kind === "solo" ? "Multiplayer" : "Solo";
+          ui.showText(`Go back and pick ${other} for this run.`, 0);
           error = true;
         } else {
           switch (this.uiMode) {
@@ -338,7 +348,7 @@ export class SaveSlotSelectUiHandler extends MessageUiHandler {
 
   populateSessionSlots() {
     for (let s = 0; s < SESSION_SLOTS_COUNT; s++) {
-      const sessionSlot = new SessionSlot(s);
+      const sessionSlot = new SessionSlot(s, this.kind);
       globalScene.add.existing(sessionSlot);
       this.sessionSlotsContainer.add(sessionSlot);
       this.sessionSlots.push(sessionSlot);
@@ -500,8 +510,13 @@ class SessionSlot extends Phaser.GameObjects.Container {
   private slotWindow: Phaser.GameObjects.NineSlice;
   private loadingLabel: Phaser.GameObjects.Text;
   public saveData: SessionSaveData;
+  /** Whether this is not one of the runs that the player is looking for. */
+  public isOtherKind = false;
 
-  constructor(slotId: number) {
+  constructor(
+    slotId: number,
+    private readonly kind?: "solo" | "multiplayer",
+  ) {
     super(globalScene, 0, slotId * 76);
 
     this.slotId = slotId;
@@ -579,10 +594,21 @@ class SessionSlot extends Phaser.GameObjects.Container {
       this.add(nameLabel);
     }
 
+    const mode = getRunMode(data.pokelocke);
+    this.setAlpha(this.isOtherKind ? 0.45 : 1);
+    const modeName = data.pokelocke
+      ? RUN_MODE_LABELS[mode]
+      : GameMode.getModeName(data.gameMode) || i18next.t("gameMode:unknown");
+    if (data.pokelocke) {
+      const tag = addTextObject(268, 11, RUN_MODE_LABELS[mode].toUpperCase(), TextStyle.MESSAGE, { fontSize: "60px" });
+      const plate = globalScene.add.rectangle(268, 11, 52, 12, TAG_COLORS[mode]).setStrokeStyle(1, 0xffffff);
+      this.add([plate, tag.setOrigin(0.5)]);
+    }
+
     const gameModeLabel = addTextObject(
       8,
       19,
-      `${GameMode.getModeName(data.gameMode) || i18next.t("gameMode:unknown")} - ${i18next.t("saveSlotSelectUiHandler:wave")} ${data.waveIndex}`,
+      `${modeName} - ${i18next.t("saveSlotSelectUiHandler:wave")} ${data.waveIndex}`,
       TextStyle.WINDOW,
     );
     this.add(gameModeLabel);
@@ -655,6 +681,8 @@ class SessionSlot extends Phaser.GameObjects.Container {
             return;
           }
           this.saveData = sessionData;
+          const isSolo = getRunMode(sessionData.pokelocke) === "solo";
+          this.isOtherKind = this.kind !== undefined && (this.kind === "solo") !== isSolo;
           this.setupWithData(sessionData);
           resolve(true);
         })

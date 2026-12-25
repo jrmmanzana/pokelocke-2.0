@@ -124,13 +124,13 @@ async function makeOffer(session: PokelockeSessionData): Promise<void> {
   if (!(await confirmChoice(`Offer ${describeOffer(session, offer)}?`))) {
     return;
   }
-  if (!getPvpHost()?.isGuestHere) {
-    // Whoever is away cannot answer, and is looked after by this player.
+  const host = getPvpHost();
+  if (!host) {
     await carryOut(session, offer);
   } else if (session.coop!.offer) {
     await say("Your friend has just made you an offer. Look at that first.");
   } else {
     session.coop!.offer = offer;
-    await say("Your friend can see your offer now.");
+    await say(host.isGuestHere ? "Your friend can see your offer now." : "Your friend will see it when they are back.");
   }
 }

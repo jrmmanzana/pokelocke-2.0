@@ -5,6 +5,7 @@ import { getBiomeKey } from "#field/arena";
 import { visitFriend } from "#pokelocke/coop/friend-visit";
 import { isPartners } from "#pokelocke/coop/owners";
 import { closePartnerTown, isPartnerBusy, openPartnerTown, startPartnerEvolutions } from "#pokelocke/coop/partner-town";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { getPokelockeDeathBoxMessage } from "#pokelocke/run/death-box";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -132,6 +133,11 @@ export class PokelockeTownPhase extends Phase {
   }
 
   private async confirmDeparture(): Promise<boolean> {
+    const host = getPvpHost();
+    if (isPartnerBusy() && !host?.isGuestHere) {
+      await say(`Your friend isn't here, and the run waits for them. Room code: ${host?.code}`);
+      return false;
+    }
     if (
       isPartnerBusy()
       && !(await confirmChoice("Your friend is not ready yet. Head out anyway?", "Head out", "Wait for them"))
