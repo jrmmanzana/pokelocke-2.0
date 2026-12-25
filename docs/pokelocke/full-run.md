@@ -260,7 +260,7 @@ Candy on arrival. The switches are part of the permanent save, so they hold for 
   source: a trainer, a boss, a Pokemart or a mall. Before badge 2 no prize is rare, which keeps Choice items and the like
   out of the early game. Shops roll their held items for every town.
 - Battle powers (`rules/battle-powers.ts`): the Mega Bracelet, Dynamax Band, Tera Orb and Z-Ring. Every run gets one with
-  badge 4 and half of the runs a second one with badge 7. Mega and Gigantamax only come up if the party or the box can
+  badge 4 and a second one with badge 7, and 15% of runs a third one with badge 8. Mega and Gigantamax only come up if the party or the box can
   use them right away, and are then three times as likely as the other two. Each works once per battle, and forms last
   until it ends.
 - Every power also needs an item (`items/power-items.ts`): the Mega Stone of the Pokemon, Max Mushrooms, the Z-Crystal of

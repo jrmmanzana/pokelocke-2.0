@@ -10,7 +10,7 @@ import { Nature } from "#enums/nature";
 import { EFFECTIVE_STATS, type EffectiveStat, Stat } from "#enums/stat";
 import type { PlayerPokemon } from "#field/pokemon";
 import { getImpression, isHelpless } from "#pokelocke/encounters/first-pokemon";
-import { offerPokemon, PROFESSOR_SPRITE } from "#pokelocke/encounters/helpers";
+import { offerPokemon } from "#pokelocke/encounters/helpers";
 import {
   FAREWELLS,
   FIRST_IMPRESSIONS,
@@ -23,6 +23,7 @@ import {
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { waitForFade } from "#pokelocke/ui/menu";
+import { PROFESSOR_SPRITE } from "#pokelocke/ui/professor-picture";
 
 const FADE = 300;
 

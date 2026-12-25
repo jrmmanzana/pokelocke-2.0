@@ -14,6 +14,7 @@ import { healParty } from "#pokelocke/town/pokemon-center";
 import { formatPrice } from "#pokelocke/ui/format";
 import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
+import { createProfessorPicture, PROFESSOR_BASE, PROFESSOR_SPRITE } from "#pokelocke/ui/professor-picture";
 import { DARK, PokelockeScreen } from "#pokelocke/ui/screen";
 import { TeamColumn } from "#pokelocke/ui/team-column";
 import { addWindow } from "#ui/ui-theme";
@@ -117,7 +118,9 @@ export class EncounterScreen extends PokelockeScreen<number> {
 
   /** @param spriteKeys - Names of the trainer sprites, two at most */
   public static async open(speaker: string, ...spriteKeys: readonly string[]): Promise<EncounterScreen> {
-    const missing = spriteKeys.filter(key => !globalScene.textures.exists(key));
+    const missing = spriteKeys
+      .map(key => (key === PROFESSOR_SPRITE ? PROFESSOR_BASE : key))
+      .filter(key => !globalScene.textures.exists(key));
     if (missing.length > 0) {
       await new Promise<void>(resolve => {
         for (const key of missing) {
@@ -128,6 +131,9 @@ export class EncounterScreen extends PokelockeScreen<number> {
           globalScene.load.start();
         }
       });
+    }
+    if (spriteKeys.includes(PROFESSOR_SPRITE)) {
+      createProfessorPicture();
     }
     const screen = new EncounterScreen(speaker, spriteKeys);
     screen.root.add(screen.layer);

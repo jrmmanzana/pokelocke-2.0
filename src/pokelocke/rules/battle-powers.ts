@@ -24,7 +24,7 @@ export interface BattlePower {
   command: Command.TERA | Command.MEGA | Command.DYNAMAX | Command.Z_MOVE;
 }
 
-/** The special mechanics of the generations. A run gives one or two of them, and each works once per battle. */
+/** The special mechanics of the generations. A run gives two of them, rarely three, and each works once per battle. */
 export const BATTLE_POWERS: Readonly<Record<BattlePowerId, BattlePower>> = {
   mega: {
     label: "Mega Bracelet",
@@ -59,9 +59,10 @@ export const BATTLE_POWERS: Readonly<Record<BattlePowerId, BattlePower>> = {
 
 /** The first power comes with this badge, right before leaders start to Terastallize. */
 const FIRST_POWER_BADGES = 4;
-/** With this badge, some runs get a second one. */
 const SECOND_POWER_BADGES = 7;
-const SECOND_POWER_CHANCE = 50;
+/** With the last badge, a few runs get a third one for the league. */
+const THIRD_POWER_BADGES = 8;
+const THIRD_POWER_CHANCE = 15;
 
 /** Mega Evolution and Gigantamax only come up for players who can use them right away, and are then the likeliest. */
 const FORM_WEIGHT = 3;
@@ -91,11 +92,18 @@ export function getBattlePowerWeights(
 export function grantBattlePowers(session: PokelockeSessionData, team: readonly SpeciesId[]): BattlePowerId[] {
   session.battlePowers ??= [];
   const { badges, battlePowers, runSeed } = session;
-  const hasSecond = new SeededPicker(`${runSeed}-second-power`).nextInt(100) < SECOND_POWER_CHANCE;
-  const earned = Number(badges >= FIRST_POWER_BADGES) + Number(badges >= SECOND_POWER_BADGES && hasSecond);
+  const hasThird = new SeededPicker(`${runSeed}-third-power`).nextInt(100) < THIRD_POWER_CHANCE;
+  const earned =
+    Number(badges >= FIRST_POWER_BADGES)
+    + Number(badges >= SECOND_POWER_BADGES)
+    + Number(badges >= THIRD_POWER_BADGES && hasThird);
   const granted: BattlePowerId[] = [];
   while (battlePowers.length < earned) {
     const weights = getBattlePowerWeights(battlePowers, team);
+    if (weights.length === 0) {
+      // What is left needs a form that nobody has. It comes once somebody does.
+      break;
+    }
     const picker = new SeededPicker(`${runSeed}-power-${battlePowers.length}`);
     const power = picker.pick(weights.flatMap(([id, weight]) => new Array<BattlePowerId>(weight).fill(id)));
     battlePowers.push(power);

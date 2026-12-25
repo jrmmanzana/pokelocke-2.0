@@ -22,15 +22,27 @@ function getPowers(runSeed: string, badges: number, team: SpeciesId[]) {
 }
 
 describe("Pokelocke battle powers", () => {
-  it("come halfway through every run, and twice in about half of them", () => {
+  it("come twice in every run, and a third time in a few", () => {
     const team = [SpeciesId.CHARIZARD];
     expect(SEEDS.every(seed => getPowers(seed, 3, team).length === 0)).toBe(true);
     expect(SEEDS.every(seed => getPowers(seed, 4, team).length === 1)).toBe(true);
     const late = SEEDS.map(seed => getPowers(seed, 8, team));
-    expect(late.every(powers => powers.length > 0 && new Set(powers).size === powers.length)).toBe(true);
-    const share = late.filter(({ length }) => length === 2).length / SEEDS.length;
-    expect(share).toBeGreaterThan(0.4);
-    expect(share).toBeLessThan(0.6);
+    expect(SEEDS.every(seed => getPowers(seed, 7, team).length === 2)).toBe(true);
+    expect(late.every(powers => powers.length >= 2 && new Set(powers).size === powers.length)).toBe(true);
+    const share = late.filter(({ length }) => length === 3).length / SEEDS.length;
+    expect(share).toBeGreaterThan(0.1);
+    expect(share).toBeLessThan(0.2);
+  });
+
+  it("catch up in a run that was saved when not everybody got two", () => {
+    const session = { ...run, badges: 7, battlePowers: ["tera"] as BattlePowerId[] };
+    grantBattlePowers(session, [SpeciesId.BIDOOF]);
+    expect(session.battlePowers).toEqual(["tera", "zmove"]);
+  });
+
+  it("wait with the third if nobody can use what is left", () => {
+    const third = SEEDS.filter(seed => getPowers(seed, 8, [SpeciesId.CHARIZARD]).length === 3);
+    expect(third.every(seed => getPowers(seed, 8, [SpeciesId.BIDOOF]).length === 2)).toBe(true);
   });
 
   it("are only handed out once", () => {

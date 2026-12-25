@@ -94,8 +94,12 @@ export class CommandUiHandler extends UiHandler {
       this.buttons.get(command)?.setVisible(powers.includes(command));
     }
     powers.forEach((command, index) => {
-      // One button is centred, two share the space.
-      this.buttons.get(command)?.setY(powers.length === 1 ? ROW_HEIGHT / 2 : index * ROW_HEIGHT);
+      // One button is centred, two share the space, and three have to be flatter.
+      const isTight = powers.length > 2;
+      this.buttons
+        .get(command)
+        ?.resize(isTight ? 14 : 21)
+        .setY(powers.length === 1 ? ROW_HEIGHT / 2 : index * (isTight ? 15 : ROW_HEIGHT));
     });
 
     const teraType = commandPhase.getPokemon().getTeraType();
@@ -176,15 +180,15 @@ export class CommandUiHandler extends UiHandler {
         case Button.UP:
           if (cursor === Command.POKEMON || cursor === Command.RUN) {
             success = this.setCursor(cursor - 2);
-          } else if (cursor >= Command.TERA && cursor === this.getPowers()[1]) {
-            success = this.setCursor(this.getPowers()[0]);
+          } else if (cursor >= Command.TERA && this.getPowers().indexOf(cursor) > 0) {
+            success = this.setCursor(this.getPowers()[this.getPowers().indexOf(cursor) - 1]);
           }
           break;
         case Button.DOWN:
           if (cursor === Command.FIGHT || cursor === Command.BALL) {
             success = this.setCursor(cursor + 2);
-          } else if (cursor >= Command.TERA && this.getPowers().length > 1 && cursor === this.getPowers()[0]) {
-            success = this.setCursor(this.getPowers()[1]);
+          } else if (cursor >= Command.TERA && cursor !== this.getPowers().at(-1)) {
+            success = this.setCursor(this.getPowers()[this.getPowers().indexOf(cursor) + 1]);
           }
           break;
         case Button.LEFT:

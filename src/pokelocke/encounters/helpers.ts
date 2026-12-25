@@ -24,13 +24,13 @@ import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { getTypeName } from "#pokelocke/ui/menu";
+import { PROFESSOR_SPRITE } from "#pokelocke/ui/professor-picture";
 import { withScreen } from "#pokelocke/ui/scene-change";
 import { trainerConfigs } from "#trainers/trainer-config";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 /** With this many living Pokemon or fewer, the player gets one more. */
 const FEW_POKEMON = 3;
-export const PROFESSOR_SPRITE = "scientist_m";
 
 /**
  * Let the player pick one of three Pokemon.
