@@ -8,7 +8,7 @@ import { globalScene } from "#app/global-scene";
 import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import type { Connection } from "#pokelocke/pvp/link";
-import { getRoomStatus } from "#pokelocke/pvp/room-status";
+import { getRoomStatus, type RoomStatus } from "#pokelocke/pvp/room-status";
 import { TownScreen } from "#pokelocke/ui/town-screen";
 import type { PokelockeScreenUiHandler } from "#ui/pokelocke-screen-ui-handler";
 import { addTextObject } from "#ui/text";
@@ -58,7 +58,7 @@ function refresh(): void {
   if (key !== shown || (badge && !badge.scene)) {
     shown = key;
     badge?.destroy();
-    badge = status ? createBadge(status.connection, status.code, isInTown) : home ? createPanel(home) : null;
+    badge = status ? createBadge(status, isInTown) : home ? createPanel(home) : null;
     if (badge) {
       ui.add(badge);
     }
@@ -68,9 +68,20 @@ function refresh(): void {
   }
 }
 
+function getLook({ connection, watchers }: RoomStatus): { color: number; text: string } {
+  if (watchers === undefined || connection === "offline") {
+    return LOOKS[connection];
+  }
+  // It is fine if nobody is there, so there is no need for alarm.
+  return watchers > 0
+    ? { color: 0x2c8850, text: `${watchers} watching` }
+    : { color: 0x485070, text: "Nobody watching" };
+}
+
 /** A small sign at the top of the screen. */
-function createBadge(connection: Connection, code: string, isInTown: boolean): Phaser.GameObjects.Container {
-  const { color, text } = LOOKS[connection];
+function createBadge(status: RoomStatus, isInTown: boolean): Phaser.GameObjects.Container {
+  const { connection, code } = status;
+  const { color, text } = getLook(status);
   const label = addTextObject(
     0,
     4.5,

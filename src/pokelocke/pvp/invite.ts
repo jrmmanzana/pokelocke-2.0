@@ -15,13 +15,16 @@ export function getInviteLink(code: string): string {
   return url.toString();
 }
 
-/** @returns Whether it worked. If not, the player has been told what to do instead */
-export async function copyInviteLink(code: string): Promise<boolean> {
+/**
+ * @param isExplained - Whether to tell the player what to do instead if it does not work
+ * @returns Whether it worked
+ */
+export async function copyInviteLink(code: string, isExplained = true): Promise<boolean> {
   const isCopied = await navigator.clipboard.writeText(getInviteLink(code)).then(
     () => true,
     () => false,
   );
-  if (!isCopied) {
+  if (!isCopied && isExplained) {
     await say(`Your friend can join with the code ${code}.`);
   }
   return isCopied;

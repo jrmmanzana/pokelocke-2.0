@@ -9,6 +9,7 @@ import { TextStyle } from "#enums/text-style";
 import { UiMode } from "#enums/ui-mode";
 import { isPractice } from "#pokelocke/practice";
 import { getRoomStatus } from "#pokelocke/pvp/room-status";
+import { canBeWatched, getWatchHost, letFriendsWatch, stopWatching } from "#pokelocke/pvp/watching";
 import { saveAndQuit } from "#pokelocke/run/save-and-quit";
 import type { OptionSelectConfig } from "#ui/abstract-option-select-ui-handler";
 import type { AwaitableUiHandler } from "#ui/awaitable-ui-handler";
@@ -29,6 +30,7 @@ enum MenuOptions {
   STATS,
   MANAGE_DATA,
   SOURCE_CODE,
+  SPECTATORS,
   SAVE_AND_QUIT,
   LOG_OUT,
 }
@@ -37,9 +39,14 @@ enum MenuOptions {
 const SOURCE_CODE_URL = "https://github.com/jrmmanzana/pokelocke-2.0/tree/feat/pokelocke-mvp";
 
 function getMenuLabel(option: MenuOptions): string {
-  return option === MenuOptions.SOURCE_CODE
-    ? "Source code"
-    : i18next.t(`menuUiHandler:${toCamelCase(MenuOptions[option])}`);
+  switch (option) {
+    case MenuOptions.SOURCE_CODE:
+      return "Source code";
+    case MenuOptions.SPECTATORS:
+      return "Let friends watch";
+    default:
+      return i18next.t(`menuUiHandler:${toCamelCase(MenuOptions[option])}`);
+  }
 }
 
 export class MenuUiHandler extends MessageUiHandler {
@@ -115,9 +122,17 @@ export class MenuUiHandler extends MessageUiHandler {
 
   render() {
     const ui = this.getUi();
+    // These are made anew each time, and what was there before would show through. Only the prompt is used again.
+    if (this.prompt) {
+      this.menuMessageBoxContainer?.remove(this.prompt);
+    }
+    for (const old of [this.menuBg, this.optionSelectText, this.menuMessageBoxContainer]) {
+      old?.destroy();
+    }
     this.excludedMenus = () => [
       { condition: bypassLogin, options: [MenuOptions.LOG_OUT] },
       { condition: !globalScene.currentBattle, options: [MenuOptions.SAVE_AND_QUIT] },
+      { condition: !(isDev || isApp) || !canBeWatched(), options: [MenuOptions.SPECTATORS] },
     ];
 
     this.menuOptions = getEnumValues(MenuOptions).filter(m => {
@@ -392,13 +407,49 @@ export class MenuUiHandler extends MessageUiHandler {
       return;
     }
     // Whether the friend is connected can change while this is open, and is always at the top of the screen.
-    const lines = [`${room.label} room`, room.code, "Your friend can join with this code."];
+    const invitation =
+      room.watchers === undefined ? "Your friend can join with this code." : "Friends can watch with this code.";
+    const lines = [`${room.label} room`, room.code, invitation];
     const sizes = [72, 120, 44];
     const texts = lines.map((line, index) =>
       addTextObject(60, [11, 26, 42][index], line, TextStyle.WINDOW, { fontSize: `${sizes[index]}px` }).setOrigin(0.5),
     );
     this.roomPanel = globalScene.add.container(4, 60, [addWindow(0, 0, 120, 52), ...texts]);
     this.menuContainer.add(this.roomPanel);
+  }
+
+  /** Open a room for them, if there is none yet, and show how to get there. */
+  private async inviteSpectators(): Promise<void> {
+    const text = await letFriendsWatch();
+    if (this.active) {
+      this.showRoom();
+      this.showText(text, 0);
+    }
+  }
+
+  private openSpectators(): void {
+    const ui = this.getUi();
+    const createOption = (label: string, action?: () => void) => ({
+      label,
+      handler: () => {
+        ui.revertMode();
+        action?.();
+        return true;
+      },
+      keepOpen: true,
+    });
+    ui.setOverlayMode(UiMode.MENU_OPTION_SELECT, {
+      xOffset: 98,
+      options: [
+        createOption("Copy link", () => void this.inviteSpectators()),
+        createOption("Stop sharing", () => {
+          stopWatching();
+          this.showRoom();
+          this.showText("Nobody can watch anymore.", 0);
+        }),
+        createOption(i18next.t("menuUiHandler:cancel")),
+      ],
+    });
   }
 
   show(args: any[]): boolean {
@@ -451,6 +502,14 @@ export class MenuUiHandler extends MessageUiHandler {
           break;
         case MenuOptions.SOURCE_CODE:
           window.open(SOURCE_CODE_URL, "_blank", "noopener");
+          success = true;
+          break;
+        case MenuOptions.SPECTATORS:
+          if (getWatchHost()) {
+            this.openSpectators();
+          } else {
+            void this.inviteSpectators();
+          }
           success = true;
           break;
         case MenuOptions.MANAGE_DATA:

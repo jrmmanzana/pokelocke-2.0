@@ -309,7 +309,13 @@ export class BossScreen extends OfficeScreen {
     const mustPick = ask?.moves.length === 0;
     this.panel(4, 4, 312, 125, 0x202438, 0x101018).setAlpha(0.95);
     const title =
-      isLooking || !ask ? "Your team" : mustPick ? "Who comes in?" : `Who comes in for ${view.own[ask.slot].name}?`;
+      isLooking || !ask
+        ? this.guest.mode === "watch"
+          ? "Your friend's team"
+          : "Your team"
+        : mustPick
+          ? "Who comes in?"
+          : `Who comes in for ${view.own[ask.slot].name}?`;
     this.text(10, 6, title, 60, TextStyle.MESSAGE);
     view.own.forEach((pokemon, index) => {
       const x = 8 + (index % 2) * (CARD.width + 4);

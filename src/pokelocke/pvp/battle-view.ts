@@ -45,6 +45,12 @@ export function createCoopView(allyPlan: string): BattleView {
   };
 }
 
+/** The battle for those who watch the player, and see what the player sees. */
+export function createWatchView(): BattleView {
+  const view = createCoopView("");
+  return { ...view, own: view.own.map(pokemon => ({ ...pokemon, isAllys: false })) };
+}
+
 function createSceneView(): Omit<BattleView, "foes" | "own"> {
   const { currentBattle, arena } = globalScene;
   return {

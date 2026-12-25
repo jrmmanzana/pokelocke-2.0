@@ -22,7 +22,7 @@ import {
   type HostMessage,
   PVP_VERSION,
   type PvpMessage,
-  type RoomMode,
+  type RoomKind,
 } from "#pokelocke/pvp/protocol";
 import { getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
 import { isWildStep, peekPreviousPokelockeBattle } from "#pokelocke/run/run-progress";
@@ -47,8 +47,8 @@ export interface OpenAsk {
 
 /** The browser of the main player: it runs the battles, and asks a friend what the opponents do. */
 export class PvpHost {
-  public readonly mode: RoomMode = "boss";
-  private readonly link: PvpLink;
+  public readonly mode: RoomKind = "boss";
+  protected readonly link: PvpLink;
   private readonly timer: number;
   private guest: string | null = null;
   private lastHeard = 0;
@@ -68,9 +68,9 @@ export class PvpHost {
   private isClosed = false;
   /** Set once there is nothing to come back to. */
   public isRunOver = false;
-  private readonly session = `${Date.now()}-${Math.random()}`;
+  protected readonly session = `${Date.now()}-${Math.random()}`;
   /** Friends who have left on purpose. What they sent before that can still arrive. */
-  private readonly gone = new Set<string>();
+  protected readonly gone = new Set<string>();
 
   constructor(
     public readonly code: string,
@@ -91,6 +91,11 @@ export class PvpHost {
     return this.guest !== null && Date.now() - this.lastHeard < AWAY_MS;
   }
 
+  /** Whether anybody has been here who should know when the room closes. */
+  protected get hasGuest(): boolean {
+    return this.guest !== null;
+  }
+
   /** Whether a person decides for the opponents of this battle. */
   public get isPlaying(): boolean {
     return isTrainerBattle();
@@ -100,7 +105,7 @@ export class PvpHost {
   public close(): void {
     this.isClosed = true;
     window.clearInterval(this.timer);
-    this.link.close(this.guest ? { t: "closed", isOver: this.isRunOver } : undefined);
+    this.link.close(this.hasGuest ? { t: "closed", isOver: this.isRunOver } : undefined);
     this.asks = [];
   }
 
@@ -112,7 +117,7 @@ export class PvpHost {
     }
   }
 
-  private receive(message: PvpMessage, from: string): void {
+  protected receive(message: PvpMessage, from: string): void {
     if (message.t === "bye") {
       this.guest = from === this.guest ? null : this.guest;
       this.gone.add(from);

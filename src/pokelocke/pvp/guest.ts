@@ -20,9 +20,10 @@ import {
   type Cue,
   type GuestMessage,
   type HostMessage,
+  type PictureView,
   PVP_VERSION,
   type PvpMessage,
-  type RoomMode,
+  type RoomKind,
   type RosterView,
   type RunView,
 } from "#pokelocke/pvp/protocol";
@@ -38,6 +39,7 @@ const LATE_MS = 6000;
 const STUCK_MS = 12_000;
 
 const AWAY_NOTICE = "Your friend isn't in the room right now. The run waits for you both.";
+const NOT_SHARED_NOTICE = "Your friend isn't sharing their game right now. It shows up here when they do.";
 
 /** Shows what happens. The next thing only happens once the promise resolves. */
 export interface Performer {
@@ -52,7 +54,7 @@ export interface Performer {
 type MovesMessage = Extract<GuestMessage, { t: "moves" }>;
 type StageMessage = Extract<
   HostMessage,
-  { t: "battle" | "cue" | "text" | "scene" | "ask" | "run" | "rosters" | "job" }
+  { t: "battle" | "picture" | "cue" | "text" | "scene" | "ask" | "run" | "rosters" | "job" }
 >;
 
 /** The browser of the boss player: it shows what the main player's browser reports, and sends choices back. */
@@ -69,13 +71,15 @@ export class PvpGuest {
 
   /** The battle that is going on, if any. */
   public view: BattleView | null = null;
+  /** What the screen of the player looks like outside of battle, for those who watch. */
+  public picture: PictureView | null = null;
   /** What to read while nothing is going on. */
   public notice = "Looking for the room...";
   /** The last battle message. */
   public text = "";
   /** What the boss player still has to decide. */
   public asks: BossAsk[] = [];
-  public mode: RoomMode = "boss";
+  public mode: RoomKind = "boss";
   public run: RunView | null = null;
   /** What there is to do between battles, and how far it has got. */
   public job: BossJob | null = null;
@@ -251,14 +255,19 @@ export class PvpGuest {
       return;
     }
     this.greet();
-    const away = this.awayNotice || (this.lastHeard ? AWAY_NOTICE : "Looking for the room...");
+    const away = this.awayNotice || (this.lastHeard ? this.describeAbsence() : "Looking for the room...");
     this.showAway(this.connection === "offline" ? "No connection. Trying again..." : away);
+  }
+
+  private describeAbsence(): string {
+    return this.mode === "watch" ? NOT_SHARED_NOTICE : AWAY_NOTICE;
   }
 
   /** Nothing can be done until the other side is back. */
   private showAway(notice: string): void {
-    if (this.view || this.job || notice !== this.notice) {
+    if (this.view || this.job || this.picture || notice !== this.notice) {
       this.view = null;
+      this.picture = null;
       this.asks = [];
       this.job = null;
       this.queue = [];
@@ -272,7 +281,9 @@ export class PvpGuest {
     if (message.t === "closed") {
       this.isRoomClosed = true;
       this.lastHeard = 0;
-      this.awayNotice = message.isOver ? "The run is over. You can leave, or wait for the next one." : AWAY_NOTICE;
+      this.awayNotice = message.isOver
+        ? "The run is over. You can leave, or wait for the next one."
+        : this.describeAbsence();
       if (message.isOver) {
         forgetFriend(this.code);
       }
@@ -288,7 +299,9 @@ export class PvpGuest {
     switch (message.t) {
       case "welcome":
         this.mode = message.mode;
-        rememberFriend(this.code, message.mode);
+        if (message.mode !== "watch") {
+          rememberFriend(this.code, message.mode);
+        }
         if (message.session !== this.session) {
           // Whatever was asked before the room was opened again does not count any more.
           this.session = message.session;
@@ -331,6 +344,7 @@ export class PvpGuest {
       case "rosters":
       case "job":
       case "battle":
+      case "picture":
       case "text":
       case "cue":
       case "ask":
@@ -392,8 +406,13 @@ export class PvpGuest {
         return;
       case "battle":
         this.view = message.view;
+        this.picture = null;
         this.onChange();
         return performer?.battle(message.view, isLate);
+      case "picture":
+        this.picture = message.picture;
+        this.onChange();
+        return;
       case "text":
         this.text = message.text;
         this.onChange();

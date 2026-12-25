@@ -21,10 +21,13 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 14;
+export const PVP_VERSION = 15;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
+
+/** The same, or a room for those who only watch. Runs know nothing about that one. */
+export type RoomKind = RoomMode | "watch";
 
 /** What anybody can see of a Pokemon in battle. */
 export interface PokemonView {
@@ -343,9 +346,15 @@ export interface Spoils {
   win: CoopWin | null;
 }
 
+/** The screen of the player at some point. */
+export interface PictureView {
+  /** As a data URL */
+  data: string;
+}
+
 export type HostMessage =
   /** @param session - Different every time the room is opened, for example after the page was loaded again */
-  | { t: "welcome"; version: number; mode: RoomMode; session: string }
+  | { t: "welcome"; version: number; mode: RoomKind; session: string }
   /** Somebody else already plays the bosses. */
   | { t: "full" }
   /** Not in a trainer battle. */
@@ -353,6 +362,8 @@ export type HostMessage =
   /** Whoever runs the game has closed the room, for now or because the run is over. */
   | { t: "closed"; isOver: boolean }
   | { t: "battle"; view: BattleView }
+  /** What the screen of the player looks like, for those who watch. */
+  | { t: "picture"; picture: PictureView }
   | { t: "text"; text: string }
   | { t: "cue"; cue: Cue }
   | { t: "ask"; ask: BossAsk }

@@ -138,6 +138,18 @@ The same in PvP and co-op:
   the code again. The friend's browser remembers the room for 14 days.
 - The main player's game repeats open questions every few seconds, so a lost message cannot leave both waiting.
 
+### Letting others watch
+
+In a run for one player, the menu has "Let friends watch". It opens a room (`pvp/watch-host.ts`) and copies a link. Up to
+five people can watch. They cannot do anything, and the run never waits for them.
+
+- Battles are acted out in the spectator's browser, as in co-op, from the player's side.
+- Everything else, such as towns, shops and "?" encounters, is sent as small pictures of the player's screen
+  (`pvp/screen-camera.ts`): at most two per second when something happens, and one every four seconds when only details move.
+- The room is not part of the save, so the run stays one for a single player. Within the same browser tab it opens again
+  with the same code after a reload, until the player stops sharing.
+- Its code is never reused for a PvP or co-op room, so whoever only came to watch does not end up in one.
+
 ## 8. Build order
 
 1. Trial: two browsers, one trainer battle, a human on each side

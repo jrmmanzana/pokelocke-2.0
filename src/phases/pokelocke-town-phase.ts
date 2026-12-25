@@ -55,6 +55,9 @@ export class PokelockeTownPhase extends Phase {
       await globalScene.gameData.saveAll(true);
     }
 
+    // Winning against a trainer turns the menu off, and only the next battle would turn it on again.
+    globalScene.disableMenu = false;
+
     const screen = new TownScreen(this.session);
     if (this.entrance === "arrive" && next?.node.kind === PokelockeNodeKind.ELITE_FOUR) {
       await say(

@@ -17,7 +17,7 @@ import { type Connection, cleanRoomCode } from "#pokelocke/pvp/link";
 import { pickLoot } from "#pokelocke/pvp/loot-menu";
 import type { BossAsk, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import { setCurrentGuest } from "#pokelocke/pvp/room-status";
-import { closeRoom, leaveWithPage, startHosting } from "#pokelocke/pvp/rooms";
+import { closeRoom, leaveWithPage, resumeWatching, startHosting } from "#pokelocke/pvp/rooms";
 import { getRunMode, RUN_MODE_LABELS } from "#pokelocke/run/run-mode";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
@@ -49,6 +49,7 @@ export async function prepareNewRun(): Promise<boolean> {
       return false;
     }
     if (kind === "solo") {
+      resumeWatching();
       break;
     }
     const mode = await choose<RoomMode | "guest" | null>("What kind of game?", [
@@ -98,6 +99,9 @@ export async function chooseRunsToLoad(): Promise<"solo" | "multiplayer" | null>
  */
 export async function prepareSavedRun(session: PokelockeSessionData | undefined): Promise<boolean> {
   const mode = getRunMode(session);
+  if (mode === "solo" && canPlayTogether) {
+    resumeWatching();
+  }
   return (
     mode === "solo"
     || !canPlayTogether
@@ -107,7 +111,7 @@ export async function prepareSavedRun(session: PokelockeSessionData | undefined)
 
 /** @returns Whether both are there and want to begin. If not, the room is closed */
 export async function waitInRoom(host: PvpHost, startLabel: string): Promise<boolean> {
-  const mode = RUN_MODE_LABELS[host.mode];
+  const mode = host.mode === "watch" ? "" : RUN_MODE_LABELS[host.mode];
   let isLinkCopied = false;
   while (true) {
     const { connection } = host;
@@ -213,7 +217,7 @@ export async function joinRoom(code: string): Promise<void> {
       continue;
     }
     if (ask?.menu) {
-      if ((await browseMenus(guest)) === "stay" || !(await confirmLeaving(code))) {
+      if ((await browseMenus(guest)) === "stay" || !(await confirmLeaving(guest))) {
         continue;
       }
       break;
@@ -229,7 +233,7 @@ export async function joinRoom(code: string): Promise<void> {
     if (guest.asks[0] && hasOwnScreen(guest.asks[0])) {
       continue;
     }
-    if (guest.problem || (await confirmLeaving(code))) {
+    if (guest.problem || (await confirmLeaving(guest))) {
       break;
     }
   }
@@ -238,9 +242,11 @@ export async function joinRoom(code: string): Promise<void> {
 }
 
 /** Staying comes first, since "Leave" is all there is to press while the friend is busy. */
-async function confirmLeaving(code: string): Promise<boolean> {
+async function confirmLeaving({ code, mode }: PvpGuest): Promise<boolean> {
   return !(await confirmChoice(
-    `Leave the room? The run waits until you're back with the code ${code}.`,
+    mode === "watch"
+      ? `Stop watching? You can come back with the code ${code}.`
+      : `Leave the room? The run waits until you're back with the code ${code}.`,
     "Stay",
     "Leave",
   ));

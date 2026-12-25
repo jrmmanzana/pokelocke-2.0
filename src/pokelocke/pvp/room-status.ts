@@ -7,6 +7,8 @@
 import { getPvpHost } from "#pokelocke/pvp/current-host";
 import type { PvpGuest } from "#pokelocke/pvp/guest";
 import type { Connection } from "#pokelocke/pvp/link";
+import type { RoomKind } from "#pokelocke/pvp/protocol";
+import { WatchHost } from "#pokelocke/pvp/watch-host";
 import { RUN_MODE_LABELS } from "#pokelocke/run/run-mode";
 
 /** The room of somebody else that this player is in. */
@@ -16,11 +18,30 @@ export function setCurrentGuest(newGuest: PvpGuest | null): void {
   guest = newGuest;
 }
 
+const LABELS: Readonly<Record<RoomKind, string>> = { ...RUN_MODE_LABELS, watch: "Spectator" };
+
+export interface RoomStatus {
+  code: string;
+  label: string;
+  connection: Connection;
+  /** How many others watch this player, if this is a room for that. */
+  watchers?: number;
+}
+
 /** What to tell a player about the room that they are in, or `null` if they are not in one. */
-export function getRoomStatus(): { code: string; label: string; connection: Connection } | null {
+export function getRoomStatus(): RoomStatus | null {
   const host = getPvpHost();
   if (host) {
-    return { code: host.code, label: RUN_MODE_LABELS[host.mode], connection: host.connection };
+    return {
+      code: host.code,
+      label: LABELS[host.mode],
+      connection: host.connection,
+      ...(host instanceof WatchHost ? { watchers: host.countWatchers() } : {}),
+    };
   }
-  return guest ? { code: guest.code, label: RUN_MODE_LABELS[guest.mode], connection: guest.connection } : null;
+  // It would cover what there is to see. Whoever watches finds out soon enough if there is nothing.
+  if (guest?.mode === "watch" && guest.connection === "here") {
+    return null;
+  }
+  return guest ? { code: guest.code, label: LABELS[guest.mode], connection: guest.connection } : null;
 }

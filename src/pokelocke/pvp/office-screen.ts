@@ -25,10 +25,13 @@ import type {
   MemberView,
   MoveEdit,
   NoteView,
+  PictureView,
   PrepJob,
+  RoomKind,
   RosterView,
   TeamView,
 } from "#pokelocke/pvp/protocol";
+import { PICTURE } from "#pokelocke/pvp/screen-camera";
 import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
 import { MoveButton } from "#pokelocke/ui/move-button";
 import { createPlate, shrinkToFit } from "#pokelocke/ui/party-card";
@@ -37,6 +40,7 @@ import type { Move } from "#types/move-types";
 import { getLocalizedSpriteKey } from "#utils/common";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 
+const PICTURE_KEY = "watched-screen";
 const TITLE_HEIGHT = 17;
 const FOOT = 162;
 const CARD = { y: 21, width: 102, height: 119, spacing: 105 };
@@ -51,6 +55,12 @@ const CHAMPION = { back: 0x17140c, title: 0x2c2410, line: 0xd8b048, text: "#f8d8
 const REMINDERS: Readonly<Record<BossTeam, string>> = {
   gym: "Used in the next gym",
   champion: "Saved for the final battle",
+};
+
+const LOBBY_TITLES: Readonly<Record<RoomKind, string>> = {
+  boss: "You play the bosses",
+  coop: "Your run together",
+  watch: "You are watching",
 };
 
 type PrepWork = BossWork & { kind: "prep" };
@@ -98,6 +108,7 @@ export abstract class OfficeScreen extends ItemScreen {
   private pendingTuning: { team: BossTeam; speciesId: SpeciesId } | null = null;
   /** The team whose moves are being changed while there is nothing else to do. */
   private tuning: BossTeam | null = null;
+  private shownPicture = "";
   private readonly loading = new Set<string>();
 
   constructor(protected readonly guest: PvpGuest) {
@@ -174,7 +185,9 @@ export abstract class OfficeScreen extends ItemScreen {
 
   protected drawPage(): void {
     const { problem, job, work } = this.guest;
-    if (this.isNotebookOpen) {
+    if (!problem && this.guest.picture) {
+      this.drawWatched(this.guest.picture);
+    } else if (this.isNotebookOpen) {
       this.drawNotebook();
     } else if (!problem && job?.kind === "draft") {
       this.drawDraft(job);
@@ -196,7 +209,7 @@ export abstract class OfficeScreen extends ItemScreen {
     const { run, code, problem, notice } = this.guest;
     this.image(0, 0, "party_bg").setOrigin(0);
     this.panel(0, 0, 320, TITLE_HEIGHT, DARK.title, DARK.outline);
-    this.lightText(8, 2.5, this.guest.mode === "coop" ? "Your run together" : "You play the bosses", 66);
+    this.lightText(8, 2.5, LOBBY_TITLES[this.guest.mode], 66);
     this.lightText(312, 3.5, `Room ${code}`, 60).setOrigin(1, 0);
 
     this.add(createPlate({ x: 3, y: 20, width: 314, height: 30 }));
@@ -217,6 +230,31 @@ export abstract class OfficeScreen extends ItemScreen {
       this.addButton(162, FOOT + 1, 76, "Notebook", () => this.openNotebook());
     }
     this.addButton(241, FOOT + 1, 76, "Leave", () => this.finish());
+  }
+
+  /** The screen of whoever is being watched. Its last state stays until the next one is ready. */
+  private drawWatched({ data }: PictureView): void {
+    this.panel(0, 0, 320, 180, DARK.well, DARK.well);
+    const { textures } = globalScene;
+    const texture = (
+      textures.exists(PICTURE_KEY)
+        ? textures.get(PICTURE_KEY)
+        : textures.createCanvas(PICTURE_KEY, PICTURE.width, PICTURE.height)
+    ) as Phaser.Textures.CanvasTexture;
+    if (data !== this.shownPicture) {
+      this.shownPicture = data;
+      const image = new Image();
+      image.onload = () => {
+        if (this.shownPicture === data) {
+          texture.context.drawImage(image, 0, 0);
+          texture.refresh();
+        }
+      };
+      image.src = data;
+    }
+    this.image(16, 0, PICTURE_KEY).setOrigin(0).setDisplaySize(288, FOOT);
+    this.lightText(16, FOOT + 4, `You are watching. Room ${this.guest.code}`, 54);
+    this.addButton(241, FOOT + 2, 63, "Leave", () => this.finish());
   }
 
   private drawNumber(x: number, value: number, label: string): void {
