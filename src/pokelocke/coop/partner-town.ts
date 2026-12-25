@@ -15,7 +15,6 @@ import type { PlayerPokemon } from "#field/pokemon";
 import { type CoopHost, getCoopHost } from "#pokelocke/coop/coop-host";
 import { COOP_PARTY_SIZE, hasCoopRoom, isPartners } from "#pokelocke/coop/owners";
 import { getAmounts, getPartnerMoney, payAsPartner, sendMoney } from "#pokelocke/coop/purse";
-import { getTmKey, isSoldOut, takeOffShelf } from "#pokelocke/coop/shared-stock";
 import { carryOutTrade, describeOffer, getSpeciesView, getTradables, getTradeProblem } from "#pokelocke/coop/trade";
 import { canUseAbilityCapsule, useAbilityCapsule } from "#pokelocke/items/ability-capsule";
 import {
@@ -58,6 +57,8 @@ import { canLearnTm, getReminderPrice } from "#pokelocke/town/mart-visit";
 import { deposit, getCoopProblem, swapWithBox } from "#pokelocke/town/pc-visit";
 import { getMartStock, getSellPrice, sellPokelockeItem } from "#pokelocke/town/shop-inventory";
 import { getTownShop, type TownShop } from "#pokelocke/town/town-shop";
+import { countStock, describeStock, getTmKey, isSoldOut, takeOffShelf } from "#pokelocke/town/town-stock";
+import { getArrivalBadges } from "#pokelocke/town/towns";
 import { formatPrice, getSavedName } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { confirmChoice, getTypeName } from "#pokelocke/ui/menu";
@@ -475,16 +476,16 @@ class PartnerTown {
       ...shop.evolutionItems.filter(itemId => useful.includes(itemId)),
       ...shop.powerItems.filter(itemId => isPowerItemMissing(session, itemId)),
     ].filter(itemId => !isSoldOut(session, itemId));
-    const createEntry = (itemId: string, isLimited: boolean): Entry<Errand> => {
+    const createEntry = (itemId: string): Entry<Errand> => {
       const { price } = getPokelockeItemDefinition(itemId)!;
       const entry = describeItem(itemId);
-      const stock = isLimited ? "Only one left!" : `You have ${getPokelockeBagQuantity(this.partners, itemId)}.`;
+      const stock = `${describeStock(session, itemId)} You have ${getPokelockeBagQuantity(this.partners, itemId)}.`;
       return {
         ...entry,
         description: `${entry.description} ${stock}`,
         detail: formatPrice(price),
         dimmed: money < price,
-        value: () => this.buy(itemId, isLimited),
+        value: () => this.buy(itemId),
       };
     };
     return [
@@ -494,7 +495,7 @@ class PartnerTown {
         icon: getItemFrame("nugget"),
         value: () => this.sell(),
       },
-      ...rare.map(itemId => createEntry(itemId, true)),
+      ...rare.map(createEntry),
       ...shop.tms
         .filter(({ moveId }) => !isSoldOut(session, getTmKey(moveId)))
         .map(({ moveId, price }) => {
@@ -503,20 +504,20 @@ class PartnerTown {
           const { label, description } = describeMove(moveId);
           return {
             label: `TM ${label}`,
-            description: `For: ${names || "nobody in your team"}. ${description}`,
+            description: `Only one left! For: ${names || "nobody in your team"}. ${description}`,
             detail: formatPrice(price),
             icon: `tm_${PokemonType[allMoves[moveId].type].toLowerCase()}`,
             dimmed: money < price || students.length === 0,
             value: () => this.buyTm(moveId, price),
           };
         }),
-      ...getMartStock(session.badges)
-        .filter(itemId => !rare.includes(itemId))
-        .map(itemId => createEntry(itemId, false)),
+      ...getMartStock(getArrivalBadges(session))
+        .filter(itemId => !rare.includes(itemId) && !isSoldOut(session, itemId))
+        .map(createEntry),
     ];
   }
 
-  private async buy(itemId: string, isLimited: boolean): Promise<void> {
+  private async buy(itemId: string): Promise<void> {
     const { session } = this;
     const { price, label } = getPokelockeItemDefinition(itemId)!;
     const affordable = Math.floor(getPartnerMoney(session) / price);
@@ -525,8 +526,8 @@ class PartnerTown {
     }
     const quantity = await this.pickFrom(
       `Buy the ${label}?`,
-      (isLimited ? [1] : [1, 2, 3, 5, 10])
-        .filter(amount => amount <= affordable)
+      [1, 2, 3, 5, 10]
+        .filter(amount => amount <= Math.min(affordable, countStock(session, itemId)))
         .map(amount => ({
           label: `Buy ${amount}`,
           detail: formatPrice(amount * price),
@@ -535,12 +536,10 @@ class PartnerTown {
           value: amount,
         })),
     );
-    if (!quantity || (isLimited && isSoldOut(session, itemId)) || !payAsPartner(session, quantity * price)) {
+    if (!quantity || countStock(session, itemId) < quantity || !payAsPartner(session, quantity * price)) {
       return;
     }
-    if (isLimited) {
-      takeOffShelf(session, itemId);
-    }
+    takeOffShelf(session, itemId, quantity);
     addPokelockeBagItem(this.partners, itemId, quantity);
     redrawTown();
   }

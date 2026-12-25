@@ -9,9 +9,8 @@ import { allMoves } from "#data/data-lists";
 import type { MoveId } from "#enums/move-id";
 import { PokemonType } from "#enums/pokemon-type";
 import type { PlayerPokemon } from "#field/pokemon";
-import { isCoop, isUpToFriend } from "#pokelocke/coop/owners";
+import { isUpToFriend } from "#pokelocke/coop/owners";
 import { earnAlone } from "#pokelocke/coop/purse";
-import { getTmKey, isSoldOut, takeOffShelf } from "#pokelocke/coop/shared-stock";
 import { getPokelockeBagQuantity, getPokelockeHeldItemSlot, unequipPokelockeHeldItem } from "#pokelocke/items/bag";
 import { describeEvolutions, getUsefulEvolutionItems } from "#pokelocke/items/evolution-items";
 import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
@@ -22,14 +21,15 @@ import {
   getUsefulPowerItems,
   isPowerItemMissing,
 } from "#pokelocke/rules/power-gifts";
-import { peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData, PokelockeTmOffer } from "#pokelocke/run/run-state";
 import { offerEvolution, pickPartyMember, usePowerItem } from "#pokelocke/town/bag-visit";
 import { openMoves } from "#pokelocke/town/pc-visit";
 import { buyPokelockeItem, getMartStock, getSellPrice, sellPokelockeItem } from "#pokelocke/town/shop-inventory";
 import { getTownShop, type ShopSpecial, type TownShop } from "#pokelocke/town/town-shop";
-import { TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
+import { countStock, describeStock, getTmKey, isSoldOut, takeOffShelf } from "#pokelocke/town/town-stock";
+import { hasTownUpgrade, TOWN_UPGRADES, type TownUpgradeId } from "#pokelocke/town/town-upgrades";
 import type { TownVisitResult } from "#pokelocke/town/town-visit";
+import { getArrivalBadges, getTownId, getTownName } from "#pokelocke/town/towns";
 import { formatPrice } from "#pokelocke/ui/format";
 import { getItemFrame } from "#pokelocke/ui/icons";
 import { type ListEntry, ListScreen, type ListTab } from "#pokelocke/ui/list-screen";
@@ -44,8 +44,7 @@ export function getReminderPrice(level: number): number {
   return level < 35 ? 1000 : 2000;
 }
 
-const MAX_PER_PURCHASE = 99;
-
+const SOLD_OUT = "That is sold out. The shop in the next town has its own.";
 const TOO_LATE = "Your friend was faster. That was the last one!";
 
 type Purchase = () => Promise<TownVisitResult>;
@@ -57,24 +56,18 @@ export async function visitMart(session: PokelockeSessionData): Promise<TownVisi
     getUsefulEvolutionItems(session),
     getUsefulPowerItems(session),
   );
-  session.progress.seenShopNodeId = peekNextPokelockeBattle(session)?.node.id ?? "";
+  session.progress.seenShopNodeId = getTownId(session);
   const special = (name: ShopSpecial) => ({ isNew: shop.special === name });
   const screen = new ListScreen<Purchase>({
     name: "mart",
-    title: shop.isMall ? "Mall" : "Pokemart",
+    title: `${getTownName(session)} ${shop.isMall ? "Mall" : "Mart"}`,
     status: () => formatPrice(globalScene.money),
     art: shop.isMall ? "pokelocke_mall" : "pokelocke_mart",
     color: shop.isMall ? 0x702858 : 0x204880,
     tabs: [
-      createItemTab(session, "Supplies", "pb", () => getMartStock(session.badges)),
+      createItemTab(session, "Supplies", "pb", () => getMartStock(getArrivalBadges(session))),
       whenOpen(shop.heldItems.length > 0, "held-item-shop", {
-        ...createItemTab(
-          session,
-          "Held items",
-          "leftovers",
-          () => shop.heldItems.filter(itemId => !isSoldOut(session, itemId)),
-          true,
-        ),
+        ...createItemTab(session, "Held items", "leftovers", () => shop.heldItems),
         ...special("heldItems"),
       }),
       whenOpen(shop.tms.length > 0, "tm-shop", { ...createTmTab(session, shop.tms), ...special("tms") }),
@@ -105,7 +98,9 @@ function whenOpen(isOpen: boolean, upgrade: TownUpgradeId, tab: ListTab<Purchase
   return {
     ...tab,
     entries: () => [],
-    empty: `Closed today. Malls always have this counter, and every Pokemart will once you ${milestone}.`,
+    empty: hasTownUpgrade(globalScene.gameData.pokelocke, upgrade)
+      ? "This shop does not have it yet, but the one in the next town will."
+      : `Closed today. Malls always have this counter, and every Pokemart will once you ${milestone}.`,
   };
 }
 
@@ -114,7 +109,6 @@ function createItemTab(
   name: string,
   icon: string,
   getStock: () => string[],
-  isLimited = false,
 ): ListTab<Purchase> {
   return {
     name,
@@ -123,13 +117,14 @@ function createItemTab(
     entries: () =>
       getStock().map<ListEntry<Purchase>>(itemId => {
         const item = getPokelockeItemDefinition(itemId)!;
+        const isGone = isSoldOut(session, itemId);
         return {
           label: item.label,
-          detail: formatPrice(item.price),
-          description: `${item.description} You have ${getPokelockeBagQuantity(session, itemId)}.`,
+          detail: isGone ? "Sold out" : formatPrice(item.price),
+          description: `${item.description} ${isGone ? "" : `${describeStock(session, itemId)} `}You have ${getPokelockeBagQuantity(session, itemId)}.`,
           icon: getItemFrame(itemId),
-          dimmed: globalScene.money < item.price,
-          value: () => buyItem(session, getStock, itemId, isLimited),
+          dimmed: isGone || globalScene.money < item.price,
+          value: () => buyItem(session, getStock(), itemId),
         };
       }),
   };
@@ -137,11 +132,14 @@ function createItemTab(
 
 async function buyItem(
   session: PokelockeSessionData,
-  getStock: () => string[],
+  stock: readonly string[],
   itemId: string,
-  isLimited: boolean,
 ): Promise<TownVisitResult> {
   const item = getPokelockeItemDefinition(itemId)!;
+  if (isSoldOut(session, itemId)) {
+    await say(SOLD_OUT);
+    return "stay";
+  }
   if (!(await canAfford(item.price))) {
     return "stay";
   }
@@ -150,19 +148,18 @@ async function buyItem(
     label: item.label,
     icon: getItemFrame(itemId),
     price: item.price,
-    max: Math.min(affordable, isLimited && isCoop(session) ? 1 : MAX_PER_PURCHASE),
+    max: Math.min(affordable, countStock(session, itemId)),
     action: "Buy",
   });
-  const quantity = await popup.ask();
+  const wanted = await popup.ask();
   popup.close();
-  const stock = getStock();
-  if (quantity > 0 && !stock.includes(itemId)) {
+  // A friend may have bought some of them in the meantime.
+  const quantity = Math.min(wanted, countStock(session, itemId));
+  if (wanted > 0 && quantity === 0) {
     await say(TOO_LATE);
     return "stay";
   }
-  if (quantity > 0 && isLimited) {
-    takeOffShelf(session, itemId);
-  }
+  takeOffShelf(session, itemId, quantity);
   for (let i = 0; i < quantity; i++) {
     const result = buyPokelockeItem(session, globalScene.money, stock, itemId);
     if (result.success) {
@@ -251,7 +248,7 @@ function createTmTab(session: PokelockeSessionData, offers: readonly PokelockeTm
           return {
             label: move.name,
             detail: formatPrice(price),
-            description: `${getTypeName(move.type)}, ${move.power > 0 ? `power ${move.power}` : "no damage"}. For: ${names || "nobody in your party"}.`,
+            description: `${getTypeName(move.type)}, ${move.power > 0 ? `power ${move.power}` : "no damage"}. Only one left! For: ${names || "nobody in your party"}.`,
             icon: `tm_${PokemonType[move.type].toLowerCase()}`,
             dimmed: students.length === 0 || globalScene.money < price,
             value: () =>
@@ -405,7 +402,7 @@ function createSpecialTab(session: PokelockeSessionData, { evolutionItems, power
           return {
             label,
             detail: formatPrice(price),
-            description: `${describe(itemId)} You have ${count(itemId)}.`,
+            description: `${describe(itemId)} ${describeStock(session, itemId)} You have ${count(itemId)}.`,
             icon: getItemFrame(itemId),
             dimmed: globalScene.money < price,
             value: () => buy(itemId),

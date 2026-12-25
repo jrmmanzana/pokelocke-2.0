@@ -6,7 +6,7 @@ import { applyMedicine, canUseMedicine } from "#pokelocke/items/medicine";
 import { HAZARD_BADGES } from "#pokelocke/run/playstyles";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
 import { getPokelockeBattleSequence } from "#pokelocke/run/run-progress";
-import type { PokelockeSystemData } from "#pokelocke/run/run-state";
+import type { PokelockeSessionData, PokelockeSystemData } from "#pokelocke/run/run-state";
 import {
   buyPokelockeItem,
   getHeldItemStock,
@@ -16,7 +16,9 @@ import {
 } from "#pokelocke/town/shop-inventory";
 import { getTmsOnSale } from "#pokelocke/town/tm-stock";
 import { getTownShop } from "#pokelocke/town/town-shop";
+import { countStock, isSoldOut, takeOffShelf } from "#pokelocke/town/town-stock";
 import { hasTownUpgrade, TOWN_UPGRADES, unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
+import { getTownId, getTownName, getTowns, TOWN_NAMES } from "#pokelocke/town/towns";
 import { describe, expect, it, vi } from "vitest";
 
 function createSystem(): PokelockeSystemData {
@@ -92,11 +94,12 @@ describe("Pokelocke shops", () => {
 describe("Pokelocke malls and specials", () => {
   const SEEDS = Array.from({ length: 200 }, (_, index) => `mall-${index}`);
 
-  /** Every shop of a run, visited in order. */
+  /** The shop of every town of a run, visited in order. */
   function visitShops(seed: string, system = createSystem(), usefulItems: string[] = []) {
     const session = createInitialPokelockeSessionData(seed);
+    const towns = getTowns(session);
     return getPokelockeBattleSequence(session.generatedPlan)
-      .filter(({ node, step }) => node.townBefore && step === node.steps[0])
+      .filter(({ node, step }) => towns.includes(node) && step === node.steps[0])
       .map(({ waveIndex }) => {
         session.progress.nextBattleIndex = waveIndex - 1;
         session.badges = getPokelockeBattleSequence(session.generatedPlan)
@@ -140,8 +143,8 @@ describe("Pokelocke malls and specials", () => {
     expect(marts.filter(({ badges, shop }) => badges === 0 && shop.special)).toEqual([]);
     const later = marts.filter(({ badges }) => badges > 0);
     const specials = later.filter(({ shop }) => shop.special);
-    expect(specials.length / later.length).toBeGreaterThan(0.4);
-    expect(specials.length / later.length).toBeLessThan(0.5);
+    expect(specials.length / later.length).toBeGreaterThan(0.6);
+    expect(specials.length / later.length).toBeLessThan(0.7);
     for (const { badges, shop } of later) {
       const { special, heldItems, tms } = shop;
       expect(heldItems).toHaveLength(special === "heldItems" ? 6 : 0);
@@ -165,7 +168,7 @@ describe("Pokelocke malls and specials", () => {
     const getShare = (list: typeof shops) =>
       list.filter(({ shop }) => shop.evolutionItems.includes("water-stone")).length / list.length;
     expect(getShare(shops.filter(({ shop }) => shop.isMall))).toBe(1);
-    expect(getShare(shops.filter(({ shop }) => !shop.isMall))).toBeCloseTo(0.3, 1);
+    expect(getShare(shops.filter(({ shop }) => !shop.isMall))).toBeCloseTo(0.5, 1);
     expect(shops.every(({ shop }) => shop.evolutionItems.every(itemId => useful.includes(itemId)))).toBe(true);
     // Whatever else the player can use does not change what is there.
     const alone = SEEDS.flatMap(seed => visitShops(seed, createSystem(), ["water-stone"]));
@@ -177,6 +180,77 @@ describe("Pokelocke malls and specials", () => {
 
   it("keeps its stock when the player comes back", () => {
     expect(visitShops("again")).toEqual(visitShops("again"));
+  });
+});
+
+describe("Pokelocke towns", () => {
+  /** Where the player is before the first battle of a node, with the badges earned by then. */
+  function arrive(session: PokelockeSessionData, nodeId: string): void {
+    const battles = getPokelockeBattleSequence(session.generatedPlan);
+    const index = battles.findIndex(({ node }) => node.id === nodeId);
+    session.progress.nextBattleIndex = index;
+    session.badges = battles.slice(0, index).filter(({ node, endsNode }) => endsNode && node.badgeNumber).length;
+  }
+
+  /** The node after a gym. */
+  function getNodeAfter(session: PokelockeSessionData, nodeId: string): string {
+    const { nodes } = session.generatedPlan;
+    return nodes[nodes.findIndex(({ id }) => id === nodeId) + 1].id;
+  }
+
+  it("is the same town before and after a gym, with the same shop", () => {
+    for (let index = 0; index < 40; index++) {
+      const session = createInitialPokelockeSessionData(`gym-town-${index}`);
+      const system = createSystem();
+      for (const badge of [1, 2, 3, 4, 5, 6, 7, 8]) {
+        arrive(session, `gym-${badge}`);
+        const [name, shop] = [getTownName(session), getTownShop(session, system, ["water-stone"])];
+        takeOffShelf(session, "potion", 5);
+        // This opens new counters, but not before the next town.
+        unlockTownUpgradeForNode(system, `gym-${badge}`);
+        arrive(session, getNodeAfter(session, `gym-${badge}`));
+        const { hasReminder, ...after } = getTownShop(session, system, ["water-stone"]);
+        expect(hasReminder).toBe(true);
+        expect(shop).toMatchObject(after);
+        expect(getTownName(session)).toBe(name);
+        expect(isSoldOut(session, "potion")).toBe(true);
+      }
+    }
+  });
+
+  it("has a name of its own for each of the ten towns", () => {
+    const session = createInitialPokelockeSessionData("names");
+    const names = getTowns(session).map(({ id }) => {
+      arrive(session, id);
+      expect(getTownId(session)).toBe(id);
+      return getTownName(session);
+    });
+    expect(names).toHaveLength(10);
+    expect(new Set(names).size).toBe(10);
+    expect(new Set(TOWN_NAMES).size).toBe(TOWN_NAMES.length);
+  });
+
+  it("runs out of things, and has them again in the next town", () => {
+    const session = createInitialPokelockeSessionData("stock");
+    arrive(session, "gym-1");
+    expect(["potion", "poke-ball", "leftovers", `tm-${MoveId.DEFOG}`].map(key => countStock(session, key))).toEqual([
+      5, 10, 1, 1,
+    ]);
+    takeOffShelf(session, "potion", 3);
+    expect(countStock(session, "potion")).toBe(2);
+    takeOffShelf(session, "potion", 2);
+    expect(isSoldOut(session, "potion")).toBe(true);
+    arrive(session, "gym-2");
+    expect(countStock(session, "potion")).toBe(5);
+  });
+
+  it("knows what to do with a run from before there was a limit", () => {
+    const session = createInitialPokelockeSessionData("old");
+    arrive(session, "gym-3");
+    delete session.progress.town;
+    const loaded = JSON.parse(JSON.stringify(session)) as PokelockeSessionData;
+    expect(getTownShop(loaded, createSystem()).isMall).toBeTypeOf("boolean");
+    expect(countStock(loaded, "potion")).toBe(5);
   });
 });
 

@@ -30,7 +30,6 @@ import {
 } from "#pokelocke/coop/partner-town";
 import { haggleTogether } from "#pokelocke/coop/peddler";
 import { getAmounts, payTogether, sendMoney } from "#pokelocke/coop/purse";
-import { isSoldOut } from "#pokelocke/coop/shared-stock";
 import { addSpoils, getSpoils, noteCoopWin } from "#pokelocke/coop/spoils";
 import { carryOutTrade, getTradeProblem } from "#pokelocke/coop/trade";
 import { createBattleOffer, createDuels, pickGreatPrizes } from "#pokelocke/encounters/battle-offers";
@@ -66,6 +65,7 @@ import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { getSellPrice } from "#pokelocke/town/shop-inventory";
 import * as townShop from "#pokelocke/town/town-shop";
 import { getTownShop } from "#pokelocke/town/town-shop";
+import { isSoldOut } from "#pokelocke/town/town-stock";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { formatPrice } from "#pokelocke/ui/format";
 import { PokemonData } from "#system/pokemon-data";

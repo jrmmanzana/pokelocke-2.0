@@ -80,8 +80,10 @@ export interface PokelockeRunProgress {
   claimedRouteItemRewardIds: string[];
   /** Nodes whose town visit has been completed. */
   visitedTownNodeIds: string[];
-  /** The town whose shop was visited last, by the node it comes before. */
+  /** The town whose shop was visited last. */
   seenShopNodeId?: string;
+  /** What was bought in the current town, and which counters its shop has. Missing in older runs. */
+  town?: { id: string; sold: Record<string, number>; counters?: string[] };
   /** The people the player met on the road so far, by the node at whose end they waited. */
   roadEncounters?: { nodeId: string; id: RoadEncounterId }[];
   /** Nodes whose encounter is over, whoever it was. */
@@ -188,8 +190,6 @@ export interface PokelockeCoopData {
   partnerBag?: PokelockeBagEntry[];
   /** What the two have found and not shared out yet. */
   loot?: PokelockeBagEntry[];
-  /** What the two have bought of the stock that they share, and in which town. */
-  sold?: { nodeId: string; keys: string[] };
   /** A trade that waits for the other player to agree. */
   offer?: TradeOffer | undefined;
   /** Who of the friend's team evolves with an item, as soon as both leave town. */

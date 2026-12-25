@@ -16,6 +16,7 @@ import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getNextChallenge, peekNextPokelockeBattle } from "#pokelocke/run/run-progress";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { getTownShop, type ShopSpecial, type TownShop } from "#pokelocke/town/town-shop";
+import { getTownId, getTownName } from "#pokelocke/town/towns";
 import { formatPrice } from "#pokelocke/ui/format";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { JourneyStrip } from "#pokelocke/ui/journey-strip";
@@ -90,7 +91,7 @@ function describeShop({ isMall, special, heldItems, tms, evolutionItems, powerIt
     ...(powerItems.length > 0 ? ["items for your powers"] : []),
   ];
   if (special) {
-    return `Balls and medicine. In stock for this visit only: ${[SPECIAL_LABELS[special], ...extras].join(", ")}!`;
+    return `Balls and medicine. Only in this town: ${[SPECIAL_LABELS[special], ...extras].join(", ")}!`;
   }
   const others = [
     ...(heldItems.length > 0 ? [SPECIAL_LABELS.heldItems] : []),
@@ -148,6 +149,7 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
       }
     });
     this.drawSwitches();
+    this.drawTownSign();
     this.drawShopNotice();
     this.drawGymType();
     this.drawParty();
@@ -186,10 +188,17 @@ export class TownScreen extends PokelockeScreen<TownPlace> {
     });
   }
 
+  /** Where the player is, above the way out. */
+  private drawTownSign(): void {
+    const { y, height } = SWITCH;
+    this.panel(240, y, 78, height, 0x785030, 0x382010);
+    this.text(279, y + height / 2, getTownName(this.session), 54, TextStyle.MESSAGE).setOrigin(0.5);
+  }
+
   /** A mark on the shop while it has something out of the ordinary that the player has not seen yet. */
   private drawShopNotice(): void {
     const { shop, session } = this;
-    const isSeen = session.progress.seenShopNodeId === peekNextPokelockeBattle(session)?.node.id;
+    const isSeen = session.progress.seenShopNodeId === getTownId(session);
     if (isSeen || !(shop.isMall || shop.special || shop.evolutionItems.length > 0 || shop.powerItems.length > 0)) {
       return;
     }

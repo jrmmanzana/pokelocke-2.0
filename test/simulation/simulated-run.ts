@@ -65,7 +65,9 @@ import { SeededPicker } from "#pokelocke/run/seeded-picker";
 import { healParty } from "#pokelocke/town/pokemon-center";
 import { buyPokelockeItem, getMartStock } from "#pokelocke/town/shop-inventory";
 import { getTownShop } from "#pokelocke/town/town-shop";
+import { isSoldOut, takeOffShelf } from "#pokelocke/town/town-stock";
 import { unlockTownUpgradeForNode } from "#pokelocke/town/town-upgrades";
+import { getArrivalBadges } from "#pokelocke/town/towns";
 import type { EncounterScreen } from "#pokelocke/ui/encounter-screen";
 import { PokemonData } from "#system/pokemon-data";
 import type { PhaseString } from "#types/phase-types";
@@ -247,7 +249,9 @@ export class SimulatedRun {
     const { scene, session } = this;
     const battle = consumeNextPokelockeBattle(session)!;
     const isLegendary = battle.node.kind === PokelockeNodeKind.LEGENDARY;
-    const ball = ["ultra-ball", "great-ball", "poke-ball"].find(id => getMartStock(session.badges).includes(id))!;
+    const ball = ["ultra-ball", "great-ball", "poke-ball"].find(id =>
+      getMartStock(getArrivalBadges(session)).includes(id),
+    )!;
     scene.money = Math.max(0, scene.money - BALLS_PER_CATCH * getPokelockeItemDefinition(ball)!.price);
     if (this.picker.nextInt(100) >= (isLegendary ? LEGENDARY_CATCH_CHANCE : CATCH_CHANCE)) {
       return;
@@ -328,11 +332,15 @@ export class SimulatedRun {
 
   private async shop(): Promise<void> {
     const { scene, session } = this;
-    const { badges } = session;
+    const badges = getArrivalBadges(session);
     const buy = (stock: readonly string[], itemId: string) => {
+      if (isSoldOut(session, itemId)) {
+        return false;
+      }
       const result = buyPokelockeItem(session, scene.money, stock, itemId);
       if (result.success) {
         scene.money = result.newMoney;
+        takeOffShelf(session, itemId);
       }
       return result.success;
     };

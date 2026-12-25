@@ -212,7 +212,9 @@ export class PokelockeTransitionPhase extends Phase {
 
     const upgrade = unlockTownUpgradeForNode(system, battle.node.id);
     if (upgrade) {
-      await say(`New in town, for this run and every run after: ${TOWN_UPGRADES[upgrade].label}!`);
+      // Forgotten moves come back right away. What a shop sells stays the same until the next town.
+      const start = upgrade === "move-relearner" ? "New in town" : "New from the next town on";
+      await say(`${start}, for this run and every run after: ${TOWN_UPGRADES[upgrade].label}!`);
     }
     const team = globalScene.getPlayerParty().map(pokemon => pokemon.species.speciesId);
     if (battle.node.kind === PokelockeNodeKind.CHAMPION) {
