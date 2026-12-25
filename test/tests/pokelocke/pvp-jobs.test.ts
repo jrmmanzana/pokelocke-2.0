@@ -8,9 +8,11 @@ import { getGameMode } from "#app/game-mode";
 import { allMoves } from "#data/data-lists";
 import { GameModes } from "#enums/game-modes";
 import { MoveCategory } from "#enums/move-category";
+import { MoveId } from "#enums/move-id";
 import { SpeciesId } from "#enums/species-id";
 import { isMoveAllowed } from "#pokelocke/content/competitive-sets";
 import { getFinalForm } from "#pokelocke/content/species-pools";
+import { getPokelockeItemDefinition } from "#pokelocke/items/item-catalog";
 import {
   finishJob,
   getBossPlayerData,
@@ -93,11 +95,11 @@ describe("Pokelocke PvP - between battles", () => {
     );
     let turn = 0;
     const jobs = playRun(session, ({ job, work }) => {
-      const all = job.kind === "draft" ? job.options : job.members;
+      const all = job.kind === "draft" ? job.options : job.kind === "item" ? [job.member] : job.members;
       for (const view of all) {
         const enemy = game.scene.addEnemyPokemon(getPokemonSpecies(view.speciesId), view.level, 1);
         enemy.formIndex = view.formIndex;
-        const everyMove = [...view.moves, ...view.swaps.flat()];
+        const everyMove = [...view.moves, ...view.learnable];
         for (const moveId of everyMove) {
           expect(isMoveAllowed(enemy, moveId), `${view.name}: ${allMoves[moveId].name}`).toBe(true);
         }
@@ -125,6 +127,12 @@ describe("Pokelocke PvP - between battles", () => {
           }
         }
         return { kind: "draft", index: turn++ % 3 };
+      }
+      if (job.kind === "item") {
+        expect(job.options.length).toBeGreaterThan(1);
+        expect(new Set(job.options).size).toBe(job.options.length);
+        expect(job.options.every(itemId => getPokelockeItemDefinition(itemId))).toBe(true);
+        return { kind: "item", index: job.options.length - 1 };
       }
       return work;
     });
@@ -155,14 +163,15 @@ describe("Pokelocke PvP - between battles", () => {
     const session = startRun("prepared");
     let edited = "";
     playRun(session, ({ job, work }) => {
-      if (job.kind === "draft" || work.kind === "draft" || job.id !== "gym-5-prep") {
+      if (job.kind !== "prep" || work.kind !== "prep" || job.id !== "gym-5-prep") {
         return work;
       }
       const member = 1;
-      const slot = job.members[member].swaps.findIndex(({ length }) => length > 0);
-      const moveId = job.members[member].swaps[slot][0];
+      const { moves, learnable } = job.members[member];
+      const attacks = learnable.filter(id => !moves.includes(id) && allMoves[id].category !== MoveCategory.STATUS);
+      // There is no limit to how many of them can change.
+      const edits = moves.map((_, slot) => ({ member, slot, moveId: attacks[slot] }));
       const order = [member, ...work.order.filter(index => index !== member)];
-      const edits = [{ member, slot, moveId }];
       edited = getEditedMoves(job.members[member], member, edits).join();
       return { kind: "prep", order, edits };
     });
@@ -174,13 +183,72 @@ describe("Pokelocke PvP - between battles", () => {
     const session = startRun("rules");
     const jobs = playRun(session, ({ work }) => work);
     const prep = jobs.find(job => job.kind === "prep")!;
+    const { moves, learnable } = prep.members[0];
+    const splash = MoveId.SPLASH;
+    expect(learnable).not.toContain(splash);
     const order = prep.members.map((_, index) => index);
     expect(isLegalWork(prep, { kind: "prep", order, edits: [] })).toBe(true);
     expect(isLegalWork(prep, { kind: "prep", order: order.slice(1), edits: [] })).toBe(false);
-    expect(isLegalWork(prep, { kind: "prep", order, edits: [{ member: 0, slot: 0, moveId: 1 }] })).toBe(
-      prep.members[0].swaps[0].includes(1),
-    );
+    expect(isLegalWork(prep, { kind: "prep", order, edits: [{ member: 0, slot: 0, moveId: splash }] })).toBe(false);
+    // Nobody can know a move twice, or be left without an attack.
+    expect(isLegalWork(prep, { kind: "prep", order, edits: [{ member: 0, slot: 0, moveId: moves[1] }] })).toBe(false);
+    const status = learnable.filter(id => allMoves[id].category === MoveCategory.STATUS);
+    const edits = status.slice(0, 4).map((moveId, slot) => ({ member: 0, slot, moveId }));
+    expect(edits).toHaveLength(4);
+    expect(isLegalWork(prep, { kind: "prep", order, edits })).toBe(false);
     expect(isLegalWork(prep, { kind: "draft", index: 0 })).toBe(false);
+  });
+
+  it("offers an item only while the main player is still busy, and lets moves change until the battle", () => {
+    const session = startRun("spare time");
+    const battles = getPokelockeBattleSequence(session.generatedPlan);
+    const wild = battles.findIndex(isWildStep);
+    session.progress.nextBattleIndex = wild + 1;
+    session.progress.settledBattleIndex = wild;
+    session.progress.visitedTownNodeIds.push(battles[wild].node.id);
+    const sent: HostMessage[] = [];
+    const desk = new JobDesk(
+      message => sent.push(message),
+      () => true,
+    );
+    const getJob = () => sent.findLast(message => message.t === "job")!.job;
+    const getRosters = () => sent.findLast(message => message.t === "rosters")!.rosters;
+    const { team } = getBattle(session, PokelockeNodeKind.GYM, 1).step.opponent!;
+    desk.tick();
+    expect(getRosters()).toEqual([]);
+    desk.receive(getJob().id, { kind: "draft", index: 1 }, true);
+    desk.tick();
+    const job = getJob();
+    expect(job).toMatchObject({ kind: "item", team: "gym" });
+    desk.receive(job.id, { kind: "item", index: 1 }, true);
+    expect(team.at(-1)!.heldItemId).toBe(job.kind === "item" && job.options[1]);
+
+    desk.tick();
+    const [{ members }] = getRosters();
+    const [{ speciesId, moves, learnable }] = members;
+    expect(speciesId).toBe(team.at(-1)!.set!.speciesId);
+    const attack = learnable.find(id => !moves.includes(id) && allMoves[id].category !== MoveCategory.STATUS)!;
+    const wanted = [attack, ...moves.slice(1)];
+    desk.changeMoves({ t: "moves", team: "gym", speciesId, moves: wanted });
+    expect(team.at(-1)!.set!.moves).toEqual(wanted);
+    expect(getRosters()[0].members[0].moves).toEqual(wanted);
+    desk.changeMoves({ t: "moves", team: "gym", speciesId, moves: [MoveId.SPLASH, ...moves.slice(1)] });
+    expect(team.at(-1)!.set!.moves).toEqual(wanted);
+
+    // Once the leader is in battle, the team is somebody else's business.
+    session.progress.nextBattleIndex = battles.findLastIndex(({ node }) => node.badgeNumber === 1) + 1;
+    desk.changeMoves({ t: "moves", team: "gym", speciesId, moves });
+    expect(team.at(-1)!.set!.moves).toEqual(wanted);
+
+    // Whoever picks late does not get to pick an item as well.
+    const other = startRun("no time");
+    other.progress.nextBattleIndex = wild + 1;
+    other.progress.settledBattleIndex = wild + 1;
+    other.progress.visitedTownNodeIds.push(battles[wild].node.id);
+    const open = openDueJob(other)!;
+    expect(open.job.kind).toBe("draft");
+    finishJob(other, open);
+    expect(openDueJob(other)?.job.kind).not.toBe("item");
   });
 
   it("only hurries the friend once the main player is done, and then does not wait forever", async () => {

@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 10;
+export const PVP_VERSION = 11;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -224,8 +224,8 @@ export interface MemberView {
   itemId: string | null;
   /** The type it Terastallizes into, if it does. */
   tera: PokemonType | null;
-  /** What each move can be replaced with. */
-  swaps: MoveId[][];
+  /** Moves that it could know instead. Empty where nothing can be changed. */
+  learnable: MoveId[];
 }
 
 /** Which team something is for. The two must never be mixed up. */
@@ -246,6 +246,18 @@ export interface DraftJob {
   size: number;
 }
 
+/** One of three items for whoever has just joined a team. */
+export interface ItemJob {
+  kind: "item";
+  id: string;
+  team: BossTeam;
+  title: string;
+  type: PokemonType | null;
+  member: MemberView;
+  /** What it holds already comes first. */
+  options: string[];
+}
+
 /** The last touches to a team before its battle. */
 export interface PrepJob {
   kind: "prep";
@@ -259,10 +271,17 @@ export interface PrepJob {
   size: number;
   /** How many of them come out first. */
   leads: number;
-  maxEdits: number;
 }
 
-export type BossJob = DraftJob | PrepJob;
+export type BossJob = DraftJob | ItemJob | PrepJob;
+
+/** Everybody who has joined a team so far. Their moves can be changed until the battle begins. */
+export interface RosterView {
+  team: BossTeam;
+  title: string;
+  type: PokemonType | null;
+  members: MemberView[];
+}
 
 export interface MoveEdit {
   member: number;
@@ -273,6 +292,7 @@ export interface MoveEdit {
 /** How far the boss player has got. */
 export type BossWork =
   | { kind: "draft"; index: number }
+  | { kind: "item"; index: number }
   /** @param order - Who comes along, by their place among the members. The first of them leads */
   | { kind: "prep"; order: number[]; edits: MoveEdit[] };
 
@@ -318,6 +338,7 @@ export type HostMessage =
   | { t: "cue"; cue: Cue }
   | { t: "ask"; ask: BossAsk }
   | { t: "run"; run: RunView }
+  | { t: "rosters"; rosters: RosterView[] }
   /** @param work - What this side has already heard about it */
   | { t: "job"; job: BossJob; work: BossWork }
   /** Time is running out, because the main player is done. */
@@ -330,6 +351,8 @@ export type GuestMessage =
   | { t: "hello"; version: number }
   | { t: "choice"; id: string; choice: BossChoice }
   | { t: "work"; id: string; work: BossWork; isDone: boolean }
+  /** All the moves that somebody on a team should know from now on */
+  | { t: "moves"; team: BossTeam; speciesId: SpeciesId; moves: MoveId[] }
   | { t: "ping" };
 
 export type PvpMessage = HostMessage | GuestMessage;

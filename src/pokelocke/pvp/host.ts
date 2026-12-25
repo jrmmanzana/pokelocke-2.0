@@ -129,6 +129,9 @@ export class PvpHost {
     if (message.t === "work") {
       this.desk.receive(message.id, message.work, message.isDone);
     }
+    if (message.t === "moves") {
+      this.desk.changeMoves(message);
+    }
     if (message.t === "choice") {
       const entry = this.asks.find(({ ask }) => ask.id === message.id);
       if (!entry) {

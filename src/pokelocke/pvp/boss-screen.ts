@@ -7,30 +7,36 @@
 import { globalScene } from "#app/global-scene";
 import { allAbilities, allMoves } from "#data/data-lists";
 import { getPokeballName } from "#data/pokeball";
-import { getTypeDamageMultiplier } from "#data/type";
 import { BattlerIndex } from "#enums/battler-index";
 import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
 import { PokemonType } from "#enums/pokemon-type";
 import { StatusEffect } from "#enums/status-effect";
 import { TextStyle } from "#enums/text-style";
-import { describeMove, getLook, OfficeScreen } from "#pokelocke/pvp/office-screen";
+import { getLook, OfficeScreen } from "#pokelocke/pvp/office-screen";
 import type { BattleView, BossAsk, FoeView, MoveOption, PokemonView } from "#pokelocke/pvp/protocol";
+import { BattleButton } from "#pokelocke/ui/battle-button";
 import { createHpBar } from "#pokelocke/ui/hp-bar";
 import { addSpeciesIcon } from "#pokelocke/ui/icons";
 import { MoveButton } from "#pokelocke/ui/move-button";
+import type { Move } from "#types/move-types";
 import { addWindow } from "#ui/ui-theme";
 import { getLocalizedSpriteKey } from "#utils/common";
 
 const BOTTOM = 132;
-const MOVE = { width: 122, height: 22 };
+const MOVE = { width: 118, height: 22 };
 const CARD = { width: 150, height: 34 };
 
 function waitFor(ms: number): Promise<void> {
   return new Promise(resolve => globalScene.time.delayedCall(ms, resolve));
 }
 
+/** Laid out like the buttons of the main player, see `CommandUiHandler`. */
+const MENU = { x: 205, width: 55, height: 21, spacingX: 57, spacingY: 23 };
+const COLORS = { fight: 0xd04848, middle: 0xc88820, pokemon: 0x389858, leave: 0x4878c8 };
+
 type Step =
+  | { kind: "menu" }
   | { kind: "moves" }
   | { kind: "target"; option: MoveOption }
   | { kind: "ball" }
@@ -42,7 +48,7 @@ export class BossScreen extends OfficeScreen {
   private message: Phaser.GameObjects.Text | null = null;
   /** How much of the message has been written. */
   private typed = Number.POSITIVE_INFINITY;
-  private step: Step = { kind: "moves" };
+  private step: Step = { kind: "menu" };
   private askId = "";
 
   // #region Input
@@ -51,7 +57,7 @@ export class BossScreen extends OfficeScreen {
     const ask = this.getAsk();
     if ((ask?.id ?? "") !== this.askId) {
       this.askId = ask?.id ?? "";
-      this.setStep({ kind: "moves" });
+      this.setStep({ kind: "menu" });
       if (ask && this.isWaiting) {
         globalScene.ui.playSelect();
       }
@@ -59,6 +65,9 @@ export class BossScreen extends OfficeScreen {
     if (ask && hasOwnScreen(ask) && this.isWaiting) {
       this.finish();
       return;
+    }
+    if (this.guest.view) {
+      this.leavePages();
     }
     this.updatePage();
     if (this.isWaiting) {
@@ -86,10 +95,10 @@ export class BossScreen extends OfficeScreen {
     if (this.closePage()) {
       return;
     }
-    if (this.step.kind === "moves" || (this.getAsk()?.moves.length === 0 && this.step.kind === "team")) {
+    if (!this.guest.view || this.guest.problem) {
       this.finish();
-    } else {
-      this.go({ kind: "moves" });
+    } else if (this.step.kind !== "menu" && !(this.step.kind === "team" && this.getAsk()?.moves.length === 0)) {
+      this.go({ kind: this.step.kind === "target" ? "moves" : "menu" });
     }
   }
 
@@ -114,17 +123,50 @@ export class BossScreen extends OfficeScreen {
       this.drawTeam(view, ask);
     } else if (!ask) {
       this.drawMessage(text || (view.trainer ? `${view.trainer}. ${view.place}` : view.place));
-      this.addButton(252, 141, 62, "Team", () => this.go({ kind: "team", isLooking: true }));
+      this.addButton(252, BOTTOM + 2, 64, "Pokemon", () => this.go({ kind: "team", isLooking: true }));
       if (this.guest.mode === "boss") {
-        this.addButton(252, 158, 62, "Notebook", () => this.openNotebook());
+        this.addButton(252, BOTTOM + 17, 64, "Notebook", () => this.openNotebook());
       }
+      this.addButton(252, BOTTOM + 32, 64, "Leave", () => this.finish());
     } else if (this.step.kind === "ball") {
       this.drawBalls(ask);
     } else if (this.step.kind === "target") {
       this.drawTargets(view, ask, this.step.option);
-    } else {
+    } else if (this.step.kind === "moves") {
       this.drawMoves(view, ask);
+    } else {
+      this.drawMenu(view, ask);
     }
+  }
+
+  /** The same four buttons that the main player has, as far as they make sense here. */
+  private drawMenu(view: BattleView, ask: BossAsk): void {
+    this.panel(0, BOTTOM, 320, 48, 0x32375a, 0x101018);
+    this.add(addWindow(0, BOTTOM, MENU.x - 3, 48));
+    this.text(10, BOTTOM + 8, `What will\n${view.own[ask.slot].name} do?`, 96);
+    const isBoss = this.guest.mode === "boss";
+    const hasBall = !!ask.balls && ask.balls.length > 0;
+    this.addMenuButton("Fight", COLORS.fight, () => this.go({ kind: "moves" }));
+    if (isBoss) {
+      this.addMenuButton("Notebook", COLORS.middle, () => this.openNotebook());
+    } else {
+      this.addMenuButton("Ball", COLORS.middle, hasBall ? () => this.go({ kind: "ball" }) : null);
+    }
+    this.addMenuButton("Pokemon", COLORS.pokemon, () =>
+      this.go({ kind: "team", isLooking: ask.switches.length === 0 }),
+    );
+    this.addMenuButton("Leave", COLORS.leave, () => this.finish());
+  }
+
+  /** @param action - What it does, or `null` if it is there but does not work right now */
+  private addMenuButton(label: string, color: number, action: (() => void) | null): void {
+    const index = this.items.length;
+    const x = MENU.x + (index % 2) * MENU.spacingX;
+    const y = BOTTOM + 2 + Math.floor(index / 2) * MENU.spacingY;
+    const { width, height } = MENU;
+    const button = new BattleButton(x, y, width, height, label.toUpperCase(), color).setSelected(this.isNextSelected);
+    this.add(button.setAlpha(action ? 1 : 0.5));
+    this.items.push({ x, y, width, height, action: action ?? (() => globalScene.ui.playError()) });
   }
 
   /** What the battle has shown of a Pokemon so far. */
@@ -182,38 +224,43 @@ export class BossScreen extends OfficeScreen {
 
   private drawMoves(view: BattleView, ask: BossAsk): void {
     const pokemon = view.own[ask.slot];
-    const foes = view.foes.filter(({ hpRatio }) => hpRatio > 0);
-    const selected = ask.moves[this.cursor];
-    const chosen = selected && allMoves[pokemon.moves[selected.index]?.id ?? MoveId.STRUGGLE];
-    this.drawBottom(
-      selected?.problem || (chosen ? `${pokemon.name}: ${describeMove(chosen)}` : `What will ${pokemon.name} do?`),
-    );
+    const selected = ask.moves.at(this.cursor);
+    this.drawBottom(selected?.problem ?? "");
     ask.moves.forEach((option, index) => {
       const known = pokemon.moves[option.index];
       const move = allMoves[known?.id ?? MoveId.STRUGGLE];
-      const x = 3 + (index % 2) * (MOVE.width + 2);
+      const x = 3 + (index % 2) * (MOVE.width + 1);
       const y = BOTTOM + 2 + Math.floor(index / 2) * (MOVE.height + 1);
       const button = new MoveButton(x, y, MOVE.width, MOVE.height, {
         name: move.name,
         type: move.type,
         pp: known ? `${known.pp}/${known.maxPp}` : "-",
         isOutOfPp: known?.pp === 0,
-        hint: move.category === MoveCategory.STATUS ? "" : foes.map(foe => getHint(move.type, foe)).join(" "),
       });
       this.add(button.setAlpha(option.problem ? 0.5 : 1).setSelected(index === this.cursor));
       this.items.push({ x, y, ...MOVE, action: () => this.pickMove(ask, option) });
     });
-    const canSwitch = ask.switches.length > 0;
-    this.addButton(252, BOTTOM + 2, 64, canSwitch ? "Switch" : "Team", () =>
-      this.go({ kind: "team", isLooking: !canSwitch }),
-    );
-    if (this.guest.mode === "boss") {
-      this.addButton(252, BOTTOM + 17, 64, "Notebook", () => this.openNotebook());
+    if (selected) {
+      const known = pokemon.moves[selected.index];
+      this.drawMoveInfo(allMoves[known?.id ?? MoveId.STRUGGLE], known ? `${known.pp}/${known.maxPp}` : "--");
     }
-    if (ask.balls && ask.balls.length > 0) {
-      this.addButton(252, BOTTOM + 17, 64, "Ball", () => this.go({ kind: "ball" }));
-    }
-    this.addButton(252, BOTTOM + 32, 64, "Leave", () => this.finish());
+  }
+
+  /** The numbers of a move, where the main player has them as well. */
+  private drawMoveInfo({ type, category, power, accuracy }: Move, pp: string): void {
+    const top = BOTTOM + 12;
+    this.image(263, top, getLocalizedSpriteKey("types"), PokemonType[type].toLowerCase()).setScale(0.8);
+    this.image(295, top, "categories", MoveCategory[category].toLowerCase());
+    const numbers = [
+      ["PP", pp],
+      ["POWER", power > 0 ? `${power}` : "---"],
+      ["ACCURACY", accuracy > 0 ? `${accuracy}` : "---"],
+    ];
+    numbers.forEach(([label, value], index) => {
+      const y = top + 10 + index * 8;
+      this.text(248, y, label, 52, TextStyle.MESSAGE).setOrigin(0, 0.5);
+      this.text(311, y, value, 52, TextStyle.MESSAGE).setOrigin(1, 0.5);
+    });
   }
 
   private pickMove(ask: BossAsk, option: MoveOption): void {
@@ -237,7 +284,7 @@ export class BossScreen extends OfficeScreen {
         () => this.guest.choose(ask, { kind: "ball", ball }),
       ),
     );
-    this.addButton(252, BOTTOM + 27, 64, "Back", () => this.go({ kind: "moves" }));
+    this.addButton(252, BOTTOM + 27, 64, "Back", () => this.go({ kind: "menu" }));
   }
 
   private drawTargets(view: BattleView, ask: BossAsk, option: MoveOption): void {
@@ -311,7 +358,7 @@ export class BossScreen extends OfficeScreen {
       this.text(6, BOTTOM + 29, extras.join("  -  "), 54, TextStyle.MESSAGE);
     }
     if (!mustPick) {
-      this.addButton(252, BOTTOM + 27, 64, "Back", () => this.go({ kind: "moves" }));
+      this.addButton(252, BOTTOM + 27, 64, "Back", () => this.go({ kind: "menu" }));
     }
   }
 
@@ -321,8 +368,4 @@ export class BossScreen extends OfficeScreen {
 /** Whether a decision is made on another screen than this one. */
 export function hasOwnScreen({ starter, question, menu, loot }: BossAsk): boolean {
   return !!starter || !!question || !!menu || !!loot;
-}
-
-function getHint(type: PokemonType, foe: FoeView): string {
-  return `${foe.types.reduce((total, foeType) => total * getTypeDamageMultiplier(type, foeType), 1)}x`;
 }

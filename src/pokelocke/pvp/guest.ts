@@ -4,17 +4,25 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import type { MoveId } from "#enums/move-id";
+import type { SpeciesId } from "#enums/species-id";
 import { AWAY_MS } from "#pokelocke/pvp/host";
 import { type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
-import type { BossJob, BossWork, RoomMode, RunView } from "#pokelocke/pvp/protocol";
 import {
   type BattleView,
   type BossAsk,
   type BossChoice,
+  type BossJob,
+  type BossTeam,
+  type BossWork,
   type Cue,
+  type GuestMessage,
   type HostMessage,
   PVP_VERSION,
   type PvpMessage,
+  type RoomMode,
+  type RosterView,
+  type RunView,
 } from "#pokelocke/pvp/protocol";
 
 const TICK_MS = 1000;
@@ -36,7 +44,11 @@ export interface Performer {
   clear(): void;
 }
 
-type StageMessage = Extract<HostMessage, { t: "battle" | "cue" | "text" | "scene" | "ask" | "run" | "job" }>;
+type MovesMessage = Extract<GuestMessage, { t: "moves" }>;
+type StageMessage = Extract<
+  HostMessage,
+  { t: "battle" | "cue" | "text" | "scene" | "ask" | "run" | "rosters" | "job" }
+>;
 
 /** The browser of the boss player: it shows what the main player's browser reports, and sends choices back. */
 export class PvpGuest {
@@ -65,6 +77,9 @@ export class PvpGuest {
   public work: BossWork | null = null;
   /** Finished work that the other side has not confirmed yet. */
   private readonly sentWork = new Map<string, { work: BossWork; at: number }>();
+  private rosters: RosterView[] = [];
+  /** Moves that the other side has not confirmed yet, by who they are for. */
+  private readonly sentMoves = new Map<string, { message: MovesMessage; at: number }>();
   /** Time can start to run out for something that is not on screen yet. */
   private clock: { id: string; end: number; reason: string } | null = null;
   /** Why it is over, if it is. */
@@ -112,6 +127,39 @@ export class PvpGuest {
       : null;
   }
 
+  /** Whoever is on a team so far, with the moves that they have been given. */
+  public getRoster(team: BossTeam): RosterView | null {
+    const roster = this.rosters.find(other => other.team === team);
+    return roster
+      ? {
+          ...roster,
+          members: roster.members.map(member => {
+            const sent = this.sentMoves.get(`${team}-${member.speciesId}`);
+            return sent ? { ...member, moves: sent.message.moves } : member;
+          }),
+        }
+      : null;
+  }
+
+  public changeMoves(team: BossTeam, speciesId: SpeciesId, moves: MoveId[]): void {
+    const message: MovesMessage = { t: "moves", team, speciesId, moves };
+    this.sentMoves.set(`${team}-${speciesId}`, { message, at: Date.now() });
+    this.link.send(message);
+    this.onChange();
+  }
+
+  /** The other side has the moves, or has turned them down because it was too late. */
+  private confirmMoves(): void {
+    for (const [key, { message, at }] of this.sentMoves) {
+      const member = this.rosters
+        .find(({ team }) => team === message.team)
+        ?.members.find(({ speciesId }) => speciesId === message.speciesId);
+      if (!member || `${member.moves}` === `${message.moves}` || Date.now() - at > REPEAT_MS) {
+        this.sentMoves.delete(key);
+      }
+    }
+  }
+
   /** Let the other side know how far this is, so that it counts if time runs out. */
   public doWork(work: BossWork, isDone = false): void {
     const { job } = this;
@@ -156,6 +204,11 @@ export class PvpGuest {
       if (now - entry.at > REPEAT_MS) {
         entry.at = now;
         this.link.send({ t: "work", id, work: entry.work, isDone: true });
+      }
+    }
+    for (const entry of this.sentMoves.values()) {
+      if (now - entry.at > REPEAT_MS) {
+        this.link.send(entry.message);
       }
     }
     const { countdown, work } = this;
@@ -215,6 +268,7 @@ export class PvpGuest {
         break;
       case "scene":
       case "run":
+      case "rosters":
       case "job":
       case "battle":
       case "text":
@@ -261,6 +315,11 @@ export class PvpGuest {
         return;
       case "run":
         this.run = message.run;
+        this.onChange();
+        return;
+      case "rosters":
+        this.rosters = message.rosters;
+        this.confirmMoves();
         this.onChange();
         return;
       case "job":

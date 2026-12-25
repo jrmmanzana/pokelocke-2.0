@@ -25,10 +25,12 @@ import type { PokelockeBattlePlan } from "#pokelocke/run/run-progress";
 import type { SeededPicker } from "#pokelocke/run/seeded-picker";
 import type { Move } from "#types/move-types";
 
-/** What the boss player can choose from: who joins a team, and which moves they can have instead. */
+/** What the boss player can choose from: who joins a team, what they hold and which moves they know. */
 
 export const DRAFT_OPTIONS = 3;
-export const SWAP_OPTIONS = 3;
+export const ITEM_OPTIONS = 3;
+export const MAX_MOVES = 4;
+const SWAP_OPTIONS = 3;
 /** The options of a draft are at most this far apart in base stats, if there are enough species. */
 const SIMILAR_TOTALS = [50, 100, Number.POSITIVE_INFINITY];
 /** Weaker attacks are not worth offering. */
@@ -89,7 +91,7 @@ function createMemberView(
     moves: enemy.moveset.map(({ moveId }) => moveId),
     itemId: heldItemId ?? null,
     tera: teraType ?? null,
-    swaps: enemy.moveset.map((_, slot) => getMoveSwaps(enemy, slot, badges)),
+    learnable: getLearnableMoves(enemy, badges),
   };
 }
 
@@ -98,24 +100,50 @@ function createMemberView(
 
 const isAttack = (move: Move) => move.category !== MoveCategory.STATUS;
 
-/**
- * Moves that a Pokemon could have instead of one of its own, best first, and different from each other.
- * @param badges - Badges that the player has when they meet it. Hazards have to wait, as for every boss
- */
-export function getMoveSwaps(enemy: EnemyPokemon, slot: number, badges: number): MoveId[] {
-  const known = enemy.moveset.map(({ moveId }) => allMoves[moveId]);
-  const others = known.filter((_, index) => index !== slot);
-  const { speciesId } = enemy.species;
-  const fromSets = new Set(
+/** Moves from the sets of a species, which are the only ones that somebody has thought about. */
+function getSetMoves(speciesId: SpeciesId): Set<MoveId> {
+  return new Set(
     [speciesId, getFinalForm(speciesId).speciesId].flatMap(
       id => getSpeciesSets(id)?.sets.flatMap(set => set.moves) ?? [],
     ),
   );
+}
+
+/**
+ * Every move that a Pokemon can learn, except for those that no opponent may have.
+ * @param badges - Badges that the player has when they meet it. Hazards have to wait, as for every boss
+ */
+function getLearnableMoves(enemy: EnemyPokemon, badges: number): MoveId[] {
+  const { speciesId } = enemy.species;
   const fromLevels = enemy.getLevelMoves(1, true, false, true).map(([, moveId]) => moveId);
   const fromTms = (speciesTmMoves[speciesId] ?? []).filter(tm => typeof tm === "number");
-  const candidates = [...new Set<MoveId>([...fromSets, ...fromLevels, ...fromTms])]
-    .filter(moveId => badges >= HAZARD_BADGES || !HAZARDS.includes(moveId))
-    .filter(moveId => isMoveAllowed(enemy, moveId) && !known.some(({ id }) => id === moveId))
+  return [...new Set<MoveId>([...getSetMoves(speciesId), ...fromLevels, ...fromTms])].filter(
+    moveId => (badges >= HAZARD_BADGES || !HAZARDS.includes(moveId)) && isMoveAllowed(enemy, moveId),
+  );
+}
+
+/** Whether somebody could know exactly these moves. Without an attack, a taunt would leave them helpless. */
+export function isLegalMoveset({ moves: known, learnable }: MemberView, moves: readonly MoveId[]): boolean {
+  return (
+    moves.length >= known.length
+    && moves.length <= MAX_MOVES
+    && new Set(moves).size === moves.length
+    && moves.every(moveId => known.includes(moveId) || learnable.includes(moveId))
+    && moves.some(moveId => isAttack(allMoves[moveId]))
+  );
+}
+
+/**
+ * Good moves that a Pokemon could have instead of one that it may not have, best first.
+ * @param badges - Badges that the player has when they meet it. Hazards have to wait, as for every boss
+ */
+function getMoveSwaps(enemy: EnemyPokemon, slot: number, badges: number): MoveId[] {
+  const known = enemy.moveset.map(({ moveId }) => allMoves[moveId]);
+  const others = known.filter((_, index) => index !== slot);
+  const { speciesId } = enemy.species;
+  const fromSets = getSetMoves(speciesId);
+  const candidates = getLearnableMoves(enemy, badges)
+    .filter(moveId => !known.some(({ id }) => id === moveId))
     .map(moveId => ({ move: allMoves[moveId], value: rateMove(enemy, allMoves[moveId], fromSets.has(moveId)) }))
     .filter(
       ({ move, value }) =>
@@ -264,6 +292,28 @@ export function pickDraftItem(
   team: readonly PokelockeTeamMember[],
 ): string {
   return pickEnemyItem(picker, speciesId, badges, new Set(team.flatMap(({ heldItemId }) => heldItemId ?? [])));
+}
+
+/** Items to choose from for a member of a team, beginning with the one that they have, if any. */
+export function pickItemOptions(
+  picker: SeededPicker,
+  { heldItemId }: PokelockeTeamMember,
+  speciesId: SpeciesId,
+  badges: number,
+  teammates: readonly PokelockeTeamMember[],
+): string[] {
+  const options = heldItemId ? [heldItemId] : [];
+  const taken = new Set(teammates.flatMap(teammate => teammate.heldItemId ?? []));
+  // Early on, there are so few items that some have to come from a little later.
+  for (let stage = badges; options.length < ITEM_OPTIONS && stage < badges + 4; ) {
+    const next = pickEnemyItem(picker, speciesId, stage, new Set([...taken, ...options]));
+    if (options.includes(next) || taken.has(next)) {
+      stage++;
+    } else {
+      options.push(next);
+    }
+  }
+  return options;
 }
 
 // #endregion

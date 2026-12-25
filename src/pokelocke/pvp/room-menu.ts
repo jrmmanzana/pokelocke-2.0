@@ -156,6 +156,15 @@ export async function joinRoom(code: string): Promise<void> {
     clear: () => stage.clear(),
   });
   screen = new BossScreen(guest);
+  // The browser would use this key to go to its own buttons.
+  window.addEventListener("keydown", event => {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      if (!event.repeat && globalScene.ui.getMode() === UiMode.POKELOCKE_SCREEN) {
+        screen?.toggleNotebook();
+      }
+    }
+  });
   while (true) {
     const ask = guest.asks[0];
     if (ask?.starter) {

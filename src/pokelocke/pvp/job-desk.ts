@@ -7,6 +7,8 @@
 import { globalScene } from "#app/global-scene";
 import { UiMode } from "#enums/ui-mode";
 import {
+  changeMoves,
+  createRosterViews,
   createRunView,
   finishJob,
   getReason,
@@ -16,7 +18,8 @@ import {
   type OpenJob,
   openDueJob,
 } from "#pokelocke/pvp/boss-jobs";
-import type { BossWork, HostMessage } from "#pokelocke/pvp/protocol";
+import type { BossWork, GuestMessage, HostMessage } from "#pokelocke/pvp/protocol";
+import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 
 /** The last choice may take this long to arrive once time is up. */
 const GRACE_MS = 3000;
@@ -28,6 +31,7 @@ export class JobDesk {
   /** When time is up, once the main player is done. */
   private deadline: number | null = null;
   private lastRun = "";
+  private lastRosters = "";
 
   constructor(
     private readonly send: (message: HostMessage) => void,
@@ -37,6 +41,7 @@ export class JobDesk {
   /** Tell the friend everything again. */
   public resend(): void {
     this.lastRun = "";
+    this.lastRosters = "";
     if (this.open) {
       const { job, work } = this.open;
       this.send({ t: "job", job, work });
@@ -73,6 +78,8 @@ export class JobDesk {
       this.send({ t: "run", run });
     }
 
+    this.sendRosters(session);
+
     if (!this.open) {
       this.open = openDueJob(session);
       this.runId = session.runId;
@@ -87,6 +94,30 @@ export class JobDesk {
     } else if (Date.now() > this.deadline + GRACE_MS) {
       this.finish();
     }
+  }
+
+  private sendRosters(session: PokelockeSessionData): void {
+    const rosters = createRosterViews(session);
+    const json = JSON.stringify(rosters);
+    if (json !== this.lastRosters) {
+      this.lastRosters = json;
+      this.send({ t: "rosters", rosters });
+    }
+  }
+
+  public changeMoves({ team, speciesId, moves }: Extract<GuestMessage, { t: "moves" }>): void {
+    const session = globalScene.pokelocke;
+    if (!session) {
+      return;
+    }
+    const { open } = this;
+    // The preparation of a team includes its moves.
+    if (!(open?.job.kind === "prep" && open.job.team === team)) {
+      changeMoves(session, team, speciesId, moves);
+    }
+    // Even if nothing has changed, so that the friend knows
+    this.lastRosters = "";
+    this.sendRosters(session);
   }
 
   private startClock(open: OpenJob): void {

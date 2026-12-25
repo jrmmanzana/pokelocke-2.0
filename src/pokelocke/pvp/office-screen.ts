@@ -12,18 +12,21 @@ import { MoveCategory } from "#enums/move-category";
 import type { MoveId } from "#enums/move-id";
 import { PokemonType } from "#enums/pokemon-type";
 import type { SpeciesId } from "#enums/species-id";
-import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
+import { getPokelockeItemDefinition, getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 import { getEditedMoves } from "#pokelocke/pvp/boss-jobs";
+import { MAX_MOVES } from "#pokelocke/pvp/boss-team";
 import type { PvpGuest } from "#pokelocke/pvp/guest";
 import { ItemScreen } from "#pokelocke/pvp/item-screen";
 import type {
   BossTeam,
   BossWork,
   DraftJob,
+  ItemJob,
   MemberView,
   MoveEdit,
   NoteView,
   PrepJob,
+  RosterView,
   TeamView,
 } from "#pokelocke/pvp/protocol";
 import { addSpeciesIcon, getItemFrame } from "#pokelocke/ui/icons";
@@ -40,6 +43,8 @@ const CARD = { y: 21, width: 102, height: 119, spacing: 105 };
 const ROW = { x: 4, y: 20, width: 106, height: 16, spacing: 17.5 };
 const DETAIL = { x: 113, y: 20, width: 204, height: 139 };
 const NOTE = { width: 156, height: 44, spacing: 46, perPage: 6 };
+/** The list of moves to pick from, which can be long. */
+const PICKER = { x: 4, y: 21, width: 103, height: 12, spacingX: 104.5, spacingY: 13.5, columns: 3, rows: 8 };
 const STAT_NAMES = ["HP", "Atk", "Def", "SpA", "SpD", "Spe"];
 /** The Champion's team has a look of its own, so that nobody mistakes it for that of a gym. */
 const CHAMPION = { back: 0x17140c, title: 0x2c2410, line: 0xd8b048, text: "#f8d878" };
@@ -49,6 +54,18 @@ const REMINDERS: Readonly<Record<BossTeam, string>> = {
 };
 
 type PrepWork = BossWork & { kind: "prep" };
+
+/** Somebody whose moves can be changed. */
+interface Editable {
+  member: MemberView;
+  /** The moves as they are now. */
+  moves: MoveId[];
+  isAce: boolean;
+  /** Whether a move was swapped in just now. */
+  isNew: (slot: number) => boolean;
+  /** @param slot - Can be right after the last move, if there is room for more */
+  change: (slot: number, moveId: MoveId) => void;
+}
 
 /** The Champion's ace is whoever was picked first, and is only made one when the team is ready. */
 function isAce({ team, members }: PrepJob, index: number): boolean {
@@ -72,9 +89,15 @@ export abstract class OfficeScreen extends ItemScreen {
   protected isNotebookOpen = false;
   private notebookPage = 0;
   private jobId = "";
-  /** Who is on show during a preparation, and which of their moves is about to be replaced. */
+  /** Who is on show on the page of a team, and which of their moves is about to be replaced. */
   private shown = 0;
   private slot: number | null = null;
+  private pickerKind: "attacks" | "status" = "attacks";
+  private pickerPage = 0;
+  /** Who to show once there is nothing else to do. */
+  private pendingTuning: { team: BossTeam; speciesId: SpeciesId } | null = null;
+  /** The team whose moves are being changed while there is nothing else to do. */
+  private tuning: BossTeam | null = null;
   private readonly loading = new Set<string>();
 
   constructor(protected readonly guest: PvpGuest) {
@@ -87,6 +110,13 @@ export abstract class OfficeScreen extends ItemScreen {
   protected updatePage(): void {
     const { job, work } = this.guest;
     const id = job?.id ?? "";
+    if (this.pendingTuning && !job && this.jobId) {
+      const { team, speciesId } = this.pendingTuning;
+      this.pendingTuning = null;
+      this.jobId = "";
+      this.openTuning(team, speciesId);
+      return;
+    }
     if (id !== this.jobId) {
       this.jobId = id;
       this.slot = null;
@@ -94,8 +124,28 @@ export abstract class OfficeScreen extends ItemScreen {
       this.shown = work?.kind === "prep" ? work.order[0] : 0;
       if (id) {
         this.isNotebookOpen = false;
+        this.tuning = null;
         globalScene.ui.playSelect();
       }
+    }
+  }
+
+  /** Put everything away except for the notebook, because a battle begins. */
+  protected leavePages(): void {
+    this.tuning = null;
+    this.slot = null;
+  }
+
+  /** The key for the notebook opens and closes it, whatever else is going on. */
+  public toggleNotebook(): void {
+    if (!this.isWaiting || this.guest.mode !== "boss" || !this.guest.run) {
+      return;
+    }
+    globalScene.ui.playSelect();
+    if (this.isNotebookOpen) {
+      this.closePage();
+    } else {
+      this.openNotebook();
     }
   }
 
@@ -110,10 +160,12 @@ export abstract class OfficeScreen extends ItemScreen {
   protected closePage(): boolean {
     if (this.isNotebookOpen) {
       this.isNotebookOpen = false;
-    } else if (this.slot === null) {
-      return false;
-    } else {
+    } else if (this.slot !== null) {
       this.slot = null;
+    } else if (this.tuning) {
+      this.tuning = null;
+    } else {
+      return false;
     }
     this.cursor = 0;
     this.refresh();
@@ -128,6 +180,10 @@ export abstract class OfficeScreen extends ItemScreen {
       this.drawDraft(job);
     } else if (!problem && job?.kind === "prep" && work?.kind === "prep") {
       this.drawPrep(job, work);
+    } else if (!problem && job?.kind === "item") {
+      this.drawItemDraft(job);
+    } else if (!problem && this.tuning && this.guest.getRoster(this.tuning)) {
+      this.drawTuning(this.guest.getRoster(this.tuning)!);
     } else {
       this.drawLobby();
     }
@@ -146,8 +202,8 @@ export abstract class OfficeScreen extends ItemScreen {
     this.add(createPlate({ x: 3, y: 20, width: 314, height: 30 }));
     this.heading(160, 35, problem || notice, 72).setOrigin(0.5);
     if (run && !problem) {
-      this.drawTeamPlate(3, 53, run.gym);
-      this.drawTeamPlate(162, 53, run.champion);
+      this.drawTeamPlate(3, 53, run.gym, "gym");
+      this.drawTeamPlate(162, 53, run.champion, "champion");
       this.add(createPlate({ x: 3, y: 109, width: 155, height: 50 }));
       this.drawNumber(42, run.fallen, "Pokemon taken");
       this.drawNumber(118, run.badges, "badges they have");
@@ -168,8 +224,14 @@ export abstract class OfficeScreen extends ItemScreen {
     this.lightText(x, 145, label, 48).setOrigin(0.5).setAlpha(0.8);
   }
 
-  private drawTeamPlate(x: number, y: number, team: TeamView | null): void {
-    this.add(createPlate({ x, y, width: 155, height: 53 }));
+  /** A team at a glance. Clicking it leads to the moves of everybody who is on it. */
+  private drawTeamPlate(x: number, y: number, team: TeamView | null, id: BossTeam): void {
+    const canEdit = this.guest.getRoster(id) !== null;
+    const isSelected = canEdit && this.isNextSelected;
+    this.add(createPlate({ x, y, width: 155, height: 53 }, isSelected ? "_sel" : ""));
+    if (canEdit) {
+      this.items.push({ x, y, width: 155, height: 53, action: () => this.openTuning(id) });
+    }
     if (!team) {
       this.lightText(x + 77, y + 26, "No more gyms", 54)
         .setOrigin(0.5)
@@ -182,7 +244,12 @@ export abstract class OfficeScreen extends ItemScreen {
     } else {
       this.image(x + 132, y + 10, getLocalizedSpriteKey("types"), PokemonType[team.type].toLowerCase()).setScale(0.8);
     }
-    this.drawTeamRow(x + 6, y + 18, 143, team.members, team.size, team.type === null ? CHAMPION.line : DARK.wellLine);
+    this.drawTeamRow(x + 6, y + 17, 143, team.members, team.size, team.type === null ? CHAMPION.line : DARK.wellLine);
+    if (canEdit) {
+      this.lightText(x + 149, y + 42.5, "Click to change moves", 42)
+        .setOrigin(1, 0)
+        .setColor(isSelected ? "#f8d878" : "#a8b0d8");
+    }
   }
 
   /** The Pokemon that a team has, and how many are still to come. */
@@ -207,6 +274,18 @@ export abstract class OfficeScreen extends ItemScreen {
           .setAlpha(0.4);
       }
     }
+  }
+
+  private openTuning(team: BossTeam, speciesId?: SpeciesId): void {
+    const members = this.guest.getRoster(team)?.members ?? [];
+    this.tuning = team;
+    this.shown = Math.max(
+      0,
+      members.findIndex(member => member.speciesId === speciesId),
+    );
+    this.slot = null;
+    this.cursor = this.shown;
+    this.refresh();
   }
 
   // #endregion
@@ -269,6 +348,43 @@ export abstract class OfficeScreen extends ItemScreen {
     ).setAlpha(0.8);
     this.drawTeamRow(4, 152, 172, job.picked, job.size, color);
     this.drawClock(316, 151);
+    this.addButton(240, FOOT + 1, 76, "Notebook", () => this.openNotebook());
+  }
+
+  /** Something to hold for whoever was just picked, if there is time. */
+  private drawItemDraft(job: ItemJob): void {
+    const color = this.drawFrame(job.team, job.title, job.type);
+    const { options, member, team } = job;
+    if (this.cursor < options.length && this.guest.work?.kind === "item" && this.guest.work.index !== this.cursor) {
+      this.guest.point({ kind: "item", index: this.cursor });
+    }
+    const picked = this.guest.work?.kind === "item" ? this.guest.work.index : 0;
+    this.drawCard(4, CARD.y, member, false, color);
+    options.forEach((itemId, index) => {
+      const area = { x: 111, y: CARD.y + index * 40, width: 205, height: 38 };
+      const { x, y, width, height } = area;
+      const isPicked = index === picked;
+      this.panel(x, y, width, height, isPicked ? DARK.rowSelected : DARK.row, isPicked ? 0xf8d858 : DARK.outline);
+      this.panel(x + 4, y + 4, 30, 30, DARK.well, DARK.wellLine);
+      this.image(x + 19, y + 19, "items", getItemFrame(itemId)).setScale(0.9);
+      this.lightText(x + 39, y + 4, getPokelockeItemLabel(itemId), 60);
+      if (itemId === member.itemId) {
+        this.lightText(x + width - 5, y + 5, "Has it now", 45)
+          .setOrigin(1, 0)
+          .setColor("#a8b0d8");
+      }
+      this.lightText(x + 39, y + 15, getPokelockeItemDefinition(itemId)?.description ?? "", 48)
+        .setWordWrapWidth((width - 46) * 6)
+        .setLineSpacing(-4)
+        .setMaxLines(2);
+      const action = () => {
+        // With time to spare, their moves are next.
+        this.pendingTuning = { team, speciesId: member.speciesId };
+        this.guest.doWork({ kind: "item", index }, true);
+      };
+      this.items.push({ ...area, action });
+    });
+    this.drawClock(236, FOOT + 8);
     this.addButton(240, FOOT + 1, 76, "Notebook", () => this.openNotebook());
   }
 
@@ -344,8 +460,12 @@ export abstract class OfficeScreen extends ItemScreen {
   // #region Preparation
 
   private drawPrep(job: PrepJob, work: PrepWork): void {
+    const { order } = work;
+    if (this.slot !== null) {
+      this.drawPicker(this.getPrepared(job, work), this.slot);
+      return;
+    }
     const color = this.drawFrame(job.team, job.title, job.type);
-    const { order, edits } = work;
     job.members.forEach((member, index) => {
       const y = ROW.y + index * ROW.spacing;
       const place = order.indexOf(index);
@@ -358,7 +478,7 @@ export abstract class OfficeScreen extends ItemScreen {
       };
       this.items.push({ x: ROW.x, y, width: ROW.width, height: ROW.height, action });
     });
-    this.drawDetail(job, work, job.members[this.shown]);
+    this.drawDetail(this.getPrepared(job, work), job.members.length);
 
     const place = order.indexOf(this.shown);
     if (place === -1) {
@@ -366,9 +486,62 @@ export abstract class OfficeScreen extends ItemScreen {
     } else if (place >= job.leads || job.leads > 1) {
       this.addButton(4, FOOT + 1, 106, "Send out first", () => this.makeLead(work));
     }
-    this.lightText(114, FOOT + 3.5, `${job.maxEdits - edits.length} of ${job.maxEdits} move changes left`, 51);
+    if (this.guest.countdown) {
+      this.drawClock(197, FOOT + 8);
+    }
     this.addButton(200, FOOT + 1, 56, "Notebook", () => this.openNotebook());
     this.addButton(260, FOOT + 1, 56, "Done", () => this.guest.doWork(work, true));
+  }
+
+  private getPrepared(job: PrepJob, work: PrepWork): Editable {
+    const { edits } = work;
+    return {
+      member: job.members[this.shown],
+      moves: getEditedMoves(job.members[this.shown], this.shown, edits),
+      isAce: isAce(job, this.shown),
+      isNew: slot => edits.some(edit => edit.member === this.shown && edit.slot === slot),
+      change: (slot, moveId) => {
+        const others = edits.filter(edit => edit.member !== this.shown || edit.slot !== slot);
+        const edit: MoveEdit = { member: this.shown, slot, moveId };
+        const isOriginal = job.members[this.shown].moves[slot] === moveId;
+        this.guest.doWork({ ...work, edits: isOriginal ? others : [...others, edit] });
+      },
+    };
+  }
+
+  // #endregion
+  // #region Moves
+
+  /** Change the moves of a team while waiting. Every change counts right away. */
+  private drawTuning({ team, title, type, members }: RosterView): void {
+    this.shown = Math.min(this.shown, members.length - 1);
+    const member = members[this.shown];
+    const { moves } = member;
+    const change = (slot: number, moveId: MoveId) =>
+      this.guest.changeMoves(
+        team,
+        member.speciesId,
+        slot < moves.length ? moves.map((old, index) => (index === slot ? moveId : old)) : [...moves, moveId],
+      );
+    const editable: Editable = { member, moves, isAce: member.tera !== null, isNew: () => false, change };
+    if (this.slot !== null) {
+      this.drawPicker(editable, this.slot);
+      return;
+    }
+    const color = this.drawFrame(team, title, type);
+    members.forEach((other, index) => {
+      const y = ROW.y + index * ROW.spacing;
+      this.drawRow(y, other, other.tera === null ? "" : "Ace", index === this.shown, color);
+      const action = () => {
+        this.shown = index;
+        this.refresh();
+      };
+      this.items.push({ x: ROW.x, y, width: ROW.width, height: ROW.height, action });
+    });
+    this.drawDetail(editable, members.length);
+    this.lightText(6, FOOT + 3.5, "Changes count right away.", 51).setAlpha(0.8);
+    this.addButton(200, FOOT + 1, 56, "Notebook", () => this.openNotebook());
+    this.addButton(260, FOOT + 1, 56, "Back", () => void this.closePage());
   }
 
   private drawRow(y: number, member: MemberView, tag: string, isShown: boolean, color: number): void {
@@ -385,14 +558,15 @@ export abstract class OfficeScreen extends ItemScreen {
       .setColor(tag === "Lead" ? "#78e8e8" : tag === "Ace" ? CHAMPION.text : "#a8b0d8");
   }
 
-  private drawDetail(job: PrepJob, work: PrepWork, member: MemberView): void {
+  /** @param first - How many items come before the moves */
+  private drawDetail({ member, moves, isAce: isTheAce, isNew }: Editable, first: number): void {
     const { x, y, width } = DETAIL;
     const left = x + 7;
     this.add(createPlate(DETAIL));
     this.drawPicture(member, x + 31, y + 48, 44);
     this.drawName(x + 58, y + 5, member, width - 66);
     member.types.forEach((type, index) => this.drawType(x + 71 + index * 30, y + 21, type, 0.85));
-    if (isAce(job, this.shown)) {
+    if (isTheAce) {
       this.lightText(x + width - 8, y + 16, "Ace: Terastallizes", 45)
         .setOrigin(1, 0)
         .setColor(CHAMPION.text);
@@ -403,78 +577,131 @@ export abstract class OfficeScreen extends ItemScreen {
       this.lightText(left + index * 32, y + 51, `${STAT_NAMES[index]} ${value}`, 45).setAlpha(0.85);
     });
 
-    const moves = getEditedMoves(member, this.shown, work.edits);
-    const editedSlots = work.edits.filter(edit => edit.member === this.shown).map(({ slot }) => slot);
-    if (this.slot !== null) {
-      this.drawSwaps(job, work, member, moves, this.slot);
-      return;
+    const canEdit = member.learnable.length > 0;
+    this.heading(left, y + 60, canEdit ? "Click a move to change it" : "Moves", 48);
+    const open = (slot: number) => {
+      this.slot = slot;
+      this.pickerKind =
+        slot < moves.length && allMoves[moves[slot]].category === MoveCategory.STATUS ? "status" : "attacks";
+      this.pickerPage = 0;
+      this.cursor = 0;
+      this.refresh();
+    };
+    moves.forEach((moveId, slot) => this.drawMoveButton(slot, moveId, isNew(slot), () => open(slot)));
+    if (canEdit && moves.length < MAX_MOVES) {
+      const area = this.getMoveArea(moves.length);
+      this.addButton(area.x, area.y + 5, area.width, "Add a move", () => open(moves.length));
     }
-    const canEdit = work.edits.length < job.maxEdits;
-    this.heading(left, y + 60, canEdit || editedSlots.length > 0 ? "Click a move to change it" : "Moves", 48);
-    moves.forEach((moveId, slot) => {
-      const canChange = editedSlots.includes(slot) || (canEdit && this.getSwaps(member, moves, slot).length > 0);
-      this.drawMoveButton(slot, moveId, editedSlots.includes(slot), () => {
-        if (canChange) {
-          this.slot = slot;
-          this.cursor = 0;
-          this.refresh();
-        } else {
-          globalScene.ui.playError();
-        }
-      });
-    });
-    this.drawMoveNote(moves, job.members.length);
-  }
-
-  /** What the move under the cursor does. */
-  private drawMoveNote(moves: readonly MoveId[], first: number): void {
-    const move = allMoves[moves.at(this.cursor - first) ?? moves[0]];
-    if (this.cursor >= first && this.cursor < first + moves.length) {
-      this.lightText(DETAIL.x + 7, DETAIL.y + 121, describeMove(move), 48)
-        .setWordWrapWidth((DETAIL.width - 14) * 6)
+    const pointed = moves.at(this.cursor - first);
+    if (pointed !== undefined && this.cursor >= first && this.cursor < first + moves.length) {
+      this.lightText(left, y + 121, describeMove(allMoves[pointed]), 48)
+        .setWordWrapWidth((width - 14) * 6)
         .setLineSpacing(-4)
         .setMaxLines(2);
     }
   }
 
-  private drawMoveButton(index: number, moveId: MoveId, isNew: boolean, action: () => void): void {
+  private getMoveArea(index: number) {
     const width = (DETAIL.width - 16) / 2;
-    const x = DETAIL.x + 7 + (index % 2) * (width + 2);
-    const y = DETAIL.y + 69 + Math.floor(index / 2) * 26;
+    return {
+      x: DETAIL.x + 7 + (index % 2) * (width + 2),
+      y: DETAIL.y + 69 + Math.floor(index / 2) * 26,
+      width,
+      height: 25,
+    };
+  }
+
+  private drawMoveButton(index: number, moveId: MoveId, isNew: boolean, action: () => void): void {
+    const area = this.getMoveArea(index);
     const { name, type, pp } = allMoves[moveId];
     const content = { name: isNew ? `${name} (new)` : name, type, pp: `${pp}` };
-    this.add(new MoveButton(x, y, width, 25, content, true).setSelected(this.isNextSelected));
-    this.items.push({ x, y, width, height: 25, action });
+    const { x, y, width, height } = area;
+    this.add(new MoveButton(x, y, width, height, content, true).setSelected(this.isNextSelected));
+    this.items.push({ ...area, action });
   }
 
-  private getSwaps(member: MemberView, moves: readonly MoveId[], slot: number): MoveId[] {
-    return member.swaps[slot].filter(moveId => !moves.includes(moveId));
-  }
+  /** Everything that somebody could know instead of a move, on a page of its own. */
+  private drawPicker({ member, moves, change }: Editable, slot: number): void {
+    const { columns, rows, spacingX, spacingY, width, height } = PICKER;
+    const old = moves.at(slot);
+    this.image(0, 0, "party_bg").setOrigin(0);
+    this.panel(0, 0, 320, TITLE_HEIGHT, DARK.title, DARK.outline);
+    const title = old === undefined ? "one more move" : `instead of ${allMoves[old].name}`;
+    shrinkToFit(this.lightText(8, 2.5, `${member.name}: ${title}`, 66), 230);
 
-  private drawSwaps(job: PrepJob, work: PrepWork, member: MemberView, moves: readonly MoveId[], slot: number): void {
-    const { x, y } = DETAIL;
-    const original = member.moves[slot];
-    const isEdited = moves[slot] !== original;
-    this.heading(x + 7, y + 60, `Instead of ${allMoves[moves[slot]].name}:`, 48);
-    const change = (moveId: MoveId) => {
-      const others = work.edits.filter(edit => edit.member !== this.shown || edit.slot !== slot);
-      const edit: MoveEdit = { member: this.shown, slot, moveId };
-      this.slot = null;
-      this.cursor = this.shown;
-      this.guest.doWork({ ...work, edits: moveId === original ? others : [...others, edit] });
+    const isStatus = this.pickerKind === "status";
+    const options = [...new Set([...member.learnable, ...member.moves])]
+      .filter(moveId => !moves.includes(moveId))
+      .map(moveId => allMoves[moveId])
+      .filter(move => (move.category === MoveCategory.STATUS) === isStatus)
+      .sort(isStatus ? (a, b) => a.name.localeCompare(b.name) : (a, b) => rate(b, member) - rate(a, member));
+    // Somebody without an attack could not do anything once taunted.
+    const isLastAttack = moves.every(
+      (moveId, index) => index === slot || allMoves[moveId].category === MoveCategory.STATUS,
+    );
+    const perPage = columns * rows;
+    const pages = Math.max(1, Math.ceil(options.length / perPage));
+    this.pickerPage = Math.min(this.pickerPage, pages - 1);
+    const shown = options.slice(this.pickerPage * perPage, (this.pickerPage + 1) * perPage);
+    this.lightText(312, 3.5, `${options.length} ${isStatus ? "status moves" : "attacks"}`, 54).setOrigin(1, 0);
+
+    shown.forEach((move, index) => {
+      const x = PICKER.x + (index % columns) * spacingX;
+      const y = PICKER.y + Math.floor(index / columns) * spacingY;
+      const isSelected = this.isNextSelected;
+      this.panel(x, y, width, height, isSelected ? DARK.rowSelected : DARK.row, isSelected ? 0xf8d858 : DARK.outline);
+      this.drawType(x + 11, y + height / 2, move.type, 0.55);
+      shrinkToFit(this.lightText(x + 23, y + 1, move.name, 51), 62);
+      if (!isStatus) {
+        this.lightText(x + width - 3, y + 1, move.power > 0 ? `${move.power}` : "--", 48).setOrigin(1, 0);
+      }
+      const action = () => {
+        if (isStatus && isLastAttack) {
+          globalScene.ui.playError();
+          return;
+        }
+        this.slot = null;
+        this.cursor = this.shown;
+        change(slot, move.id);
+        this.refresh();
+      };
+      this.items.push({ x, y, width, height, action });
+    });
+    if (shown.length === 0) {
+      this.lightText(160, 75, "Nothing else to pick here.", 60).setOrigin(0.5);
+    }
+
+    this.panel(4, 131, 312, 27, DARK.well, DARK.wellLine);
+    const pointed = shown.at(this.cursor);
+    const hint =
+      isStatus && isLastAttack
+        ? "They need at least one attack."
+        : pointed && this.cursor < shown.length
+          ? describeFully(pointed)
+          : "Point at a move to read about it.";
+    this.lightText(9, 133, hint, 48)
+      .setWordWrapWidth(302 * 6)
+      .setLineSpacing(-4)
+      .setMaxLines(3);
+
+    const turnTo = (kind: "attacks" | "status", page: number) => {
+      this.pickerKind = kind;
+      this.pickerPage = page;
+      this.cursor = 0;
+      this.refresh();
     };
-    const options = this.getSwaps(member, moves, slot);
-    if (isEdited) {
-      // Back to how it was, which gives the change back.
-      options.splice(2, options.length, original);
+    this.addButton(4, FOOT + 1, 76, isStatus ? "Attacks" : "Status moves", () =>
+      turnTo(isStatus ? "attacks" : "status", 0),
+    );
+    if (pages > 1) {
+      this.addButton(84, FOOT + 1, 76, `More (${this.pickerPage + 1}/${pages})`, () =>
+        turnTo(this.pickerKind, (this.pickerPage + 1) % pages),
+      );
     }
-    const first = this.items.length;
-    options.forEach((moveId, index) => this.drawMoveButton(index, moveId, false, () => change(moveId)));
-    this.addButton(x + 7 + 96, y + 101, 93, "Keep it", () => void this.closePage());
-    this.drawMoveNote(options, first);
-    if (this.cursor < job.members.length) {
-      this.lightText(x + 7, y + 123, "Point at a move to read about it.", 48).setAlpha(0.6);
+    if (this.guest.countdown) {
+      this.drawClock(256, FOOT + 8);
     }
+    this.addButton(260, FOOT + 1, 56, "Back", () => void this.closePage());
   }
 
   private makeLead(work: PrepWork): void {
@@ -547,6 +774,23 @@ export abstract class OfficeScreen extends ItemScreen {
   }
 
   // #endregion
+}
+
+/** Roughly how hard an attack hits, to show the best ones first. */
+function rate({ power, accuracy, type }: Move, { types }: MemberView): number {
+  return power * (accuracy > 0 ? accuracy / 100 : 1) * (types.includes(type) ? 1.5 : 1);
+}
+
+function describeFully(move: Move): string {
+  const category = { [MoveCategory.PHYSICAL]: "Physical", [MoveCategory.SPECIAL]: "Special" };
+  const numbers = [
+    move.category === MoveCategory.STATUS
+      ? ""
+      : `${category[move.category]}, ${move.power > 0 ? `${move.power} power` : "power varies"}`,
+    move.accuracy > 0 ? `${move.accuracy} accuracy` : "",
+    `${move.pp} PP`,
+  ];
+  return `${numbers.filter(Boolean).join(", ")}. ${move.effect}`;
 }
 
 export function getLook({
