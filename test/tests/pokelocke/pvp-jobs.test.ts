@@ -5,7 +5,8 @@
  */
 
 import { getGameMode } from "#app/game-mode";
-import { allMoves } from "#data/data-lists";
+import { allAbilities, allMoves } from "#data/data-lists";
+import { AbilityId } from "#enums/ability-id";
 import { GameModes } from "#enums/game-modes";
 import { MoveCategory } from "#enums/move-category";
 import { MoveId } from "#enums/move-id";
@@ -101,6 +102,14 @@ describe("Pokelocke PvP - between battles", () => {
     getPokelockeBattleSequence(session.generatedPlan).findLast(
       ({ node }) => node.kind === kind && node.badgeNumber === badge,
     )!;
+
+  it("can judge Payback with Technician before anybody has had a turn", () => {
+    startRun("payback");
+    const [user, target] = [1, 2].map(() => game.scene.addEnemyPokemon(getPokemonSpecies(SpeciesId.PERSIAN), 20, 1));
+    vi.spyOn(user, "getAbility").mockReturnValue(allAbilities[AbilityId.TECHNICIAN]);
+    Object.assign(game.scene.currentBattle ?? {}, { turnCommands: undefined });
+    expect(allMoves[MoveId.PAYBACK].calculateBattlePower(user, target)).toBeGreaterThanOrEqual(50);
+  });
 
   it.each(["one", "two", "three"])("has fair drafts all the way through run %s", seed => {
     const session = startRun(seed);
