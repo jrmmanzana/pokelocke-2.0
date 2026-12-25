@@ -36,6 +36,7 @@ import {
 import { closeRoom, noteRoom, resumeHosting } from "#pokelocke/pvp/rooms";
 import { getRunMode, RUN_MODE_LABELS } from "#pokelocke/run/run-mode";
 import { presentPowerGift } from "#pokelocke/town/bag-visit";
+import { showMenuCog } from "#pokelocke/ui/menu-cog";
 import { type HomeRoom, showConnection } from "#pokelocke/ui/room-badge";
 import { vouchers } from "#system/voucher";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
@@ -67,6 +68,7 @@ export class TitlePhase extends Phase {
 
     const room = getRoomRequest();
     showConnection(null);
+    showMenuCog();
     if (room) {
       return joinRoom(room);
     }

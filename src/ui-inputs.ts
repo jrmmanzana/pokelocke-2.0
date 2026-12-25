@@ -4,6 +4,7 @@ import { isDev } from "#constants/app-constants";
 import { Button } from "#enums/buttons";
 import { UiMode } from "#enums/ui-mode";
 import { getPvpHost } from "#pokelocke/pvp/current-host";
+import { clickMenuCog, requestMenu } from "#pokelocke/ui/menu-cog";
 import { Setting, SettingKeys, settingIndex } from "#system/settings";
 import type { MessageUiHandler } from "#ui/message-ui-handler";
 import { PokedexPageUiHandler } from "#ui/pokedex-page-ui-handler";
@@ -105,6 +106,9 @@ export class UiInputs {
         return;
       }
       const { x, y } = getPosition(pointer);
+      if (clickMenuCog(x, y)) {
+        return;
+      }
       if (globalScene.ui.startDrag(x, y)) {
         dragged = { handler: globalScene.ui.getHandler(), x, y, hasMoved: false };
         return;
@@ -266,8 +270,20 @@ export class UiInputs {
   }
 
   buttonMenu(): void {
+    if (globalScene.pokelocke && globalScene.ui?.getMode() !== UiMode.MENU) {
+      requestMenu();
+    } else {
+      this.openMenu();
+    }
+  }
+
+  /**
+   * Open the menu, or whatever else the button does here.
+   * @returns Whether that was possible
+   */
+  openMenu(): boolean {
     if (globalScene.disableMenu) {
-      return;
+      return false;
     }
     switch (globalScene.ui?.getMode()) {
       // biome-ignore lint/suspicious/noFallthroughSwitchClause: falls through to show menu overlay
@@ -275,11 +291,14 @@ export class UiInputs {
         const messageHandler = globalScene.ui.getHandler<MessageUiHandler>();
         const isWaitingForFriend = !!getPvpHost()?.isWaiting;
         if (!isWaitingForFriend && (!messageHandler.pendingPrompt || messageHandler.isTextAnimationInProgress())) {
-          return;
+          return false;
         }
       }
       case UiMode.TITLE:
       case UiMode.COMMAND:
+      case UiMode.FIGHT:
+      case UiMode.BALL:
+      case UiMode.TARGET_SELECT:
       case UiMode.MODIFIER_SELECT:
       case UiMode.MYSTERY_ENCOUNTER:
       case UiMode.POKELOCKE_SCREEN:
@@ -297,8 +316,9 @@ export class UiInputs {
         globalScene.playSound("ui/select");
         break;
       default:
-        return;
+        return false;
     }
+    return true;
   }
 
   buttonCycleOption(button: Button): void {

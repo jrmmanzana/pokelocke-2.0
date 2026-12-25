@@ -28,6 +28,11 @@ export interface RoomStatus {
   watchers?: number;
 }
 
+/** Whether this player is a guest in the room of somebody else. */
+export function isGuest(): boolean {
+  return guest !== null;
+}
+
 /** What to tell a player about the room that they are in, or `null` if they are not in one. */
 export function getRoomStatus(): RoomStatus | null {
   const host = getPvpHost();

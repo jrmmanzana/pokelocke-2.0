@@ -19,3 +19,10 @@ export const isApp = import.meta.env.MODE === "app";
 export const IS_TEST = import.meta.env.MODE === "test";
 
 export const bypassLogin = import.meta.env.VITE_BYPASS_LOGIN === "1";
+
+/**
+ * The most frames per second. Fast screens would draw the same picture two to four times as often as anybody can tell,
+ * which only makes laptops hot. Frames are skipped evenly: 120 Hz becomes 60, 144 Hz becomes 72, and 60 to 100 Hz stay
+ * as they are. The limit is that high so that a frame that comes a little early is not skipped by mistake.
+ */
+export const FRAME_LIMIT = 109;
