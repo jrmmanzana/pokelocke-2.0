@@ -137,9 +137,10 @@ describe("Pokelocke bosses reading the player", () => {
     });
 
     it("uses the free turn of a switch", async () => {
-      await start(SpeciesId.STARMIE, [MoveId.THUNDERBOLT, MoveId.CALM_MIND], [SpeciesId.GYARADOS, SpeciesId.GARCHOMP]);
+      const party = [SpeciesId.GYARADOS, SpeciesId.GARCHOMP, SpeciesId.AMPHAROS, SpeciesId.LANTURN];
+      await start(SpeciesId.STARMIE, [MoveId.THUNDERBOLT, MoveId.NASTY_PLOT], party);
       showParty();
-      expect(pickAs(PokemonType.PSYCHIC)).toEqual([MoveId.CALM_MIND]);
+      expect(pickAs(PokemonType.PSYCHIC)).toEqual([MoveId.NASTY_PLOT]);
       expect(pickAs(PokemonType.FIGHTING)).toEqual([MoveId.THUNDERBOLT]);
     });
 

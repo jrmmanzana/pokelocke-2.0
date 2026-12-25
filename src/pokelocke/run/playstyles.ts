@@ -190,6 +190,8 @@ export const FREE_PLAYSTYLES: readonly PlaystyleId[] = ["balanced", "hyperOffens
 
 interface WeatherUse {
   setters: readonly AbilityId[];
+  /** Doubles the speed. */
+  speedAbility: AbilityId;
   abilities: readonly AbilityId[];
   /** Moves that get better in it, besides those of the strengthened type. */
   moves: readonly MoveId[];
@@ -197,10 +199,13 @@ interface WeatherUse {
   weakType?: PokemonType;
   /** Pokemon of this type get tougher. */
   toughType?: PokemonType;
+  /** Everybody but these takes damage every turn. */
+  unharmedTypes?: readonly PokemonType[];
 }
 
 const SNOW: WeatherUse = {
   setters: [AbilityId.SNOW_WARNING],
+  speedAbility: AbilityId.SLUSH_RUSH,
   abilities: [AbilityId.SLUSH_RUSH, AbilityId.ICE_BODY, AbilityId.SNOW_CLOAK],
   moves: [MoveId.BLIZZARD, MoveId.AURORA_VEIL],
   toughType: PokemonType.ICE,
@@ -209,6 +214,7 @@ const SNOW: WeatherUse = {
 export const WEATHER_USES: Readonly<Partial<Record<WeatherType, WeatherUse>>> = {
   [WeatherType.RAIN]: {
     setters: [AbilityId.DRIZZLE],
+    speedAbility: AbilityId.SWIFT_SWIM,
     abilities: [AbilityId.SWIFT_SWIM, AbilityId.RAIN_DISH, AbilityId.HYDRATION, AbilityId.DRY_SKIN],
     moves: [MoveId.THUNDER, MoveId.HURRICANE],
     strongType: PokemonType.WATER,
@@ -216,6 +222,7 @@ export const WEATHER_USES: Readonly<Partial<Record<WeatherType, WeatherUse>>> = 
   },
   [WeatherType.SUNNY]: {
     setters: [AbilityId.DROUGHT],
+    speedAbility: AbilityId.CHLOROPHYLL,
     abilities: [AbilityId.CHLOROPHYLL, AbilityId.SOLAR_POWER, AbilityId.FLOWER_GIFT, AbilityId.PROTOSYNTHESIS],
     moves: [MoveId.SOLAR_BEAM, MoveId.SOLAR_BLADE, MoveId.GROWTH],
     strongType: PokemonType.FIRE,
@@ -223,9 +230,11 @@ export const WEATHER_USES: Readonly<Partial<Record<WeatherType, WeatherUse>>> = 
   },
   [WeatherType.SANDSTORM]: {
     setters: [AbilityId.SAND_STREAM],
+    speedAbility: AbilityId.SAND_RUSH,
     abilities: [AbilityId.SAND_RUSH, AbilityId.SAND_FORCE, AbilityId.SAND_VEIL],
     moves: [MoveId.SHORE_UP],
     toughType: PokemonType.ROCK,
+    unharmedTypes: [PokemonType.ROCK, PokemonType.GROUND, PokemonType.STEEL],
   },
   [WeatherType.SNOW]: SNOW,
   [WeatherType.HAIL]: SNOW,

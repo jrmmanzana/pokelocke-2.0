@@ -7,7 +7,7 @@ import { fitsPlaystyle } from "#pokelocke/content/playstyle-teams";
 import { getReminderLevel } from "#pokelocke/rules/move-levels";
 import { createPlannedEnemy } from "#pokelocke/run/battle-setup";
 import { describeOpposition } from "#pokelocke/run/opposition-report";
-import { HAZARD_BADGES, HAZARDS, PLAYSTYLES } from "#pokelocke/run/playstyles";
+import { HAZARD_BADGES, HAZARDS, PLAYSTYLES, WEATHER_USES } from "#pokelocke/run/playstyles";
 import { createInitialPokelockeSessionData, generatePokelockeRunPlan } from "#pokelocke/run/run-generator";
 import { PokelockeNodeKind } from "#pokelocke/run/run-node";
 import { getPokelockeBattleSequence, type PokelockeBattlePlan } from "#pokelocke/run/run-progress";
@@ -129,6 +129,32 @@ describe("Pokelocke playstyles", () => {
       expect(createPlannedEnemy(battle, 1).getAbility().id).toBe(AbilityId.SAND_RUSH);
     });
 
+    it("give every weather team its weather, from the first gym on", () => {
+      const { pokelocke } = game.scene;
+      let teams = 0;
+      for (const seed of SEEDS) {
+        Object.assign(pokelocke!, createInitialPokelockeSessionData(seed));
+        for (const battle of getPokelockeBattleSequence(pokelocke!.generatedPlan)) {
+          const { opponent } = battle.step;
+          const style = opponent?.playstyle && PLAYSTYLES[opponent.playstyle];
+          if (!style || style.weatherType === undefined) {
+            continue;
+          }
+          const { setters } = WEATHER_USES[style.weatherType]!;
+          const bringers = opponent.team.filter((_, index) => {
+            const enemy = createPlannedEnemy(battle, index);
+            return (
+              setters.includes(enemy.getAbility().id)
+              || enemy.moveset.some(({ moveId }) => style.leadMoves.flat().includes(moveId))
+            );
+          });
+          expect(bringers.length, `${seed} ${opponent.id} ${style.id}`).toBeGreaterThan(0);
+          teams++;
+        }
+      }
+      expect(teams).toBeGreaterThan(5);
+    });
+
     it("leave out Explosion and the like", () => {
       const battle = getBattle("gym-8-leader");
       const { opponent } = battle.step;
@@ -168,7 +194,9 @@ describe("Pokelocke playstyles", () => {
           ).toBe(true);
           expect(ids, label).not.toContain(MoveId.EXPLOSION);
           for (const id of ids.filter(moveId => wanted.includes(moveId) && !usual.includes(moveId))) {
-            expect(getReminderLevel(enemy, id), `${label} ${MoveId[id]}`).toBeLessThanOrEqual(enemy.level);
+            if (!allMoves[id].hasAttr("WeatherChangeAttr")) {
+              expect(getReminderLevel(enemy, id), `${label} ${MoveId[id]}`).toBeLessThanOrEqual(enemy.level);
+            }
           }
         });
       }

@@ -11,6 +11,7 @@ import { WeatherType } from "#enums/weather-type";
 import type { EnemyPokemon, PlayerPokemon } from "#field/pokemon";
 import { PokemonMove } from "#moves/pokemon-move";
 import { pickSwitch } from "#pokelocke/run/boss-moves";
+import { getWeatherUse } from "#pokelocke/run/boss-strategy";
 import { TYPICAL_ERROR } from "#pokelocke/run/judgement";
 import type { PlaystyleId } from "#pokelocke/run/playstyles";
 import { createInitialPokelockeSessionData } from "#pokelocke/run/run-generator";
@@ -19,7 +20,7 @@ import { withVisibleInfo } from "#pokelocke/run/visible-info";
 import { GameManager } from "#test/framework/game-manager";
 import { getPokemonSpecies } from "#utils/pokemon-utils";
 import Phaser from "phaser";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("Pokelocke bosses with a plan", () => {
   // These are about what bosses make of their estimates, not about how good those are.
@@ -108,10 +109,10 @@ describe("Pokelocke bosses with a plan", () => {
     });
 
     it("burns physical attackers", async () => {
-      await start(SpeciesId.ROTOM, [MoveId.WILL_O_WISP, MoveId.THUNDERBOLT], SpeciesId.URSARING);
+      await start(SpeciesId.WEEZING, [MoveId.WILL_O_WISP, MoveId.SLUDGE_BOMB], SpeciesId.URSARING);
       expect(pickAs("stall")).toBe(MoveId.WILL_O_WISP);
       player.doSetStatus(StatusEffect.POISON);
-      expect(pickAs("stall")).toBe(MoveId.THUNDERBOLT);
+      expect(pickAs("stall")).toBe(MoveId.SLUDGE_BOMB);
     });
   });
 
@@ -151,6 +152,60 @@ describe("Pokelocke bosses with a plan", () => {
     expect(pickAs("rain")).toBe(MoveId.RAIN_DANCE);
     game.scene.arena.trySetWeather(WeatherType.RAIN);
     expect(pickAs("rain")).toBe(MoveId.SURF);
+  });
+
+  it("does not know which weather suits a hidden ability", async () => {
+    await start(SpeciesId.VENUSAUR, [MoveId.SUNNY_DAY], SpeciesId.VILEPLUME);
+    game.override.ability(AbilityId.CHLOROPHYLL);
+    const getUse = () => withVisibleInfo(() => getWeatherUse(player, WeatherType.SUNNY));
+    expect(getUse()).toBe(0);
+    player.waveData.abilityRevealed = true;
+    expect(getUse()).toBe(2);
+  });
+
+  it("brings the sun before it attacks, but takes a knockout first", async () => {
+    game.override.enemyAbility(AbilityId.CHLOROPHYLL);
+    await start(SpeciesId.VENUSAUR, [MoveId.SUNNY_DAY, MoveId.SLUDGE_BOMB], SpeciesId.SNORLAX, [
+      [SpeciesId.VILEPLUME, [MoveId.SLUDGE_BOMB]],
+    ]);
+    expect(pickAs("sun")).toBe(MoveId.SUNNY_DAY);
+    player.hp = 5;
+    expect(pickAs("sun")).toBe(MoveId.SLUDGE_BOMB);
+  });
+
+  it("does not switch out a lead that still has its job to do", async () => {
+    await start(SpeciesId.FERROTHORN, [MoveId.STEALTH_ROCK, MoveId.TACKLE], SpeciesId.MILOTIC, [
+      [SpeciesId.RAIKOU, [MoveId.THUNDERBOLT]],
+    ]);
+    // The moves of the lead would replace those of the whole team.
+    vi.spyOn(game.scene.getEnemyParty()[1], "getMoveset").mockReturnValue([new PokemonMove(MoveId.THUNDERBOLT)]);
+    vi.spyOn(game.scene, "randBattleSeedInt").mockReturnValue(0);
+    expect(withVisibleInfo(() => pickSwitch(enemy))).toBeNull();
+    game.override.enemyMoveset([MoveId.TACKLE]);
+    expect(withVisibleInfo(() => pickSwitch(enemy))).toBe(1);
+  });
+
+  it("heals whatever its playstyle, as long as that gets it somewhere", async () => {
+    await start(SpeciesId.MILOTIC, [MoveId.RECOVER, MoveId.SURF], SpeciesId.BLISSEY);
+    enemy.hp = Math.floor(enemy.getMaxHp() * 0.4);
+    expect(pickAs("balanced")).toBe(MoveId.RECOVER);
+    enemy.hp = Math.floor(enemy.getMaxHp() * 0.9);
+    expect(pickAs("balanced")).toBe(MoveId.SURF);
+    enemy.hp = Math.floor(enemy.getMaxHp() * 0.4);
+    player.hp = 5;
+    expect(pickAs("balanced")).toBe(MoveId.SURF);
+  });
+
+  it("sets the first hazard early, whatever its playstyle", async () => {
+    await start(SpeciesId.FERROTHORN, [MoveId.STEALTH_ROCK, MoveId.POWER_WHIP], SpeciesId.SNORLAX);
+    expect(pickAs("balanced")).toBe(MoveId.STEALTH_ROCK);
+  });
+
+  it("does not try to leave with an attack that the target is immune to", async () => {
+    await start(SpeciesId.JOLTEON, [MoveId.VOLT_SWITCH, MoveId.SWIFT], SpeciesId.STEELIX, [
+      [SpeciesId.MILOTIC, [MoveId.SURF]],
+    ]);
+    expect(pickAs("pivot")).toBe(MoveId.SWIFT);
   });
 
   it("leaves with a pivoting attack instead of a plain switch", async () => {

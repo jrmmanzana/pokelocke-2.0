@@ -112,12 +112,24 @@ export function pickPlaystyleTeam(
   return [...others, ace];
 }
 
-/** Give a boss's Pokemon the ability and the moves that its team relies on, if it can have them by now. */
+/** From this team size on, somebody else can bring the weather back once the first Pokemon is gone. */
+const MIN_TEAM_FOR_BACKUP = 4;
+
+/** Whether a member of a weather team, ace last, should know the move for it. */
+export function bringsWeather(index: number, teamSize: number): boolean {
+  return index === 0 || (teamSize >= MIN_TEAM_FOR_BACKUP && index === teamSize >> 1);
+}
+
+/**
+ * Give a boss's Pokemon the ability and the moves that its team relies on, if it can have them by now.
+ * @param isBringer - Whether it has to bring the weather, on a team that relies on that
+ */
 export function teachPlaystyle(
   enemy: EnemyPokemon,
   picker: SeededPicker,
   style: Playstyle,
   isLead: boolean,
+  isBringer: boolean,
   hasSet: boolean,
   badges: number,
 ): void {
@@ -135,6 +147,13 @@ export function teachPlaystyle(
     }
   }
   dropUnfairMoves(enemy, badges);
+  if (weather) {
+    if (isBringer) {
+      // The level does not matter: weather is as fair early on as later, and a rain team without rain is none.
+      teachOneOf(enemy, picker, style.leadMoves[0], style.leadMoves[0], true);
+    }
+    return;
+  }
   // A real set is fine as it is, except that whoever comes out first has a job to do.
   if (hasSet && (!isLead || style.leadMoves.length === 0)) {
     return;
@@ -170,15 +189,17 @@ function teachOneOf(
   picker: SeededPicker,
   list: readonly MoveId[],
   wanted: readonly MoveId[],
+  isAnyLevel = false,
 ): void {
   const moves = enemy.moveset.map(pokemonMove => pokemonMove.getMove());
   if (moves.some(({ id }) => list.includes(id))) {
     return;
   }
+  const { speciesId } = isAnyLevel ? getFinalForm(enemy.species.speciesId) : enemy.species;
   const options = list.filter(
     moveId =>
-      canLearnMove(enemy.species.speciesId, moveId)
-      && isMoveAllowed(enemy, moveId)
+      canLearnMove(speciesId, moveId)
+      && (isAnyLevel || isMoveAllowed(enemy, moveId))
       && suitsAttacks(allMoves[moveId], enemy, moves),
   );
   if (options.length === 0) {

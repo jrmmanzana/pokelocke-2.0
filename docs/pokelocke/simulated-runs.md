@@ -146,4 +146,18 @@ The same seeds were run three times. With 40 runs, a single battle can be off by
 The first two rows made the first gym look like a wall, because the bot got there with 2.5 Pokemon instead of 3.5. The Champion's
 whole team also holds items since the last row, up from four of them.
 
+### With the professor's draft, and bosses that look ahead
+
+These are 80 of the same seeds, on 2026-12-25. The professor's draft of three no longer guarantees somebody who is good against gym 1.
+Since then, bosses play the next turns out before they heal, set hazards or bring the weather. So does the bot.
+
+| Runs of 80 that got at least | Badge 1 | Badge 2 | Badge 3 | Badge 4 |
+| --- | --- | --- | --- | --- |
+| With the draft | 64 | 58 | 35 | 22 |
+| With bosses that look ahead, too | 66 | 58 | 36 | 18 |
+
+With mercy, and a bot that does not look ahead, bosses in single battles win 20.5% of 1280 fights, up from 18.2%. They take 51% of
+the good chances to set the first hazard (32% before), and weather teams get their weather in 86% of their fights (64% before). Bosses in
+double battles win only 1% to 2% of theirs.
+
 The bot never sends in bait and does not read the hints, so it cannot tell what those do for a person.

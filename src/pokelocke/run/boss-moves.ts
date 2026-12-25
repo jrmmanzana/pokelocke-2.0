@@ -22,8 +22,16 @@ import { Move } from "#moves/move";
 import { getMoveTargets } from "#moves/move-utils";
 import type { PokemonMove } from "#moves/pokemon-move";
 import { getFirstStrikeChance, getKnockoutChance, getPressure } from "#pokelocke/run/battle-odds";
-import { getOwnParty, getResidualDamage, getSide, getStrategicValue, isProtection } from "#pokelocke/run/boss-strategy";
+import {
+  getOwnParty,
+  getProspect,
+  getResidualDamage,
+  getSetup,
+  getSide,
+  isProtection,
+} from "#pokelocke/run/boss-strategy";
 import { getBossTemper, getPlaystyle, getReader } from "#pokelocke/run/enemy-tactics";
+import { createPlan, type Duel, KO_BONUS, type Plan } from "#pokelocke/run/foresight";
 import { getJudgement } from "#pokelocke/run/judgement";
 import { getBelief, getEntryChances, getResistance, getSwitchChance } from "#pokelocke/run/mind-games";
 import { WEATHER_USES } from "#pokelocke/run/playstyles";
@@ -38,8 +46,6 @@ import { BooleanHolder } from "#utils/common";
  * All of it also works for the player's Pokemon, which is how the simulated runs in `test/simulation` are played.
  * Call this inside `withVisibleInfo`, so that the forecast rests on what the boss can know.
  */
-
-const KO_BONUS = 60;
 
 /** Moves that only work against certain actions or items, and how often a boss trusts them to. */
 const GAMBLES: Readonly<Partial<Record<MoveId, number>>> = {
@@ -59,17 +65,26 @@ interface Outlook {
   opponents: readonly Pokemon[];
   /** Whether the opponent spends the turn on switching. */
   isFree?: boolean;
+  /** Tells what moves are worth that pay off later. Without it, only attacks can be weighed. */
+  plan?: Plan;
 }
 
 /** What the boss expects if the player switches. */
 interface SwitchRead {
   /** How likely the boss treats a switch as being. */
   belief: number;
-  /** Who may come in, and how often. `null` stands for all those it has not seen yet. */
-  entries: { newcomer: Pokemon | null; chance: number }[];
+  /** Who may come in, and how often. */
+  entries: Entry[];
   /** The chance that the boss's Pokemon faints if the opponent stays, and is not knocked out first. */
   danger: number;
   firstChance: number;
+}
+
+interface Entry {
+  chance: number;
+  outlook: Outlook;
+  /** Whether it stands for all those the boss has not seen yet. The opponent in front takes their place. */
+  isStranger: boolean;
 }
 
 interface Option {
@@ -85,6 +100,7 @@ export function pickBestMove(boss: EnemyPokemon, movePool: readonly PokemonMove[
   try {
     const outlook = getOutlook(boss);
     const read = readSwitch(boss, outlook);
+    addPlans(boss, movePool, outlook, read);
     const options = movePool.flatMap(({ moveId }) => weighOptions(boss, allMoves[moveId], outlook, read));
     console.log("Boss options:", options.map(o => `${allMoves[o.moveId].name} ${Math.round(o.value)}`).join(", "));
     const best = options.reduce((a, b) => (b.value > a.value ? b : a));
@@ -94,35 +110,118 @@ export function pickBestMove(boss: EnemyPokemon, movePool: readonly PokemonMove[
   }
 }
 
+/** Look ahead, for the case that the opponent stays as well as for everybody who may come in instead. */
+function addPlans(
+  boss: EnemyPokemon,
+  movePool: readonly PokemonMove[],
+  outlook: Outlook,
+  read: SwitchRead | null,
+): void {
+  const moves = movePool.map(({ moveId }) => allMoves[moveId]);
+  const attacks = moves.filter(move => move.is("AttackMove"));
+  if (attacks.length === moves.length) {
+    return;
+  }
+  const getBest = (rate: (move: Move) => number) => Math.max(0, ...attacks.map(rate));
+  const getBestOption = (move: Move, view: Outlook) =>
+    Math.max(...getOptions(boss, move, view).map(({ value }) => value));
+
+  const isThreatened = outlook.threat > 0;
+  outlook.plan = createPlan(
+    getDuel(boss, outlook, getBest(getDamagePerTurn.bind(null, boss, outlook.opponents))),
+    getBest(move => getBestOption(move, outlook) + (read && isThreatened ? getSavedHp(boss, move, outlook, read) : 0)),
+  );
+  for (const { outlook: view, isStranger } of read?.entries ?? []) {
+    const [newcomer] = view.opponents;
+    view.plan = isStranger
+      ? createPlan(
+          {
+            ...getDuel(boss, view, 0),
+            foeHp: newcomer.getMaxHp(),
+            dealt: (getBest(move => getValueOnStranger(boss, view, move)) / 100) * newcomer.getMaxHp(),
+            taken: STRANGER_DAMAGE * boss.getMaxHp(),
+            firstChance: 0.5,
+            foeResidual: 0,
+            isFoeFading: false,
+          },
+          getBest(move => getValueOnStranger(boss, view, move)),
+        )
+      : createPlan(
+          {
+            ...getDuel(boss, view, getBest(getDamagePerTurn.bind(null, boss, view.opponents))),
+            taken: AVERAGE_DAMAGE * getPressure(boss, view.opponents).share * boss.hp,
+            firstChance: getFirstStrikeChance(boss, newcomer),
+          },
+          getBest(move => getBestOption(move, view)),
+        );
+  }
+}
+
+/** What the opponent's worst attack does on average, compared to the most that it can do. */
+const AVERAGE_DAMAGE = 0.925;
+/** The share of its full HP that somebody the boss has not seen yet is taken to deal each turn. */
+const STRANGER_DAMAGE = 0.35;
+
+function getDuel(boss: EnemyPokemon, { opponents, threat, firstChance, isFree }: Outlook, dealt: number): Duel {
+  const [opponent] = opponents;
+  return {
+    hp: boss.hp,
+    maxHp: boss.getMaxHp(),
+    foeHp: Math.max(1, opponent.hp),
+    foeMaxHp: opponent.getMaxHp(),
+    dealt,
+    taken: AVERAGE_DAMAGE * threat * boss.hp,
+    firstChance,
+    residual: getResidualDamage(boss),
+    foeResidual: getResidualDamage(opponent),
+    isFoeFading: opponent.status?.effect === StatusEffect.TOXIC,
+    isFree: !!isFree,
+    caution: getAttitude(opponents).caution,
+  };
+}
+
+/** The damage that an attack does on average if it is used again and again. */
+function getDamagePerTurn(boss: EnemyPokemon, [opponent]: readonly Pokemon[], move: Move): number {
+  if (GAMBLES[move.id] !== undefined || !move.applyConditions(boss, opponent, -1)) {
+    return 0;
+  }
+  const slowness = move.isChargingMove() || move.hasAttr("RechargeAttr") ? 0.5 : 1;
+  return 0.925 * slowness * getHitChance(boss, opponent, move) * getHighestDamage(boss, opponent, move);
+}
+
 /** The options that a move gives, valued for both of what the player may do. */
 function weighOptions(boss: EnemyPokemon, move: Move, outlook: Outlook, read: SwitchRead | null): Option[] {
   const options = getOptions(boss, move, outlook);
   if (!read) {
     return options;
   }
-  const { belief, entries, danger, firstChance } = read;
-  const [opponent] = outlook.opponents;
-  const ifSwitched = entries.map(({ newcomer, chance }) => ({
+  const { belief, entries } = read;
+  const ifSwitched = entries.map(({ outlook: view, chance, isStranger }) => ({
     chance,
-    values: newcomer
-      ? getOptions(boss, move, { ...outlook, isFree: true, threat: 0, lateChance: 0, opponents: [newcomer] })
-      : null,
+    values: isStranger ? null : getOptions(boss, move, view),
+    average: isStranger ? getValueOnStranger(boss, view, move) : 0,
   }));
-  // Whoever stays in and does not faint hits back, which can cost more than the damage was worth.
-  const koChance = move.is("AttackMove")
-    ? getHitChance(boss, opponent, move)
-      * getKnockoutChance(boss, opponent, move, getHighestDamage(boss, opponent, move))
-      * (move.getPriority(boss) > 0 ? 1 : firstChance)
-    : 0;
-  const saved = RETALIATION * danger * koChance * boss.getHpRatio();
+  const saved = getSavedHp(boss, move, outlook, read);
   return options.map((option, index) => {
     const onSwitch = ifSwitched.reduce(
-      (total, { chance, values }) =>
-        total + chance * (values?.[index].value ?? getValueOnStranger(boss, opponent, move)),
+      (total, { chance, values, average }) => total + chance * (values?.[index].value ?? average),
       0,
     );
     return { ...option, value: (1 - belief) * (option.value + saved) + belief * onSwitch };
   });
+}
+
+/** Whoever stays in and does not faint hits back, which can cost more than the damage was worth. */
+function getSavedHp(boss: EnemyPokemon, move: Move, { opponents }: Outlook, { danger, firstChance }: SwitchRead) {
+  if (!move.is("AttackMove")) {
+    return 0;
+  }
+  const [opponent] = opponents;
+  const koChance =
+    getHitChance(boss, opponent, move)
+    * getKnockoutChance(boss, opponent, move, getHighestDamage(boss, opponent, move))
+    * (move.getPriority(boss) > 0 ? 1 : firstChance);
+  return RETALIATION * danger * koChance * boss.getHpRatio();
 }
 
 /** What fainting to a hit that a knockout would have prevented costs. */
@@ -168,16 +267,28 @@ function readSwitch(boss: EnemyPokemon, { opponents, threat, firstChance }: Outl
   console.log(`Boss read (${reader.name}): switch ${Math.round(100 * chance)}%, acts on ${Math.round(100 * belief)}%`);
 
   const entryChances = getEntryChances(reliefs);
-  const entries: SwitchRead["entries"] = known.map((newcomer, index) => ({ newcomer, chance: entryChances[index] }));
+  const free = { isFree: true, threat: 0, lateChance: 0 } as const;
+  const entries = known.map(
+    (newcomer, index): Entry => ({
+      chance: entryChances[index],
+      outlook: { ...free, firstChance, opponents: [newcomer] },
+      isStranger: false,
+    }),
+  );
   const strangerChance = entryChances.slice(known.length).reduce((a, b) => a + b, 0);
   if (strangerChance > 0) {
-    entries.push({ newcomer: null, chance: strangerChance });
+    entries.push({
+      chance: strangerChance,
+      outlook: { ...free, firstChance: 0.5, opponents: [opponent] },
+      isStranger: true,
+    });
   }
   return { belief, entries, danger, firstChance };
 }
 
 /** What a move does to somebody it does not know: a hit without type advantage, against the opponent's defenses. */
-function getValueOnStranger(boss: EnemyPokemon, opponent: Pokemon, move: Move): number {
+function getValueOnStranger(boss: EnemyPokemon, outlook: Outlook, move: Move): number {
+  const [opponent] = outlook.opponents;
   if (isProtection(move) || GAMBLES[move.id] !== undefined) {
     return 0;
   }
@@ -185,15 +296,13 @@ function getValueOnStranger(boss: EnemyPokemon, opponent: Pokemon, move: Move): 
     const { targets } = getMoveTargets(boss, move.id);
     return targets.includes(opponent.getBattlerIndex())
       ? 25 * getPlaystyle().status
-      : Math.max(...getOptions(boss, move, { ...FREE_TURN, opponents: [opponent] }).map(({ value }) => value));
+      : Math.max(...getOptions(boss, move, outlook).map(({ value }) => value));
   }
   const effectiveness = opponent.getMoveEffectiveness(boss, move);
   const damage =
     effectiveness > 0 ? getHighestDamage(boss, opponent, move) / effectiveness / opponent.getMaxHp() : move.power / 250;
   return 90 * Math.min(1, damage) * getHitChance(boss, opponent, move);
 }
-
-const FREE_TURN = { isFree: true, threat: 0, lateChance: 0, firstChance: 0.5 } as const;
 
 function getOptions(boss: EnemyPokemon, move: Move, outlook: Outlook): Option[] {
   const { targets, multiple } = getMoveTargets(boss, move.id);
@@ -239,8 +348,21 @@ function getValue(boss: EnemyPokemon, target: Pokemon, move: Move, outlook: Outl
 
   const isAttack = move.is("AttackMove");
   const hpLeft = Math.max(1, target.hp - (partnerPlan?.damage ?? 0));
-  let value = isAttack ? getAttackValue(boss, target, move, hpLeft) : getStatusValue(boss, target, move, outlook);
-  if (isPivot(move)) {
+  const situation = { ...outlook, style: getPlaystyle() };
+  const prospect = isAttack
+    ? undefined
+    : (getProspect(boss, target, move, situation)
+      ?? getSetup(boss, target === boss ? outlook.opponents[0] : target, move, situation));
+  if (prospect && typeof prospect === "object" && outlook.plan && !isPivot(move)) {
+    const hitChance = getHitChance(boss, target, move);
+    return outlook.plan({ hitChance, ...prospect }, move.getPriority(boss) > 0);
+  }
+  let value = isAttack
+    ? getAttackValue(boss, target, move, hpLeft)
+    : prospect && typeof prospect === "object"
+      ? prospect.payoff
+      : (prospect ?? getStatusValue(boss, target, move, outlook));
+  if (isPivot(move) && (!isAttack || value > IMMUNE_VALUE)) {
     value += getPivotGain(boss, outlook, isAttack);
   }
   if (value > 0) {
@@ -329,10 +451,13 @@ function getHighestDamage(boss: EnemyPokemon, target: Pokemon, move: Move): numb
   return damage * getHitCount(boss, move) * getJudgement(boss, target, true, move);
 }
 
+/** What an attack without any effect is worth. It does not let its user leave, either. */
+const IMMUNE_VALUE = -50;
+
 function getAttackValue(boss: EnemyPokemon, target: Pokemon, move: Move, hp = target.hp): number {
   const highest = getHighestDamage(boss, target, move);
   if (highest <= 0) {
-    return -50;
+    return IMMUNE_VALUE;
   }
   const koChance = getKnockoutChance(boss, target, move, highest, hp);
   let value = Math.min(1, (0.925 * highest) / hp) * 100 + koChance * KO_BONUS;
@@ -376,29 +501,15 @@ function getEffectScore(boss: EnemyPokemon, target: Pokemon, move: Move, targetW
   return Number.isNaN(score) ? 0 : Math.min(20, Math.max(-20, score));
 }
 
-function getStatusValue(boss: EnemyPokemon, target: Pokemon, move: Move, { threat, firstChance }: Outlook): number {
-  const style = getPlaystyle();
-  if (move.hasAttr("HealAttr") && target === boss) {
-    const healed = Math.min(0.5, 1 - boss.getHpRatio());
-    // Healing less than the next attack takes only delays the end.
-    const isWorthIt = threat * boss.getHpRatio() < 0.45;
-    return healed * (isWorthIt ? 90 : 30) * (move.id === MoveId.REST ? 0.6 : 1) * style.stall;
-  }
-  const strategic = getStrategicValue(boss, target, move, { threat, firstChance, style });
-  if (strategic !== undefined) {
-    return strategic;
-  }
-
+/** The value of a status move that there is no plan for. */
+function getStatusValue(boss: EnemyPokemon, target: Pokemon, move: Move, { threat }: Outlook): number {
   const score = getEffectScore(boss, target, move);
   if (score <= 0) {
     return score;
   }
-  const boosts = move.getAttrs("StatStageChangeAttr").filter(attr => attr.selfTarget && attr.stages > 0);
-  if (boosts.length > 0) {
-    const isBoosted = boosts.some(attr => attr.stats.some(stat => boss.getStatStage(stat) >= 2));
-    // Setting up pays off only with the time to use it.
-    const isSafe = threat <= style.setupRisk && boss.getHpRatio() > 0.5;
-    return isSafe && !isBoosted ? (30 + 6 * score) * style.setup : score;
+  // Without the time to use them, boosts are worth little (`getSetup`).
+  if (move.getAttrs("StatStageChangeAttr").some(attr => attr.selfTarget && attr.stages > 0)) {
+    return score;
   }
   return 5 * score * (1 - 0.7 * Math.min(1, threat));
 }
@@ -471,6 +582,7 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
   const replacement = Math.max(...bench.map(({ member }) => getForecast(member, opponents, caution).value));
   const stay =
     current.value
+    + getPlanGain(boss)
     + (1 - current.faintChance) * current.value
     + current.faintChance * (replacement + TEMPO) // Bad poison gets worse every turn, and starts over after a switch.
     - (boss.status?.effect === StatusEffect.TOXIC ? 150 * getResidualDamage(boss) : 0);
@@ -501,6 +613,25 @@ export function pickSwitch(boss: EnemyPokemon): number | null {
       + ` stay ${Math.round(stay)}, switch ${Math.round(best.value)}, chance ${chance}% -> ${isSwitching ? "switch" : "stay"}`,
   );
   return isSwitching ? best.index : null;
+}
+
+/** How much more than its attacks something else that it can do right now is worth, such as healing or setting hazards. */
+function getPlanGain(boss: EnemyPokemon): number {
+  const pool = boss.getMoveset().filter(move => move.isUsable(boss, false, true)[0]);
+  const outlook = getOutlook(boss);
+  addPlans(boss, pool, outlook, null);
+  if (!outlook.plan) {
+    return 0;
+  }
+  const getBest = (isAttack: boolean) =>
+    Math.max(
+      0,
+      ...pool
+        .map(({ moveId }) => allMoves[moveId])
+        .filter(move => move.is("AttackMove") === isAttack)
+        .flatMap(move => getOptions(boss, move, outlook).map(({ value }) => value)),
+    );
+  return Math.max(0, getBest(false) - getBest(true));
 }
 
 /**
