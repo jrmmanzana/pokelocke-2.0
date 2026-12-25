@@ -16,6 +16,7 @@ import { UiMode } from "#enums/ui-mode";
 import { getBiomeKey } from "#field/arena";
 import type { Modifier } from "#modifiers/modifier";
 import { getDailyRunStarterModifiers, regenerateModifierPoolThresholds } from "#modifiers/modifier-type";
+import { canPlayOffline, openOfflineMenu } from "#pokelocke/offline/offline-menu";
 import {
   canPractice,
   choosePractice,
@@ -203,6 +204,15 @@ export class TitlePhase extends Phase {
         keepOpen: true,
       },
     );
+    if (canPlayOffline()) {
+      options.splice(-1, 0, {
+        label: "Play offline",
+        handler: () => {
+          void openOfflineMenu().then(() => this.showOptions(lastSessionSlot));
+          return true;
+        },
+      });
+    }
     if (canPractice) {
       options.splice(-1, 0, {
         label: "Practice",

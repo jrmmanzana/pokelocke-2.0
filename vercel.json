@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "pnpm install --frozen-lockfile --ignore-scripts",
-  "buildCommand": "./scripts/deploy/fetch-submodules.sh && pnpm build:app",
+  "buildCommand": "./scripts/deploy/fetch-submodules.sh && pnpm build:app && ./scripts/deploy/offline-packs.sh",
   "outputDirectory": "dist",
   "build": { "env": { "npm_config_ignore_scripts": "true" } },
   "headers": [
@@ -15,7 +15,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
     },
     {
-      "source": "/assets/(.*)",
+      "source": "/(assets/.*|offline/.*\\.pack)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
