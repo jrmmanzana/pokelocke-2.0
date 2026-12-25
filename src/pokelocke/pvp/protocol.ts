@@ -21,7 +21,7 @@ import type { SeenPokemon } from "#pokelocke/run/run-state";
 import type { DamageResult } from "#types/damage-result";
 
 /** Raise this whenever the messages change, so that an old page is told to reload. */
-export const PVP_VERSION = 12;
+export const PVP_VERSION = 13;
 
 /** Whether the friend plays the opponents, or fights on the same side. */
 export type RoomMode = "boss" | "coop";
@@ -344,11 +344,14 @@ export interface Spoils {
 }
 
 export type HostMessage =
-  | { t: "welcome"; version: number; mode: RoomMode }
+  /** @param session - Different every time the room is opened, for example after the page was loaded again */
+  | { t: "welcome"; version: number; mode: RoomMode; session: string }
   /** Somebody else already plays the bosses. */
   | { t: "full" }
   /** Not in a trainer battle. */
   | { t: "scene"; text: string }
+  /** Whoever runs the game has closed the room, for now or because the run is over. */
+  | { t: "closed"; isOver: boolean }
   | { t: "battle"; view: BattleView }
   | { t: "text"; text: string }
   | { t: "cue"; cue: Cue }

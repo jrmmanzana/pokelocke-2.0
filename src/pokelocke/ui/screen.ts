@@ -39,6 +39,11 @@ export function isPokelockeScreenOpen(): boolean {
 export abstract class PokelockeScreen<T> {
   /** Origin in the top-left corner of the screen. */
   protected readonly root: Phaser.GameObjects.Container;
+
+  /** Whether it is on the screen, perhaps behind a message. */
+  public get isShown(): boolean {
+    return !!this.root.scene && this.root.visible;
+  }
   /** Holds everything that {@linkcode draw} creates, and is emptied before each redraw. */
   protected readonly layer: Phaser.GameObjects.Container;
   private resolve: ((value: T) => void) | null = null;

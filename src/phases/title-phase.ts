@@ -23,10 +23,20 @@ import {
   setUpPractice,
   takePracticeRequest,
 } from "#pokelocke/practice";
-import { chooseRunsToLoad, getRoomRequest, joinRoom, prepareNewRun, prepareSavedRun } from "#pokelocke/pvp/room-menu";
+import { getInviteLink } from "#pokelocke/pvp/invite";
+import { getLastFriend } from "#pokelocke/pvp/last-room";
+import {
+  canPlayTogether,
+  chooseRunsToLoad,
+  getRoomRequest,
+  joinRoom,
+  prepareNewRun,
+  prepareSavedRun,
+} from "#pokelocke/pvp/room-menu";
 import { closeRoom, noteRoom, resumeHosting } from "#pokelocke/pvp/rooms";
 import { getRunMode, RUN_MODE_LABELS } from "#pokelocke/run/run-mode";
 import { presentPowerGift } from "#pokelocke/town/bag-visit";
+import { type HomeRoom, showConnection } from "#pokelocke/ui/room-badge";
 import { vouchers } from "#system/voucher";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
@@ -56,6 +66,7 @@ export class TitlePhase extends Phase {
     }
 
     const room = getRoomRequest();
+    showConnection(null);
     if (room) {
       return joinRoom(room);
     }
@@ -119,15 +130,31 @@ export class TitlePhase extends Phase {
 
   private async showOptions(lastSessionSlot: number): Promise<void> {
     const options: OptionSelectItem[] = [];
+    let homeRoom: HomeRoom | null = null;
     // Add a "continue" menu if the session slot ID is >-1
     if (lastSessionSlot > NO_SAVE_SLOT) {
       const session = await globalScene.gameData.getSession(lastSessionSlot).catch(() => undefined);
       const mode = getRunMode(session?.pokelocke);
-      const label = i18next.t("continue", { ns: "menu" });
+      const label = mode === "solo" ? i18next.t("continue", { ns: "menu" }) : `Reconnect (${RUN_MODE_LABELS[mode]})`;
+      if (mode !== "solo") {
+        homeRoom = { label: RUN_MODE_LABELS[mode], code: session?.pokelocke?.room?.code ?? null, button: label };
+      }
       options.push({
-        label: mode === "solo" ? label : `${label} (${RUN_MODE_LABELS[mode]})`,
+        label,
         handler: () => {
           void this.openSavedRun(lastSessionSlot, lastSessionSlot);
+          return true;
+        },
+      });
+    }
+    const friend = canPlayTogether ? getLastFriend() : null;
+    if (friend) {
+      const label = `Rejoin friend (${RUN_MODE_LABELS[friend.mode]})`;
+      homeRoom ??= { label: RUN_MODE_LABELS[friend.mode], code: friend.code, button: label };
+      options.push({
+        label,
+        handler: () => {
+          window.location.assign(getInviteLink(friend.code));
           return true;
         },
       });
@@ -193,6 +220,7 @@ export class TitlePhase extends Phase {
       yOffset: 47,
     };
     await globalScene.ui.setMode(UiMode.TITLE, config);
+    showConnection(homeRoom);
   }
 
   private async chooseSavedRun(lastSessionSlot: number): Promise<void> {

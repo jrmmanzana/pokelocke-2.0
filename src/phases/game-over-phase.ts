@@ -17,6 +17,7 @@ import { BattlePhase } from "#phases/battle-phase";
 import type { EndCardPhase } from "#phases/end-card-phase";
 import { getRivalCheer } from "#pokelocke/encounters/rival";
 import { finishPractice, isPractice } from "#pokelocke/practice";
+import { getPvpHost } from "#pokelocke/pvp/current-host";
 import { getStarterOptions, recordFinishedRun } from "#pokelocke/rules/legacy-starters";
 import { recordCatches } from "#pokelocke/rules/unlocks";
 import { getCurrentPokelockeBattle } from "#pokelocke/run/battle-setup";
@@ -187,6 +188,10 @@ export class GameOverPhase extends BattlePhase {
   /** Save what this Pokelocke run leaves behind, then tell the player about it. */
   private async recordPokelockeRun(session: PokelockeSessionData): Promise<void> {
     const system = globalScene.gameData.pokelocke;
+    const host = getPvpHost();
+    if (host) {
+      host.isRunOver = true;
+    }
     // The last battle may have been lost right after a catch.
     const events = recordCatches(system, session);
     recordFinishedRun(system, session);

@@ -13,11 +13,11 @@ import { BossScreen, hasOwnScreen } from "#pokelocke/pvp/boss-screen";
 import { PvpGuest } from "#pokelocke/pvp/guest";
 import type { PvpHost } from "#pokelocke/pvp/host";
 import { copyInviteLink, getInviteLink, ROOM_PARAMETER } from "#pokelocke/pvp/invite";
-import { cleanRoomCode } from "#pokelocke/pvp/link";
+import { type Connection, cleanRoomCode } from "#pokelocke/pvp/link";
 import { pickLoot } from "#pokelocke/pvp/loot-menu";
 import type { BossAsk, Question, RoomMode } from "#pokelocke/pvp/protocol";
 import { setCurrentGuest } from "#pokelocke/pvp/room-status";
-import { closeRoom, startHosting } from "#pokelocke/pvp/rooms";
+import { closeRoom, leaveWithPage, startHosting } from "#pokelocke/pvp/rooms";
 import { getRunMode, RUN_MODE_LABELS } from "#pokelocke/run/run-mode";
 import type { PokelockeSessionData } from "#pokelocke/run/run-state";
 import { EncounterScreen } from "#pokelocke/ui/encounter-screen";
@@ -110,12 +110,15 @@ export async function waitInRoom(host: PvpHost, startLabel: string): Promise<boo
   const mode = RUN_MODE_LABELS[host.mode];
   let isLinkCopied = false;
   while (true) {
-    const { isGuestHere } = host;
+    const { connection } = host;
+    const isGuestHere = connection === "here";
     const status = isGuestHere
       ? "Your friend is here!"
-      : isLinkCopied
-        ? "Link copied! Waiting for your friend to open it."
-        : "Give your friend this code or the link, and wait for them here.";
+      : connection === "offline"
+        ? "Connecting..."
+        : isLinkCopied
+          ? "Link copied! Waiting for your friend to open it."
+          : "Give your friend this code or the link, and wait for them here.";
     const options: MenuOption<"start" | "copy" | "leave" | "refresh">[] = [
       { label: "Copy link", value: "copy" },
       { label: "Leave room", value: "leave" },
@@ -123,7 +126,7 @@ export async function waitInRoom(host: PvpHost, startLabel: string): Promise<boo
     if (isGuestHere) {
       options.unshift({ label: startLabel, value: "start" });
     }
-    const change = watchForFriend(host, isGuestHere);
+    const change = watchForFriend(host, connection);
     const action = await Promise.race([choose(`${mode} room ${host.code}. ${status}`, options), change.promise]);
     change.stop();
     if (action === "copy") {
@@ -138,13 +141,13 @@ export async function waitInRoom(host: PvpHost, startLabel: string): Promise<boo
 }
 
 /** Notice when the friend comes or goes while the menu of the room is open. */
-function watchForFriend(host: PvpHost, wasHere: boolean): { promise: Promise<"refresh">; stop: () => void } {
+function watchForFriend(host: PvpHost, before: Connection): { promise: Promise<"refresh">; stop: () => void } {
   const { ui } = globalScene;
   let timer = 0;
   const promise = new Promise<"refresh">(resolve => {
     timer = window.setInterval(() => {
       // In any other mode, the player has just picked something, or the menu is not there yet.
-      if (host.isGuestHere !== wasHere && ui.getMode() === UiMode.OPTION_SELECT && !ui.isTransitioning()) {
+      if (host.connection !== before && ui.getMode() === UiMode.OPTION_SELECT && !ui.isTransitioning()) {
         resolve("refresh");
       }
     }, 250);
@@ -185,6 +188,7 @@ export async function joinRoom(code: string): Promise<void> {
   });
   screen = new BossScreen(guest);
   setCurrentGuest(guest);
+  leaveWithPage(() => guest.close());
   // The browser would use this key to go to its own buttons.
   window.addEventListener("keydown", event => {
     if (event.key === "Tab") {

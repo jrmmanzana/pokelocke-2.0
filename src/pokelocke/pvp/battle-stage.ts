@@ -28,6 +28,7 @@ import { getPokemonSpecies } from "#utils/pokemon-utils";
 
 /** Loading takes this long at most. After that, the battle goes on without the picture. */
 const LOAD_MS = 4000;
+const RETRY_MS = 2000;
 
 type SideView = PokemonView & Partial<Pick<OwnView, "hp" | "maxHp">>;
 
@@ -172,13 +173,40 @@ export class BattleStage {
           )
         : globalScene.addEnemyPokemon(species, view.level, TrainerSlot.TRAINER, false, true, undefined, dress);
     pokemon.setVisible(false);
-    await Promise.race([pokemon.loadAssets(), wait(LOAD_MS)]);
+    let isLate = false;
+    const loading = this.loadPicture(pokemon).then(() => {
+      // Until now, a stand-in was on stage.
+      if (isLate && pokemon.scene) {
+        pokemon.playAnim();
+      }
+    });
+    await Promise.race([loading, wait(LOAD_MS)]);
+    isLate = true;
     const actor = { pokemon, view, hasFainted: false };
     this.actors.set(index, actor);
     this.seat();
     pokemon.setFieldPosition(view.position);
     (pokemon.getBattleInfo().getByName("overlay_exp_label") as Phaser.GameObjects.Image | null)?.setVisible(false);
     return actor;
+  }
+
+  /**
+   * If the connection is lost before the picture is there, the game makes an animation without any frames,
+   * which it would keep until the page is reloaded. So try again until the picture has arrived.
+   */
+  private async loadPicture(pokemon: Pokemon): Promise<void> {
+    const { anims } = globalScene;
+    while (pokemon.scene) {
+      const key = pokemon.getBattleSpriteKey();
+      if (anims.exists(key) && anims.get(key).frames.length === 0) {
+        anims.remove(key);
+      }
+      await pokemon.loadAssets();
+      if (anims.exists(key) && anims.get(key).frames.length > 0) {
+        return;
+      }
+      await wait(RETRY_MS);
+    }
   }
 
   /** Make a Pokemon look as described. The plate and the picture follow with their next update. */

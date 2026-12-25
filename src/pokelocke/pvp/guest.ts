@@ -8,7 +8,8 @@ import type { MoveId } from "#enums/move-id";
 import type { SpeciesId } from "#enums/species-id";
 import { keepSpoils } from "#pokelocke/coop/spoils";
 import { AWAY_MS } from "#pokelocke/pvp/host";
-import { type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
+import { forgetFriend, rememberFriend } from "#pokelocke/pvp/last-room";
+import { type Connection, getConnection, type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
 import {
   type BattleView,
   type BossAsk,
@@ -35,6 +36,8 @@ const PING_MS = 4000;
 const LATE_MS = 6000;
 /** Nothing takes longer than this. If it does, something went wrong, and the battle should go on. */
 const STUCK_MS = 12_000;
+
+const AWAY_NOTICE = "Your friend isn't in the room right now. The run waits for you both.";
 
 /** Shows what happens. The next thing only happens once the promise resolves. */
 export interface Performer {
@@ -85,6 +88,11 @@ export class PvpGuest {
   /** Time can start to run out for something that is not on screen yet. */
   private clock: { id: string; end: number; reason: string } | null = null;
   private isRoomFull = false;
+  /** Which opening of the room this is about. */
+  private session = "";
+  /** Whether the room was closed on purpose. What was sent before that can still arrive. */
+  private isRoomClosed = false;
+  private awayNotice = "";
   /** Unlocks that the player has not read about yet. */
   public news: PokelockeUnlockEvent[] = [];
   /** Why it is over, if it is. */
@@ -103,6 +111,10 @@ export class PvpGuest {
   /** Whether this is a good moment to read about unlocks. */
   public get hasNews(): boolean {
     return this.news.length > 0 && !this.view && this.asks.length === 0;
+  }
+
+  public get connection(): Connection {
+    return getConnection(this.link, this.isHostHere);
   }
 
   public get isHostHere(): boolean {
@@ -239,9 +251,12 @@ export class PvpGuest {
       return;
     }
     this.greet();
-    const notice = this.lastHeard
-      ? "Your friend isn't in the room right now. The run waits for you both."
-      : "Looking for the room...";
+    const away = this.awayNotice || (this.lastHeard ? AWAY_NOTICE : "Looking for the room...");
+    this.showAway(this.connection === "offline" ? "No connection. Trying again..." : away);
+  }
+
+  /** Nothing can be done until the other side is back. */
+  private showAway(notice: string): void {
     if (this.view || this.job || notice !== this.notice) {
       this.view = null;
       this.asks = [];
@@ -254,10 +269,34 @@ export class PvpGuest {
   }
 
   private receive(message: PvpMessage): void {
+    if (message.t === "closed") {
+      this.isRoomClosed = true;
+      this.lastHeard = 0;
+      this.awayNotice = message.isOver ? "The run is over. You can leave, or wait for the next one." : AWAY_NOTICE;
+      if (message.isOver) {
+        forgetFriend(this.code);
+      }
+      this.showAway(this.awayNotice);
+      return;
+    }
+    if (this.isRoomClosed && message.t !== "welcome") {
+      return;
+    }
+    this.isRoomClosed = false;
+    this.awayNotice = "";
     this.lastHeard = Date.now();
     switch (message.t) {
       case "welcome":
         this.mode = message.mode;
+        rememberFriend(this.code, message.mode);
+        if (message.session !== this.session) {
+          // Whatever was asked before the room was opened again does not count any more.
+          this.session = message.session;
+          this.asks = [];
+          this.sent.clear();
+          this.queue = [];
+          this.job = null;
+        }
         this.problem = "";
         if (message.version !== PVP_VERSION) {
           this.problem = "One of you has an older version of the game. Reload the page on both sides.";

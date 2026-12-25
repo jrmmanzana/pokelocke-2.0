@@ -49,6 +49,7 @@ import {
 import { getPokelockeItemDefinition, TYPE_BOOSTER_ITEM_IDS } from "#pokelocke/items/item-catalog";
 import { isLegalChoice } from "#pokelocke/pvp/boss-options";
 import { PvpGuest } from "#pokelocke/pvp/guest";
+import { getLastFriend } from "#pokelocke/pvp/last-room";
 import type { OpenLink, PvpListener } from "#pokelocke/pvp/link";
 import type { BossAsk, BossChoice, PvpMessage } from "#pokelocke/pvp/protocol";
 import { waitInRoom } from "#pokelocke/pvp/room-menu";
@@ -195,7 +196,7 @@ describe("Pokelocke co-op", () => {
     expect(getRunMode({ ...session, bossPlayer: { ...bossPlayer, doneJobs: ["gym-1-prep"] } })).toBe("boss");
     noteRoom(session);
     expect(session.room).toEqual({ code: "ABC234", mode: "coop" });
-    expect(getRoomStatus()).toEqual({ code: "ABC234", label: "Co-op", isFriendHere: true });
+    expect(getRoomStatus()).toEqual({ code: "ABC234", label: "Co-op", connection: "here" });
     closeRoom();
     expect(getRoomStatus()).toBeNull();
     // The friend may still be there, so the next room is the same one.
@@ -686,6 +687,43 @@ describe("Pokelocke co-op", () => {
       timeout: 3000,
     });
     expect(game.scene.gameData.pokelocke.caughtStarters).toContain(SpeciesId.RIOLU);
+  });
+
+  it("tells the friend at once that the room is closed, and how to get back", async () => {
+    await start(() => null);
+    const host = getCoopHost()!;
+    await vi.waitFor(() => expect(guest!.connection).toBe("here"));
+    expect(getLastFriend()).toEqual({ code: "ABC234", mode: "coop" });
+    host.close();
+    await vi.waitFor(() => expect(guest!.connection).toBe("away"));
+    expect(guest!.asks).toEqual([]);
+    expect(guest!.notice).toMatch(/isn't in the room/);
+    // The same page can open the room again, as it does when the run is loaded.
+    const again = startHosting("ABC234", room.openLink, "coop");
+    await vi.waitFor(() => expect([again.connection, guest!.connection]).toEqual(["here", "here"]), { timeout: 6000 });
+    again.isRunOver = true;
+    again.close();
+    await vi.waitFor(() => expect(guest!.notice).toMatch(/run is over/));
+    expect(getLastFriend()).toBeNull();
+  });
+
+  it("asks again if a question got lost", async () => {
+    await start(() => null);
+    await vi.waitFor(() => expect(guest!.asks).toHaveLength(1));
+    const [{ id }] = guest!.asks;
+    guest!.asks = [];
+    await vi.waitFor(() => expect(guest!.asks.map(ask => ask.id)).toEqual([id]), { timeout: 8000 });
+  });
+
+  it("does not take a friend who has left for somebody who is there", async () => {
+    await start(() => null);
+    const host = getCoopHost()!;
+    const { onMessage } = room.members.get("host")!;
+    onMessage({ t: "bye" }, "guest");
+    onMessage({ t: "ping" }, "guest");
+    expect(host.connection).toBe("away");
+    onMessage({ t: "hello", version: 1 }, "guest");
+    expect(host.connection).toBe("here");
   });
 
   it("still has both friends side by side after a run was loaded", async () => {

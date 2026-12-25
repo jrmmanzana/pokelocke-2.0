@@ -176,8 +176,12 @@ describe("Pokelocke PvP", () => {
     const host = room.members.get("host")!;
     for (const choice of [pick(7, [0]), pick(1, [2]), { kind: "switch", pokemonId: active.id } as const]) {
       host.onMessage({ t: "choice", id: ask.id, choice }, "guest");
+      // The answer is thrown away, and the question comes again.
+      expect(room.log.slice(-2)).toEqual([
+        { t: "taken", id: ask.id },
+        { t: "ask", ask },
+      ]);
     }
-    expect(room.log.some(({ t }) => t === "taken")).toBe(false);
     host.onMessage({ t: "choice", id: ask.id, choice: pick(1, ask.moves[1].targets[0]) }, "guest");
     expect(room.log.at(-1)).toEqual({ t: "taken", id: ask.id });
   });

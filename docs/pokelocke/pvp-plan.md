@@ -125,6 +125,19 @@ To find out in the trial:
 - That the boss player's screen never shows hidden information, such as the main player's party. The data itself will be in
   their browser, which is fine among friends.
 
+### Losing the connection
+
+The same in PvP and co-op:
+
+- In a room, a sign at the top always says how things are: "Friend connected", "Friend not connected" with the room code,
+  or "No connection. Trying again..." when it is the player's own internet.
+- Closing, reloading or leaving the page tells the other player at once. When the internet goes, it can take up to 13
+  seconds until the other player sees it. Either way, the run waits.
+- When the internet is back, both go on without doing anything.
+- On the title screen, whoever has the save picks "Reconnect", and the other one "Rejoin friend". Neither needs to type
+  the code again. The friend's browser remembers the room for 14 days.
+- The main player's game repeats open questions every few seconds, so a lost message cannot leave both waiting.
+
 ## 8. Build order
 
 1. Trial: two browsers, one trainer battle, a human on each side

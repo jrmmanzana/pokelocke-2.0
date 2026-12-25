@@ -21,11 +21,24 @@ export function startHosting(
   mode: RoomMode = "boss",
 ): PvpHost {
   getPvpHost()?.close();
+  leaveWithPage(() => getPvpHost()?.close());
   const host = mode === "coop" ? new CoopHost(code, openLink) : new PvpHost(code, openLink);
   setPvpHost(host);
   sessionStorage.setItem(STORAGE_KEY, code);
   sessionStorage.setItem(MODE_KEY, mode);
   return host;
+}
+
+let sayGoodbye: (() => void) | null = null;
+
+/** Let the other player know at once if the page is closed or loaded again. */
+export function leaveWithPage(leave: () => void): void {
+  if (!sayGoodbye) {
+    window.addEventListener("pagehide", () => sayGoodbye?.());
+    // The browser may bring back the page as it was, but the room is closed by then.
+    window.addEventListener("pageshow", ({ persisted }) => persisted && window.location.reload());
+  }
+  sayGoodbye = leave;
 }
 
 function getLastCode(): string | null {

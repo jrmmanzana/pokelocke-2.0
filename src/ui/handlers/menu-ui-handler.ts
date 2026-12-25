@@ -391,12 +391,9 @@ export class MenuUiHandler extends MessageUiHandler {
     if (!room) {
       return;
     }
-    const lines = [
-      `${room.label} room`,
-      room.code,
-      room.isFriendHere ? "Your friend is here." : "Your friend is away.",
-    ];
-    const sizes = [72, 120, 60];
+    // Whether the friend is connected can change while this is open, and is always at the top of the screen.
+    const lines = [`${room.label} room`, room.code, "Your friend can join with this code."];
+    const sizes = [72, 120, 44];
     const texts = lines.map((line, index) =>
       addTextObject(60, [11, 26, 42][index], line, TextStyle.WINDOW, { fontSize: `${sizes[index]}px` }).setOrigin(0.5),
     );

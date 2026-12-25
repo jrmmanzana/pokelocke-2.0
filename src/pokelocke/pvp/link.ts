@@ -13,6 +13,16 @@ const CODE_LENGTH = 6;
 const BATCH_MS = 120;
 const RETRY_MS = 1500;
 
+/** The friend is there, or they are not, or this player has no connection and cannot know. */
+export type Connection = "here" | "away" | "offline";
+
+export function getConnection(link: PvpLink, isFriendHere: boolean): Connection {
+  if (!navigator.onLine) {
+    return "offline";
+  }
+  return isFriendHere ? "here" : link.isOpen ? "away" : "offline";
+}
+
 interface Envelope {
   from: string;
   /** Whom it is for, or `null` for everyone else in the room. */

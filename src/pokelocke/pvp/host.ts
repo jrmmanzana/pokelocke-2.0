@@ -13,7 +13,7 @@ import { didCatch, noteSeenPokemon } from "#pokelocke/pvp/boss-jobs";
 import { commandTurn, createSwitchAsk, createTurnAsk, isLegalChoice } from "#pokelocke/pvp/boss-options";
 import { copyInviteLink } from "#pokelocke/pvp/invite";
 import { JobDesk } from "#pokelocke/pvp/job-desk";
-import { type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
+import { type Connection, getConnection, type OpenLink, openRelayLink, type PvpLink } from "#pokelocke/pvp/link";
 import {
   type BattleView,
   type BossAsk,
@@ -66,6 +66,11 @@ export class PvpHost {
   /** Whether the main player is reading that they have to wait. */
   public isWaiting = false;
   private isClosed = false;
+  /** Set once there is nothing to come back to. */
+  public isRunOver = false;
+  private readonly session = `${Date.now()}-${Math.random()}`;
+  /** Friends who have left on purpose. What they sent before that can still arrive. */
+  private readonly gone = new Set<string>();
 
   constructor(
     public readonly code: string,
@@ -78,9 +83,8 @@ export class PvpHost {
     this.timer = window.setInterval(() => this.tick(), TICK_MS);
   }
 
-  /** Whether the room can be reached at all. */
-  public get isOnline(): boolean {
-    return this.link.isOpen;
+  public get connection(): Connection {
+    return getConnection(this.link, this.isGuestHere);
   }
 
   public get isGuestHere(): boolean {
@@ -96,9 +100,7 @@ export class PvpHost {
   public close(): void {
     this.isClosed = true;
     window.clearInterval(this.timer);
-    this.link.close(
-      this.guest ? { t: "scene", text: "Your friend is taking a break. The run waits for you both." } : undefined,
-    );
+    this.link.close(this.guest ? { t: "closed", isOver: this.isRunOver } : undefined);
     this.asks = [];
   }
 
@@ -113,6 +115,12 @@ export class PvpHost {
   private receive(message: PvpMessage, from: string): void {
     if (message.t === "bye") {
       this.guest = from === this.guest ? null : this.guest;
+      this.gone.add(from);
+      return;
+    }
+    if (message.t === "hello") {
+      this.gone.delete(from);
+    } else if (this.gone.has(from)) {
       return;
     }
     const wasHere = this.isGuestHere;
@@ -126,7 +134,7 @@ export class PvpHost {
     }
     this.lastHeard = Date.now();
     if (isNew || message.t === "hello") {
-      this.send({ t: "welcome", version: PVP_VERSION, mode: this.mode });
+      this.send({ t: "welcome", version: PVP_VERSION, mode: this.mode, session: this.session });
       this.resend();
     }
     if (!wasHere) {
@@ -144,6 +152,10 @@ export class PvpHost {
         this.send({ t: "taken", id: message.id });
       } else if (isLegalChoice(entry.ask, message.choice)) {
         this.settle(entry, message.choice);
+      } else {
+        // Forget that answer, and ask again.
+        this.send({ t: "taken", id: message.id });
+        this.send({ t: "ask", ask: entry.ask });
       }
     }
   }
@@ -153,6 +165,10 @@ export class PvpHost {
     this.lastStatus = "";
     this.desk.resend();
     this.tick();
+    this.repeatAsks();
+  }
+
+  private repeatAsks(): void {
     for (const { ask } of this.asks) {
       this.send({ t: "ask", ask });
     }
@@ -182,6 +198,8 @@ export class PvpHost {
     if (Date.now() - this.lastPing > PING_MS) {
       this.lastPing = Date.now();
       this.send({ t: "ping" });
+      // If a question got lost, both would wait for each other forever. The friend ignores what they already have.
+      this.repeatAsks();
     }
   }
 
@@ -356,6 +374,7 @@ export class PvpHost {
     this.isWaiting = true;
     await ui.setMode(UiMode.MESSAGE);
     let isAsking = false;
+    let asked: Connection = "away";
     let shown = "";
     await new Promise<void>(resolve => {
       const watch = window.setInterval(() => {
@@ -370,7 +389,7 @@ export class PvpHost {
           return;
         }
         if (isAsking) {
-          if (this.isGuestHere && ui.getMode() === UiMode.OPTION_SELECT && !ui.isTransitioning()) {
+          if (this.connection !== asked && ui.getMode() === UiMode.OPTION_SELECT && !ui.isTransitioning()) {
             isAsking = false;
             shown = "";
             void ui.setMode(UiMode.MESSAGE);
@@ -384,6 +403,7 @@ export class PvpHost {
         }
         if (!this.isGuestHere) {
           isAsking = true;
+          asked = this.connection;
           void this.offerBreak().then(() => (isAsking = false));
           return;
         }
@@ -402,7 +422,11 @@ export class PvpHost {
   /** The friend is gone. The main player can wait for them, or take a break as well. */
   private async offerBreak(): Promise<void> {
     const isSaved = !!globalScene.pokelocke;
-    const isLeaving = await choose(`Your friend isn't here. The run waits for them. Room code: ${this.code}`, [
+    const reason =
+      this.connection === "offline"
+        ? "No connection. Trying again... The run waits."
+        : "Your friend isn't here. The run waits for them.";
+    const isLeaving = await choose(`${reason} Room code: ${this.code}`, [
       { label: "Copy link", value: false },
       { label: isSaved ? "Save and quit" : "Back to the title", value: true },
     ]);
