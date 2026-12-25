@@ -273,7 +273,9 @@ export class SimulatedRun {
     syncPokelockeHeldItemSlots(scene);
     buryFaintedPokemon(session);
     if (isWildStep(battle)) {
-      const reward = node.itemRewardId ? getPokelockeRouteItemReward(node.itemRewardId, node.badges ?? 0) : null;
+      const reward = node.itemRewardId
+        ? getPokelockeRouteItemReward(node.itemRewardId, node.badges ?? 0, session.runSeed)
+        : null;
       if (reward && !session.progress.claimedRouteItemRewardIds.includes(reward.id)) {
         session.progress.claimedRouteItemRewardIds.push(reward.id);
         addPokelockeBagItem(session, reward.itemId, reward.quantity);

@@ -60,7 +60,7 @@ describe("Pokelocke run generator", () => {
         }
       }
       if (node.kind === PokelockeNodeKind.ROUTE) {
-        const reward = getPokelockeRouteItemReward(node.itemRewardId!, node.badges!);
+        const reward = getPokelockeRouteItemReward(node.itemRewardId!, node.badges!, "reward");
         expect(getPokelockeItemDefinition(reward!.itemId), node.itemRewardId).not.toBeNull();
       }
     }

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { limitSupplies } from "#pokelocke/content/supply-limits";
 import { getPokelockeItemLabel } from "#pokelocke/items/item-catalog";
 
 export interface PokelockeRouteItemReward {
@@ -64,8 +65,13 @@ export function getRouteItemRewardPoolSize(badges: number): number {
 /**
  * Look up a reward from an id of the form `route-<route number>-item-<pool index>`.
  * @param badges - Badges the player has on that route
+ * @param runSeed - Decides whether there is a little less of it
  */
-export function getPokelockeRouteItemReward(rewardId: string, badges: number): PokelockeRouteItemReward | null {
+export function getPokelockeRouteItemReward(
+  rewardId: string,
+  badges: number,
+  runSeed: string,
+): PokelockeRouteItemReward | null {
   const match = rewardId.match(/^route-\d+-item-(\d+)$/);
   if (!match) {
     return null;
@@ -76,7 +82,11 @@ export function getPokelockeRouteItemReward(rewardId: string, badges: number): P
     return null;
   }
 
-  const [itemId, quantity] = entry;
+  const { itemId, quantity } = limitSupplies(
+    { itemId: entry[0], quantity: entry[1] },
+    badges,
+    `${runSeed}-${rewardId}`,
+  );
   const label = getPokelockeItemLabel(itemId);
   return { id: rewardId, label: quantity > 1 ? `${label} x${quantity}` : label, itemId, quantity };
 }

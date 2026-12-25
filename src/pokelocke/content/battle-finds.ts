@@ -5,6 +5,7 @@
  */
 
 import { rollItem } from "#pokelocke/content/item-odds";
+import { limitSupplies } from "#pokelocke/content/supply-limits";
 import { getAllBagItems } from "#pokelocke/items/bag";
 import { PokelockeNodeKind, PokelockeStepKind } from "#pokelocke/run/run-node";
 import type { PokelockeBattlePlan } from "#pokelocke/run/run-progress";
@@ -59,7 +60,7 @@ const SUPPLIES: readonly (readonly [itemId: string, quantity: number][])[] = [
 /** Something useful for the road, for that stage of the run. */
 export function pickSupplies(picker: SeededPicker, badges: number): PokelockeFind {
   const [itemId, quantity] = picker.pick(SUPPLIES[badges < 2 ? 0 : badges < 5 ? 1 : 2]);
-  return { itemId, quantity };
+  return limitSupplies({ itemId, quantity }, badges, `${picker.nextInt(1_000_000)}`);
 }
 
 /**

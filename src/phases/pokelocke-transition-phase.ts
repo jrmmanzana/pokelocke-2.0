@@ -238,7 +238,9 @@ export class PokelockeTransitionPhase extends Phase {
 
   private async claimRouteItem(session: PokelockeSessionData, node: PokelockeNodePlan): Promise<void> {
     const { claimedRouteItemRewardIds } = session.progress;
-    const reward = node.itemRewardId ? getPokelockeRouteItemReward(node.itemRewardId, node.badges ?? 0) : null;
+    const reward = node.itemRewardId
+      ? getPokelockeRouteItemReward(node.itemRewardId, node.badges ?? 0, session.runSeed)
+      : null;
     if (!reward || claimedRouteItemRewardIds.includes(reward.id)) {
       return;
     }

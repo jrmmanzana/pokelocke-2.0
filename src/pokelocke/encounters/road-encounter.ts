@@ -7,6 +7,7 @@
 import { globalScene } from "#app/global-scene";
 import { allAbilities, allMoves } from "#data/data-lists";
 import type { PlayerPokemon } from "#field/pokemon";
+import { holdBackHyperPotions } from "#pokelocke/content/supply-limits";
 import { decide, decideAsOwner, letFriendMakeRoom, tellFriend } from "#pokelocke/coop/deciding";
 import { meetFork, pickFork } from "#pokelocke/coop/fork";
 import { addFind } from "#pokelocke/coop/loot";
@@ -263,7 +264,11 @@ async function meetVeteran({ session, screen, picker }: Meeting): Promise<TownVi
 async function meetNurse({ session, screen }: Meeting): Promise<TownVisitResult> {
   await screen.talk("Your Pokemon look exhausted! Hold still, this will only take a moment.");
   healParty();
-  const potion = session.badges < 2 ? "super-potion" : session.badges < 5 ? "hyper-potion" : "max-potion";
+  const { badges, runSeed } = session;
+  const { itemId: potion } =
+    badges < 5
+      ? holdBackHyperPotions({ itemId: "hyper-potion", quantity: 2 }, badges, `${runSeed}-nurse`)
+      : { itemId: "max-potion" };
   addFind(session, potion, 2);
   globalScene.playSound("se/restore");
   await screen.talk("Your party is back in perfect shape!", `And take these: ${getPokelockeItemLabel(potion)} x2.`);
