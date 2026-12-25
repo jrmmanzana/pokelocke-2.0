@@ -14,7 +14,10 @@ export function healParty(): void {
       continue;
     }
     pokemon.hp = pokemon.getMaxHp();
-    pokemon.resetStatus(true, false, false, true);
+    if (pokemon.status) {
+      // Not as a phase: that would only come after the visit, and the game is saved during it.
+      pokemon.resetStatus(true, false, false, false);
+    }
     for (const move of pokemon.moveset) {
       move.ppUsed = 0;
     }

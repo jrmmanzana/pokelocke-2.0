@@ -5361,7 +5361,11 @@ export abstract class Pokemon extends Phaser.GameObjects.Container {
 
   //#region Sprite and Animation Methods
   setFrameRate(frameRate: number) {
-    globalScene.anims.get(this.getBattleSpriteKey()).frameRate = frameRate;
+    // Out of battle, the animation may not be loaded.
+    const animation: Phaser.Animations.Animation | undefined = globalScene.anims.get(this.getBattleSpriteKey());
+    if (animation) {
+      animation.frameRate = frameRate;
+    }
     try {
       this.getSprite().play(this.getBattleSpriteKey());
     } catch (err: unknown) {
