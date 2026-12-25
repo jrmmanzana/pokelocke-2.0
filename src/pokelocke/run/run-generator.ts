@@ -17,6 +17,7 @@ import {
   EVIL_TEAM_AFTER_BADGE,
   EVIL_TEAM_LEVEL_CAP,
   GYM_LEADER_HELD_ITEMS,
+  GYM_LEADER_LEVEL_GAPS,
   GYM_LEADER_TEAM_SIZES,
   LATE_GYM_TYPES,
   POKELOCKE_GYM_LEVEL_CAPS,
@@ -353,7 +354,7 @@ function createGym(picker: SeededPicker, gymType: PokemonType, gymIndex: number,
           threatBand: "boss",
           trainerType: leaders[0],
           types: [gymType],
-          levels: bossLevels(levelCap, teamSize),
+          levels: bossLevels(levelCap, teamSize, GYM_LEADER_LEVEL_GAPS[gymIndex]),
           maxCost: maxCost + 1,
           signature: pair ? getPairSignature(leaders, teamSize) : signatureSpecies[TrainerType[leaders[0]]],
           isPair: !!pair,
@@ -512,10 +513,13 @@ function createChampion(picker: SeededPicker): PokelockeNodePlan {
   };
 }
 
-/** Levels for a boss team: the ace sits at the cap and everyone else a little below it. */
-function bossLevels(aceLevel: number, size: number): number[] {
+/**
+ * Levels for a boss team: the ace sits at the cap and everyone else a little below it.
+ * @param maxGap - The most levels that anybody can be below the ace
+ */
+function bossLevels(aceLevel: number, size: number, maxGap = 2): number[] {
   return Array.from({ length: size }, (_, index) =>
-    index === size - 1 ? aceLevel : aceLevel - 1 - (index < size / 2 ? 1 : 0),
+    index === size - 1 ? aceLevel : aceLevel - Math.min(maxGap, index < size / 2 ? 2 : 1),
   );
 }
 

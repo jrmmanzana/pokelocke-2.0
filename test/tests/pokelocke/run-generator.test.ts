@@ -72,6 +72,16 @@ describe("Pokelocke run generator", () => {
     expect(gyms.map(gym => gym.levelCap)).toEqual([...POKELOCKE_GYM_LEVEL_CAPS]);
   });
 
+  it("keeps the whole team of the second leader within a level of the cap", () => {
+    const [first, second, third] = generatePokelockeRunPlan("gaps").nodes.filter(
+      node => node.kind === PokelockeNodeKind.GYM,
+    );
+    const getLevels = (gym: typeof first) => gym.steps.at(-1)!.opponent!.team.map(({ level }) => level);
+    expect(getLevels(first)).toEqual([12, 14]);
+    expect(getLevels(second)).toEqual([20, 20, 21]);
+    expect(getLevels(third)).toEqual([25, 25, 26, 27]);
+  });
+
   it("leads up to a Champion at the level cap, with the Elite Four just below it", () => {
     const { nodes } = generatePokelockeRunPlan("finale");
     const [eliteFour, champion] = [PokelockeNodeKind.ELITE_FOUR, PokelockeNodeKind.CHAMPION].map(kind => {

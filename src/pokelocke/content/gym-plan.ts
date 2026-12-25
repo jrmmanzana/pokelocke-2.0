@@ -46,5 +46,8 @@ export const DOUBLE_GYM_BADGES = [4, 5, 6] as const;
 /** Team sizes for each gym's leader. */
 export const GYM_LEADER_TEAM_SIZES = [2, 3, 4, 4, 5, 5, 6, 6] as const;
 
+/** The most levels that anybody on each leader's team is below the ace. Gym 2 was too easy with 2. */
+export const GYM_LEADER_LEVEL_GAPS = [2, 1, 2, 2, 2, 2, 2, 2] as const;
+
 /** How many members of each leader's team hold an item. */
 export const GYM_LEADER_HELD_ITEMS = [1, 1, 2, 2, 3, 3, 4, 4] as const;

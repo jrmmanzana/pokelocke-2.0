@@ -150,13 +150,14 @@ The bot never sends in bait and does not read the hints, so it cannot tell what 
 
 ## Gym 2, measured on 2026-12-25
 
-A friend who played alone found gym 2 far too easy. These are 80 seeds with mercy, up to the leader of gym 2. The changes were only
-tried out, and none of them is in the game.
+A friend who played alone found gym 2 far too easy. These are 80 seeds with mercy, up to the leader of gym 2. The user picked levels
+20, 20 and 21 (`GYM_LEADER_LEVEL_GAPS`). The others were only tried out.
 
 | Leader of gym 2 | Won | Pokemon lost | Won without losing any |
 | --- | --- | --- | --- |
-| As it is: 3 Pokemon at levels 19, 19 and 21, one item | 99% | 0.88 | 50% |
+| Before: 3 Pokemon at levels 19, 19 and 21, one item | 99% | 0.88 | 50% |
 | Two items, and two Pokemon for each trainer in the gym | 98% | 0.90 | 48% |
+| **Now: 3 Pokemon at levels 20, 20 and 21** | 90% | 1.19 | 42% |
 | 3 Pokemon at levels 20, 21 and 21 | 88% | 1.36 | 38% |
 | 4 Pokemon at levels 19, 19, 20 and 21 | 89% | 1.59 | 29% |
 | 4 Pokemon, two items, and two Pokemon for each trainer | 84% | 1.73 | 30% |
